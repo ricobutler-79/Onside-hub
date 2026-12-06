@@ -17,13 +17,13 @@ import {
   stageLabels,
   workAreaLabels,
 } from '@/lib/labels';
-import type { Application, Check, CheckStatus, DocumentRecord, Person, PersonDetails, Qualification, Vacancy } from '@/lib/types';
+import type { Application, Check, CheckStatus, DocumentRecord, PassportExemption, Person, PersonDetails, Qualification, Vacancy } from '@/lib/types';
 import {
-  addQualification, deleteDocument, deleteQualification, savePersonDetails, startApplication, updateCheck, updatePerson, uploadDocument,
+  deleteDocument, deleteQualification, savePersonDetails, saveQualification, setPassportExemption, startApplication, updateCheck, updatePerson, uploadDocument,
 } from '../actions';
 import { PersonFields } from '../person-fields';
 import { StaffPassport } from '@/components/staff-passport';
-import { staffPassport } from '@/lib/compliance';
+import { QUALIFICATION_CATEGORIES, TRAINING_ITEMS, categoryExpires, staffPassport } from '@/lib/compliance';
 import type { ScreeningRow } from '@/lib/zinc-labels';
 import { BackgroundChecks } from './background-checks';
 import { AgreementsPanel } from './agreements-panel';
@@ -41,7 +41,7 @@ export default async function PersonPage({ params, searchParams }: PageProps<Par
 
   const [
     personResult, checksResult, documentsResult, applicationsResult, vacanciesResult, screeningResult, zincResult,
-    signaturesResult, templatesResult, detailsResult, qualificationsResult,
+    signaturesResult, templatesResult, detailsResult, qualificationsResult, exemptionsResult,
   ] = await Promise.all([
     supabase.from('people').select('*').eq('org_id', club.id).eq('id', personId).maybeSingle(),
     supabase.from('checks').select('*').eq('person_id', personId).order('type'),
@@ -63,6 +63,7 @@ export default async function PersonPage({ params, searchParams }: PageProps<Par
     supabase.from('person_details').select('*').eq('person_id', personId).maybeSingle(),
     supabase.from('qualifications').select('*').eq('person_id', personId)
       .order('expires_on', { ascending: true, nullsFirst: false }).order('title'),
+    supabase.from('passport_exemptions').select('id, person_id, item, reason, created_at').eq('person_id', personId),
   ]);
 
   const person = personResult.data as Person | null;
@@ -81,8 +82,10 @@ export default async function PersonPage({ params, searchParams }: PageProps<Par
   const base = `/${club.slug}/people/${person.id}`;
   const details = detailsResult.data as PersonDetails | null;
   const qualifications = (qualificationsResult.data ?? []) as Qualification[];
+  const exemptions = (exemptionsResult.data ?? []) as PassportExemption[];
   const today = new Date().toISOString().slice(0, 10);
   const soon = new Date(Date.now() + 60 * 86_400_000).toISOString().slice(0, 10);
+  const passportItems = staffPassport(person, checks, qualifications, today, exemptions.map((e) => e.item));
   const hiddenIds = (
     <>
       <input type="hidden" name="club" value={club.slug} />
@@ -105,7 +108,43 @@ export default async function PersonPage({ params, searchParams }: PageProps<Par
       />
       <Flash notice={param(query.notice)} error={param(query.error)} />
 
-      <StaffPassport items={staffPassport(person, checks, qualifications, today)} />
+      <StaffPassport items={passportItems} />
+      {hr && (
+        <details className="inline-edit passport-manage">
+          <summary>Training not required for {person.first_name}?</summary>
+          <div className="form">
+            {exemptions.map((e) => (
+              <form className="button-row" action={setPassportExemption} key={e.id}>
+                {hiddenIds}
+                <input type="hidden" name="item" value={e.item} />
+                <input type="hidden" name="required" value="yes" />
+                <span className="small">
+                  <strong>{trainingLabels[e.item] ?? e.item}</strong> not required: {e.reason}
+                </span>
+                <button className="button secondary small" type="submit">Require again</button>
+              </form>
+            ))}
+            <form className="form" action={setPassportExemption}>
+              {hiddenIds}
+              <div className="form-row">
+                <Field label="Training">
+                  <select name="item" required defaultValue="">
+                    <option value="" disabled>Choose…</option>
+                    {TRAINING_ITEMS.filter((item) => !exemptions.some((e) => e.item === item)).map((item) => (
+                      <option key={item} value={item}>{trainingLabels[item]}</option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label="Why it isn’t required" hint="e.g. Office based, never works with children">
+                  <input name="reason" minLength={5} maxLength={300} required />
+                </Field>
+              </div>
+              <button className="button secondary small" type="submit">Mark not required</button>
+              <p className="small muted">ID, right to work and DBS are always required.</p>
+            </form>
+          </div>
+        </details>
+      )}
 
       <div className="grid-sidebar">
         <div>
@@ -356,11 +395,20 @@ export default async function PersonPage({ params, searchParams }: PageProps<Par
                             {q.expires_on < today ? 'Expired' : 'Expires'} {formatDate(q.expires_on)}
                           </Pill>
                         ) : null}
-                        <form action={deleteQualification}>
-                          {hiddenIds}
-                          <input type="hidden" name="qualification_id" value={q.id} />
-                          <button className="button secondary small spaced-top" type="submit">Remove</button>
-                        </form>
+                        <details className="inline-edit">
+                          <summary>Edit</summary>
+                          <form className="form qualification-form" action={saveQualification}>
+                            {hiddenIds}
+                            <input type="hidden" name="qualification_id" value={q.id} />
+                            <QualificationFields qualification={q} />
+                            <button className="button accent small" type="submit">Save</button>
+                          </form>
+                          <form className="spaced-top" action={deleteQualification}>
+                            {hiddenIds}
+                            <input type="hidden" name="qualification_id" value={q.id} />
+                            <button className="button secondary small" type="submit">Remove</button>
+                          </form>
+                        </details>
                       </td>
                     </tr>
                   ))}
@@ -369,27 +417,9 @@ export default async function PersonPage({ params, searchParams }: PageProps<Par
             )}
             <details className="inline-edit panel-body" open={qualifications.length === 0}>
               <summary>Add a qualification</summary>
-              <form className="form" action={addQualification}>
+              <form className="form qualification-form" action={saveQualification}>
                 {hiddenIds}
-                <Field label="Title" hint="For the passport: KCSIE, Paediatric first aid, Allergy and anaphylaxis, Food hygiene"><input name="title" maxLength={200} required /></Field>
-                <div className="form-row">
-                  <Field label="Category">
-                    <select name="category" defaultValue="">
-                      <option value="">Choose…</option>
-                      {['Safeguarding', 'First aid', 'Allergy & anaphylaxis', 'Food hygiene', 'Prevent', 'Teaching & coaching', 'Other'].map((c) => (
-                        <option key={c} value={c}>{c}</option>
-                      ))}
-                    </select>
-                  </Field>
-                  <Field label="Level"><input name="level" maxLength={60} /></Field>
-                </div>
-                <Field label="Provider"><input name="provider" maxLength={120} /></Field>
-                <div className="form-row">
-                  <Field label="Completed"><input name="completed_on" type="date" /></Field>
-                  <Field label="Expires"><input name="expires_on" type="date" /></Field>
-                </div>
-                <label className="checkbox"><input type="checkbox" name="no_expiry" /><span>Doesn’t expire</span></label>
-                <Field label="Certificate reference"><input name="reference" maxLength={120} /></Field>
+                <QualificationFields />
                 <button className="button accent small" type="submit">Add qualification</button>
               </form>
             </details>
@@ -434,5 +464,47 @@ export default async function PersonPage({ params, searchParams }: PageProps<Par
         </div>
       </div>
     </HubShell>
+  );
+}
+
+const trainingLabels: Record<string, string> = {
+  safeguarding: 'Safeguarding (KCSIE)',
+  first_aid: 'Paediatric first aid',
+  allergy: 'Allergies & anaphylaxis',
+  food_hygiene: 'Food hygiene',
+};
+
+/** Fields for adding or editing a qualification. The expiry date only shows for categories that expire (CSS). */
+function QualificationFields({ qualification: q }: { qualification?: Qualification }) {
+  const known = QUALIFICATION_CATEGORIES.some((c) => c.name === q?.category);
+  return (
+    <>
+      <Field label="Title" hint="For the passport: KCSIE, Paediatric first aid, Allergy and anaphylaxis, Food hygiene">
+        <input name="title" defaultValue={q?.title} maxLength={200} required />
+      </Field>
+      <div className="form-row">
+        <Field label="Category">
+          <select name="category" defaultValue={q?.category ?? ''}>
+            <option value="">Choose…</option>
+            {q?.category && !known && (
+              <option value={q.category} className={categoryExpires(q.category) ? 'expires' : undefined}>{q.category}</option>
+            )}
+            {QUALIFICATION_CATEGORIES.map((c) => (
+              <option key={c.name} value={c.name} className={c.expires ? 'expires' : undefined}>{c.name}</option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Level"><input name="level" defaultValue={q?.level ?? ''} maxLength={60} /></Field>
+      </div>
+      <Field label="Provider"><input name="provider" defaultValue={q?.provider ?? ''} maxLength={120} /></Field>
+      <div className="form-row">
+        <Field label="Completed"><input name="completed_on" type="date" defaultValue={q?.completed_on ?? ''} /></Field>
+        <div className="expiry-field">
+          <Field label="Expires"><input name="expires_on" type="date" defaultValue={q?.expires_on ?? ''} /></Field>
+        </div>
+      </div>
+      <p className="small muted no-expiry-note">This category doesn’t expire.</p>
+      <Field label="Certificate reference"><input name="reference" defaultValue={q?.reference ?? ''} maxLength={120} /></Field>
+    </>
   );
 }

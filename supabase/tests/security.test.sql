@@ -122,6 +122,20 @@ select tests.equals($$ select count(*) from public.qualifications $$, 0, 'staff 
 select tests.login(:outsider);
 select tests.equals($$ select count(*) from public.qualifications $$, 0, 'another club can''t see qualifications');
 
+-- ------------------------------------------------- passport: not required ----
+select tests.login(:recr);
+select tests.fails($$ insert into public.passport_exemptions (org_id, person_id, item, reason)
+  select org_a, person, 'first_aid', 'Office based, never with children' from ids $$, 'row-level security');
+select tests.login(:hr);
+insert into public.passport_exemptions (org_id, person_id, item, reason)
+  select org_a, person, 'first_aid', 'Office based, never with children' from ids;
+select tests.fails($$ insert into public.passport_exemptions (org_id, person_id, item, reason)
+  select org_a, person, 'dbs', 'Not needed for this role' from ids $$, 'check constraint');
+select tests.login(:recr);
+select tests.equals($$ select count(*) from public.passport_exemptions $$, 1, 'recruiters can see what is marked not required');
+select tests.login(:outsider);
+select tests.equals($$ select count(*) from public.passport_exemptions $$, 0, 'another club can''t see passport exemptions');
+
 -- --------------------------------------------------------------- checks ----
 select tests.login(:recr);
 select tests.fails($$ update public.checks set status = 'verified', checked_on = current_date

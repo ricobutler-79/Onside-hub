@@ -86,6 +86,9 @@ export type Qualification = {
   reference: string | null;
 };
 
+/** A passport training item HR has marked not required for one person. */
+export type PassportExemption = { id: string; person_id: string; item: string; reason: string; created_at: string };
+
 export type Check = {
   id: string;
   person_id: string;

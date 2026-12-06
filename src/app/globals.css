@@ -471,6 +471,13 @@ details.inline-edit .form { padding: 16px; border: 1px solid var(--line); border
 .passport-item.is-good small { color: var(--good); }
 .passport-item.is-bad .passport-icon, .passport-mini.is-bad { background: var(--bad); color: var(--white); }
 .passport-item.is-bad small { color: var(--bad); }
+.passport-item.is-na .passport-icon, .passport-mini.is-na { background: var(--neutral-bg); color: var(--neutral); }
+.passport-item.is-na small { color: var(--neutral); }
+.passport-manage { margin: -10px 0 22px; }
+/* Qualification forms: the expiry date only shows for categories that expire. */
+.qualification-form .expiry-field { display: none; }
+.qualification-form:has(option.expires:checked) .expiry-field { display: block; }
+.qualification-form:has(option.expires:checked) .no-expiry-note { display: none; }
 .passport-row { display: inline-flex; gap: 4px; flex-wrap: wrap; }
 .passport-mini { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; }
 
