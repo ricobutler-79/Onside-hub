@@ -11,6 +11,15 @@ import { loadStarterContracts, saveTextTemplate, setTemplateActive, uploadPolicy
 
 export const metadata = { title: 'Contracts & policies' };
 
+const TABS = [
+  { key: 'templates', label: 'Templates' },
+  { key: 'write', label: 'Write a template' },
+  { key: 'upload', label: 'Upload a PDF' },
+] as const;
+type Tab = (typeof TABS)[number]['key'];
+const KINDS = ['contract', 'policy'] as const;
+const KIND_PLURALS = { contract: 'Contracts', policy: 'Policies' } as const;
+
 export default async function DocumentsPage({ params, searchParams }: PageProps<{ club: string }>) {
   const { club: slug } = await params;
   const query = await searchParams;
@@ -29,6 +38,13 @@ export default async function DocumentsPage({ params, searchParams }: PageProps<
   const previewing = all.find((t) => t.id === param(query.view));
   const hidden = <input type="hidden" name="club" value={club.slug} />;
 
+  const requested = param(query.tab) as Tab | undefined;
+  const tab: Tab = editing ? 'write' : TABS.some((t) => t.key === requested) ? requested! : 'templates';
+  const kind = KINDS.find((k) => k === param(query.kind));
+  const shown = kind ? latest.filter((t) => t.kind === kind) : latest;
+  const count = (k: (typeof KINDS)[number]) => latest.filter((t) => t.kind === k && t.is_active).length;
+  const switchedOff = latest.filter((t) => !t.is_active).length;
+
   return (
     <HubShell club={club} role={role} email={email} finance={finance} operations={operations} section="documents">
       <PageHeading
@@ -38,8 +54,32 @@ export default async function DocumentsPage({ params, searchParams }: PageProps<
       />
       <Flash notice={param(query.notice)} error={param(query.error)} />
 
-      <div className="grid-sidebar">
-        <div>
+      <div className="summary-tiles">
+        <Link className="summary-tile is-ready" href="?kind=contract">
+          <span>Contracts in use</span>
+          <strong>{count('contract')}</strong>
+        </Link>
+        <Link className="summary-tile is-ready" href="?kind=policy">
+          <span>Policies in use</span>
+          <strong>{count('policy')}</strong>
+        </Link>
+        <div className={`summary-tile${switchedOff > 0 ? ' is-warn' : ' is-good'}`}>
+          <span>Switched off</span>
+          <strong>{switchedOff}</strong>
+        </div>
+      </div>
+
+      <nav className="tabs" aria-label="Contracts and policies sections">
+        {TABS.map((t) => (
+          <Link key={t.key} className="tab" href={t.key === 'templates' ? '?' : `?tab=${t.key}`} aria-current={t.key === tab ? 'page' : undefined}>
+            {t.key === 'write' && editing ? 'New version' : t.label}
+            {t.key === 'templates' && <span className="tab-count">{latest.length}</span>}
+          </Link>
+        ))}
+      </nav>
+
+      {tab === 'templates' && (
+        <>
           <Panel title="Templates">
             {latest.length === 0 ? (
               <div className="empty">
@@ -50,91 +90,114 @@ export default async function DocumentsPage({ params, searchParams }: PageProps<
                 </form>
               </div>
             ) : (
-              <table className="table">
-                <thead>
-                  <tr><th>Document</th><th>Type</th><th>Version</th><th></th></tr>
-                </thead>
-                <tbody>
-                  {latest.map((t) => (
-                    <tr key={t.id}>
-                      <td>
-                        <Link href={`?view=${t.id}`}>{t.title}</Link>
-                        <small>
-                          {t.file_path ? 'PDF' : `${placeholders(t.body ?? '').filter((p) => !AUTO_FIELDS.has(p)).length} fields to fill in`}
-                          {t.requires_countersign && ' · countersigned'} · saved {formatDate(t.created_at)}
-                        </small>
-                      </td>
-                      <td><Pill tone={t.kind === 'contract' ? 'info' : 'neutral'}>{templateKindLabels[t.kind]}</Pill></td>
-                      <td>
-                        v{t.version} {!t.is_active && <Pill>Off</Pill>}
-                      </td>
-                      <td>
-                        <div className="button-row">
-                          <Link className="button secondary small" href={`?edit=${t.family_id}#editor`}>New version</Link>
-                          <form action={setTemplateActive}>
-                            {hidden}
-                            <input type="hidden" name="template_id" value={t.id} />
-                            <input type="hidden" name="active" value={t.is_active ? 'false' : 'true'} />
-                            <button className="button secondary small" type="submit">{t.is_active ? 'Switch off' : 'Switch on'}</button>
-                          </form>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              <>
+                <div className="filter-bar">
+                  <nav className="chips" aria-label="Filter by type">
+                    <Link className="chip" href="?" aria-current={!kind ? 'page' : undefined}>All</Link>
+                    {KINDS.map((k) => (
+                      <Link key={k} className="chip" href={`?kind=${k}`} aria-current={kind === k ? 'page' : undefined}>
+                        {KIND_PLURALS[k]}
+                      </Link>
+                    ))}
+                  </nav>
+                </div>
+                {shown.length === 0 ? (
+                  <p className="empty">Nothing of this type yet.</p>
+                ) : (
+                  <table className="table">
+                    <tbody>
+                      {shown.map((t) => (
+                        <tr key={t.id}>
+                          <td>
+                            <Link href={`?view=${t.id}${kind ? `&kind=${kind}` : ''}#preview`}>{t.title}</Link>
+                            <small>
+                              {t.file_path ? 'PDF' : `${placeholders(t.body ?? '').filter((p) => !AUTO_FIELDS.has(p)).length} fields to fill in`}
+                              {t.requires_countersign && ' · countersigned'} · saved {formatDate(t.created_at)}
+                            </small>
+                          </td>
+                          <td>
+                            <Pill tone={t.kind === 'contract' ? 'info' : 'neutral'}>{templateKindLabels[t.kind]}</Pill>
+                            <small>v{t.version}{!t.is_active && ' · switched off'}</small>
+                          </td>
+                          <td>
+                            <div className="button-row">
+                              <Link className="button secondary small" href={`?edit=${t.family_id}`}>New version</Link>
+                              <form action={setTemplateActive}>
+                                {hidden}
+                                <input type="hidden" name="template_id" value={t.id} />
+                                <input type="hidden" name="active" value={t.is_active ? 'false' : 'true'} />
+                                <button className="button secondary small" type="submit">{t.is_active ? 'Switch off' : 'Switch on'}</button>
+                              </form>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </>
             )}
           </Panel>
 
           {previewing && (
-            <Panel title={`${previewing.title} (v${previewing.version})`} description="Preview, with placeholders unfilled.">
-              <div className="panel-body">
-                {previewing.body ? (
-                  <DocumentText text={previewing.body} />
-                ) : (
-                  <a className="button secondary small" href={`/${club.slug}/documents/${previewing.id}/file`} target="_blank" rel="noopener noreferrer">
-                    <FileText size={14} aria-hidden="true" /> Open the PDF
-                  </a>
-                )}
-              </div>
-            </Panel>
+            <section id="preview">
+              <Panel
+                title={`${previewing.title} (v${previewing.version})`}
+                description="Preview, with placeholders unfilled."
+                actions={<Link className="button secondary small" href={kind ? `?kind=${kind}` : '?'}>Close preview</Link>}
+              >
+                <div className="panel-body">
+                  {previewing.body ? (
+                    <DocumentText text={previewing.body} />
+                  ) : (
+                    <a className="button secondary small" href={`/${club.slug}/documents/${previewing.id}/file`} target="_blank" rel="noopener noreferrer">
+                      <FileText size={14} aria-hidden="true" /> Open the PDF
+                    </a>
+                  )}
+                </div>
+              </Panel>
+            </section>
           )}
+        </>
+      )}
 
-          <Panel
-            title={editing ? `New version of “${editing.title}”` : 'Write a new template'}
-            description="Use {{placeholders}} for details you fill in when sending, e.g. {{role}} or {{start}}. {{name}}, {{firstName}}, {{club}} and {{today}} fill in automatically."
-          >
-            <form id="editor" className="form panel-body" action={saveTextTemplate}>
-              {hidden}
-              {editing && <input type="hidden" name="family_id" value={editing.family_id} />}
-              <div className="form-row">
-                <Field label="Title"><input name="title" defaultValue={editing?.title} maxLength={160} required /></Field>
-                <Field label="Type">
-                  <select name="kind" defaultValue={editing?.kind ?? 'contract'}>
-                    <option value="contract">Contract (countersigned by HR)</option>
-                    <option value="policy">Policy (employee acknowledges)</option>
-                  </select>
-                </Field>
-              </div>
-              <Field label="Text" hint="“# ” starts a heading, “- ” a bullet point, and a blank line a new paragraph.">
-                <textarea className="template-body" name="body" defaultValue={editing?.body ?? ''} maxLength={100000} required />
+      {tab === 'write' && (
+        <Panel
+          title={editing ? `New version of “${editing.title}”` : 'Write a new template'}
+          description="Use {{placeholders}} for details you fill in when sending, e.g. {{role}} or {{start}}. {{name}}, {{firstName}}, {{club}} and {{today}} fill in automatically."
+        >
+          <form className="form panel-body" action={saveTextTemplate}>
+            {hidden}
+            {editing && <input type="hidden" name="family_id" value={editing.family_id} />}
+            <div className="form-row">
+              <Field label="Title"><input name="title" defaultValue={editing?.title} maxLength={160} required /></Field>
+              <Field label="Type">
+                <select name="kind" defaultValue={editing?.kind ?? 'contract'}>
+                  <option value="contract">Contract (countersigned by HR)</option>
+                  <option value="policy">Policy (employee acknowledges)</option>
+                </select>
               </Field>
-              <label className="checkbox">
-                <input type="checkbox" name="requires_countersign" value="yes" defaultChecked={editing?.requires_countersign} />
-                <span>Policies only: also needs signing by HR</span>
-              </label>
-              <div className="button-row">
-                <button className="button accent" type="submit">{editing ? 'Save new version' : 'Save template'}</button>
-                {editing && <Link className="button secondary" href="?">Cancel</Link>}
-              </div>
-            </form>
-          </Panel>
-        </div>
+            </div>
+            <Field label="Text" hint="“# ” starts a heading, “- ” a bullet point, and a blank line a new paragraph.">
+              <textarea className="template-body" name="body" defaultValue={editing?.body ?? ''} maxLength={100000} required />
+            </Field>
+            <label className="checkbox">
+              <input type="checkbox" name="requires_countersign" value="yes" defaultChecked={editing?.requires_countersign} />
+              <span>Policies only: also needs signing by HR</span>
+            </label>
+            <div className="button-row">
+              <button className="button accent" type="submit">{editing ? 'Save new version' : 'Save template'}</button>
+              {editing && <Link className="button secondary" href="?">Cancel</Link>}
+            </div>
+          </form>
+        </Panel>
+      )}
 
-        <div>
-          <Panel title="Upload a policy PDF" description="E.g. Code of Conduct or Employee Handbook. Staff read it and sign to confirm.">
-            <form className="form panel-body" action={uploadPolicyPdf}>
-              {hidden}
+      {tab === 'upload' && (
+        <Panel title="Upload a policy PDF" description="E.g. Code of Conduct or Employee Handbook. Staff read it and sign to confirm.">
+          <form className="form panel-body" action={uploadPolicyPdf}>
+            {hidden}
+            <div className="form-row">
               <Field label="Title"><input name="title" maxLength={160} required /></Field>
               <Field label="Replaces (optional)">
                 <select name="family_id" defaultValue="">
@@ -144,12 +207,12 @@ export default async function DocumentsPage({ params, searchParams }: PageProps<
                   ))}
                 </select>
               </Field>
-              <Field label="PDF" hint="Up to 10 MB"><input name="file" type="file" accept="application/pdf,.pdf" required /></Field>
-              <button className="button accent small" type="submit">Upload policy</button>
-            </form>
-          </Panel>
-        </div>
-      </div>
+            </div>
+            <Field label="PDF" hint="Up to 10 MB"><input name="file" type="file" accept="application/pdf,.pdf" required /></Field>
+            <button className="button accent small" type="submit">Upload policy</button>
+          </form>
+        </Panel>
+      )}
     </HubShell>
   );
 }
