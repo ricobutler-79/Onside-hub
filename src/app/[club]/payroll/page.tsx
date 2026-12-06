@@ -48,8 +48,8 @@ export default async function PayrollPage({ params, searchParams }: PageProps<{ 
     { key: 'upcoming', label: 'Not worked yet', rows: upcoming },
     { key: 'all', label: 'All', rows: lines },
   ];
-  const filter = FILTERS.find((f) => f.key === param(query.show)) ?? (toReview.length > 0 ? FILTERS[0] : FILTERS[4]);
-  const shown = filter.rows;
+  const wanted = FILTERS.some((f) => f.key === param(query.show)) ? param(query.show) : toReview.length > 0 ? 'review' : 'all';
+  const shown = FILTERS.find((f) => f.key === wanted)?.rows ?? lines;
 
   const hidden = (
     <>
@@ -134,7 +134,7 @@ export default async function PayrollPage({ params, searchParams }: PageProps<{ 
           <div className="filter-bar">
             <div className="chips scroll" role="group" aria-label="Filter shifts">
               {FILTERS.map((f) => (
-                <Link key={f.key} className="chip" href={`?period=${period}&show=${f.key}`} aria-current={f.key === filter.key ? 'true' : undefined}>
+                <Link key={f.key} className="chip" href={`?period=${period}&show=${f.key}`} aria-current={f.key === wanted ? 'true' : undefined}>
                   {f.label} · {f.rows.length}
                 </Link>
               ))}
