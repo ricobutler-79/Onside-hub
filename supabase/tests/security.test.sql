@@ -982,12 +982,14 @@ select tests.login(:recr);
 select tests.fails($$ insert into public.holiday_pay_settings (org_id, person_id, method)
   select org_a, person, 'termly' from ids $$, 'row-level security');
 select tests.login(:hr);
-insert into public.holiday_pay_settings (org_id, person_id, method) select org_a, person, 'termly' from ids;
 select public.confirm_shift_pay(sh3, 180, 0) from ids;
+select tests.equals($$ select count(*) from public.payroll_entries where shift_id = (select sh3 from ids) and holiday_period = '2026-11' $$,
+  1, 'rolled up until the method changes');
+insert into public.holiday_pay_settings (org_id, person_id, method) select org_a, person, 'termly' from ids;
 select tests.equals($$ select holiday_pence from public.payroll_entries where shift_id = (select sh3 from ids) and holiday_period = '2026-12' $$,
   453, 'termly holiday pay is frozen on the shift and paid in December');
-select tests.equals($$ select holiday_pence from public.holiday_pay_lines where period = '2026-12' $$, 453,
-  'finance see holiday pay by the period it is paid in');
+select tests.equals($$ select holiday_pence from public.holiday_pay_lines where period = '2026-12' $$, 1170,
+  'switching to termly moves the open period''s holiday pay to December too');
 select tests.fails($$ update public.payroll_entries set holiday_pence = 0 $$, 'permission denied');
 select tests.login(:staff, 'aal1');
 select tests.equals($$ select sum(holiday_pence) from public.my_holiday_pay() $$, 1170, 'staff see their own holiday pay');

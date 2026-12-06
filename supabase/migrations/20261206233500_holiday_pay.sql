@@ -101,6 +101,24 @@ $$;
 create trigger payroll_entries_holiday before insert or update or delete on public.payroll_entries
   for each row execute function app.entry_holiday_pay();
 
+-- Changing someone's method re-works holiday pay on their confirmed shifts in periods not yet handed over
+-- (and whose holiday pay hasn't been paid in a handed-over period). Earlier periods are left as paid.
+create or replace function app.rework_holiday_pay()
+returns trigger language plpgsql security definer set search_path = ''
+as $$
+begin
+  update public.payroll_entries e set status = e.status
+  from public.shifts s
+  where s.id = e.shift_id and s.person_id = new.person_id and e.status = 'confirmed'
+    and not app.period_locked(e.org_id, e.period)
+    and (e.holiday_period is null or not app.period_locked(e.org_id, e.holiday_period));
+  return null;
+end;
+$$;
+create trigger holiday_pay_settings_rework after insert or update on public.holiday_pay_settings
+  for each row execute function app.rework_holiday_pay();
+revoke all on function app.rework_holiday_pay() from public, anon, authenticated;
+
 -- Work out holiday pay for confirmed shifts in periods not yet handed over.
 update public.payroll_entries e set status = e.status
 where e.status = 'confirmed' and not app.period_locked(e.org_id, e.period);
