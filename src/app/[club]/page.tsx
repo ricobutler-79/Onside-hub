@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { Activity, ArrowRight, CalendarRange, CircleCheck, PoundSterling, BookUser, CalendarDays, ClipboardList, FileSignature, School, Settings2, UsersRound, Wallet } from 'lucide-react';
+import { Activity, ArrowRight, CalendarRange, CircleCheck, Grid2X2, PoundSterling, BookUser, CalendarDays, ClipboardList, FileSignature, School, Settings2, UsersRound, Wallet } from 'lucide-react';
 import { HubShell } from '@/components/hub-shell';
 import { themeClass, type Theme } from '@/lib/themes';
 import { canRecruit, isHr, isOwner, requireMember } from '@/lib/auth';
@@ -184,6 +184,7 @@ export default async function ClubHomePage({ params }: PageProps<{ club: string 
   ].filter((tile) => tile.show);
 
   const groups = [...new Set(tiles.map((tile) => tile.group))];
+  const waiting = (items: typeof tiles) => items.reduce((sum, tile) => sum + tile.badge, 0);
 
   return (
     <HubShell club={club} role={role} email={email} finance={finance} operations={operations} section="home">
@@ -227,8 +228,18 @@ export default async function ClubHomePage({ params }: PageProps<{ club: string 
           {groups.map((group) => {
             const items = tiles.filter((tile) => tile.group === group);
             return (
-              <section key={group} className={`overview-card ${themeClass(items[0]?.theme ?? "brand")}`} aria-label={group}>
-                <h2 className="group-title">{group}</h2>
+              <section key={group} className={`overview-card ${themeClass(items[0]?.theme ?? 'brand')}`} aria-label={group}>
+                <div className="overview-brand">
+                  <GroupIcon group={group} />
+                  <h2>{group}</h2>
+                  {waiting(items) > 0 ? (
+                    <span className="overview-waiting">{waiting(items)} waiting</span>
+                  ) : (
+                    <span className="overview-count">
+                      {items.length} {items.length === 1 ? 'area' : 'areas'}
+                    </span>
+                  )}
+                </div>
                 <ul className="overview-list">
                   {items.map((tile) => (
                     <li key={tile.href}>
@@ -259,4 +270,18 @@ export default async function ClubHomePage({ params }: PageProps<{ club: string 
       )}
     </HubShell>
   );
+}
+
+const groupIcons: Record<string, typeof UsersRound> = {
+  'Your team': UsersRound,
+  'My stuff': CalendarDays,
+  Operations: Activity,
+  Finance: PoundSterling,
+  Settings: Settings2,
+};
+
+/** Large outline icon for a group's brand panel. */
+function GroupIcon({ group }: { group: string }) {
+  const Icon = groupIcons[group] ?? Grid2X2;
+  return <Icon className="overview-brand-icon" size={120} strokeWidth={1.25} aria-hidden="true" />;
 }

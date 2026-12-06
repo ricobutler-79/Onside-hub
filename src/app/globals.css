@@ -228,16 +228,44 @@ button, input, select, textarea { font: inherit; color: inherit; }
   background: var(--good-bg); border-radius: var(--radius); color: var(--good); font-weight: 500;
 }
 
-/* Overview: one card per group, listing its pages. Columns pack the cards so there are no gaps. */
-.overview { columns: 2 340px; column-gap: 20px; }
+/* Overview: one full-width card per group. The left third is a bold Onside brand panel
+   (charcoal, red slash, white type); the right two thirds list the group's pages. */
+.overview { display: grid; gap: 20px; }
 .overview-card {
-  break-inside: avoid; margin-bottom: 20px; padding: 18px 18px 10px;
-  background: var(--white); border: 1px solid var(--line); border-top: 4px solid var(--accent);
-  border-radius: 12px; box-shadow: var(--shadow);
+  display: grid; grid-template-columns: minmax(240px, 1fr) 2fr; overflow: hidden;
+  background: var(--white); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 6px 20px #22262f0d;
 }
-.overview-card .group-title { margin-bottom: 6px; color: var(--accent-deep); }
-.overview-list { margin: 0; padding: 0; list-style: none; }
-.overview-list li + li { border-top: 1px solid var(--line); }
+.overview-brand {
+  position: relative; isolation: isolate; overflow: hidden;
+  display: flex; flex-direction: column; justify-content: flex-end; gap: 10px; min-height: 190px; padding: 24px 26px;
+  background:
+    repeating-linear-gradient(135deg, #ffffff07 0 2px, transparent 2px 14px),
+    linear-gradient(150deg, #1c1d21, var(--charcoal) 60%, #33343a);
+  color: var(--white);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 28px) 100%, 0 100%);
+}
+.overview-brand::before {
+  content: ''; position: absolute; z-index: -1; top: -20%; right: 16%; width: 34px; height: 140%;
+  background: var(--red); transform: skewX(-22deg); box-shadow: 18px 0 0 -8px #d21e3366;
+}
+.overview-brand::after {
+  content: ''; position: absolute; z-index: -1; left: 0; bottom: 0; width: 64px; height: 5px; background: var(--red);
+}
+.overview-brand-icon { position: absolute; z-index: -1; top: 14px; left: 18px; color: #ffffff1f; }
+.overview-brand h2 {
+  max-width: 75%; font-size: 26px; font-weight: 700; line-height: 1.05; letter-spacing: -0.6px; text-transform: uppercase;
+}
+.overview-waiting, .overview-count {
+  align-self: flex-start; padding: 4px 10px; border-radius: 4px; font-size: 12px; font-weight: 700; letter-spacing: 0.8px; text-transform: uppercase;
+}
+.overview-waiting { background: var(--red); color: var(--white); }
+.overview-count { background: #ffffff14; color: #e5e7eb; }
+.overview-list {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 18px; align-content: center;
+  padding: 12px 20px 12px 10px;
+}
+.overview-list { margin: 0; list-style: none; }
+.overview-list li { border-bottom: 1px solid var(--line); }
 .overview-link {
   display: flex; align-items: center; gap: 14px; min-height: 64px; padding: 10px 6px;
   border-radius: 8px; color: var(--ink); text-decoration: none;
@@ -489,6 +517,7 @@ tr.muted td:last-child { text-decoration: none; }
 @media (max-width: 1000px) {
   .grid-sidebar { grid-template-columns: 1fr; }
   .attention-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .overview-list { grid-template-columns: 1fr; }
 }
 @media (max-width: 800px) {
   .header { min-height: 0; padding: 14px 20px; gap: 12px; }
@@ -510,5 +539,10 @@ tr.muted td:last-child { text-decoration: none; }
 }
 @media (max-width: 560px) {
   .attention-list { grid-template-columns: 1fr; }
+  .overview-card { grid-template-columns: 1fr; }
+  .overview-brand { min-height: 110px; padding: 18px 20px; clip-path: polygon(0 0, 100% 0, 100% calc(100% - 14px), 0 100%); }
+  .overview-brand-icon { width: 84px; height: 84px; left: auto; right: 14px; top: 10px; }
+  .overview-brand::before { right: 34%; }
+  .overview-list { padding: 4px 12px 8px; }
   .attention-item { min-height: 56px; }
 }
