@@ -566,7 +566,50 @@ a.summary-tile:hover { box-shadow: 0 6px 18px #22262f14; }
 .tab-count { min-width: 22px; padding: 1px 7px; border-radius: 11px; background: var(--neutral-bg); color: var(--neutral); font-family: Roboto, Arial, sans-serif; font-size: 12px; font-weight: 700; text-align: center; }
 .tab[aria-current] .tab-count { background: var(--accent-soft); color: var(--accent-deep); }
 .tab-count.is-alert { background: var(--red); color: var(--white); }
-.grid-even { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+
+/* Person overview: Onside ID, details and personal details in one row */
+.record-grid { display: grid; grid-template-columns: 300px repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.record-grid > * { min-width: 0; }
+.record-grid > div > .inline-edit { margin: 8px 0 16px; }
+
+/* Onside ID: the digital staff card (charcoal, red rule, white type) */
+.onside-id {
+  position: relative; isolation: isolate; overflow: hidden; display: grid; gap: 14px; max-width: 360px; padding: 16px 18px 14px;
+  border-radius: 14px; color: var(--white); box-shadow: 0 8px 22px #22262f26;
+  background: repeating-linear-gradient(135deg, #ffffff07 0 2px, transparent 2px 14px), linear-gradient(150deg, #1c1d21, var(--charcoal) 60%, #33343a);
+}
+.onside-id::before {
+  content: ''; position: absolute; z-index: -1; top: -20%; right: 34px; width: 26px; height: 140%;
+  background: var(--red); transform: skewX(-22deg); box-shadow: 14px 0 0 -6px #d21e3366;
+}
+.onside-id-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.onside-id-top img { width: 92px; height: auto; }
+.onside-id-top span {
+  padding: 3px 9px; border-radius: 4px; background: var(--white); color: var(--charcoal);
+  font-size: 11px; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase;
+}
+.onside-id-body { display: flex; align-items: center; gap: 14px; }
+.onside-id-photo {
+  flex-shrink: 0; width: 84px; height: 104px; border: 3px solid var(--white); border-radius: 8px; object-fit: cover; background: #3b3c42;
+}
+.onside-id-photo.is-empty {
+  display: inline-flex; align-items: center; justify-content: center;
+  font-family: var(--display); font-size: 30px; font-weight: 600; text-transform: uppercase; color: #d7d7da;
+}
+.onside-id-who { display: grid; gap: 2px; min-width: 0; }
+.onside-id-who strong { font-family: var(--display); font-size: 22px; font-weight: 600; line-height: 1.15; }
+.onside-id-who span { color: #d7d7da; font-size: 13px; }
+.onside-id-who .onside-id-status {
+  display: inline-flex; align-items: center; gap: 5px; justify-self: start; margin-top: 6px; padding: 3px 9px;
+  border-radius: 999px; font-size: 12px; font-weight: 700;
+}
+.onside-id-status.is-good { background: var(--good); color: var(--white); }
+.onside-id-status.is-bad { background: var(--red); color: var(--white); }
+.onside-id-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 0; padding-top: 12px; border-top: 1px solid #ffffff26; }
+.onside-id-facts dt { color: #b9bbc2; font-size: 11px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; }
+.onside-id-facts dd { margin: 2px 0 0; font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.school-id { display: grid; justify-items: center; gap: 12px; padding: 22px; }
+.school-id .onside-id { width: 100%; }
 
 /* Staff passport: green when achieved, red when not (always with words, never colour alone) */
 .passport {
@@ -809,6 +852,9 @@ details[open] > :not(summary) { animation: rise 0.18s ease-out both; }
   .passport-icon { width: 36px; height: 36px; margin-bottom: 2px; }
   .passport-manage { margin: -6px 0 16px; }
   .facts { grid-template-columns: minmax(0, max-content) minmax(0, 1fr); gap: 8px 14px; }
+  /* Person overview: Onside ID beside the details; personal details full width underneath. */
+  .record-grid { grid-template-columns: 270px minmax(0, 1fr); }
+  .record-grid > :nth-child(3) { grid-column: 1 / -1; }
   /* Home cards: a short brand band on top, pages side by side underneath. */
   .overview { gap: 14px; }
   .overview-card { grid-template-columns: 1fr; }
@@ -847,7 +893,6 @@ details[open] > :not(summary) { animation: rise 0.18s ease-out both; }
 }
 @media (max-width: 560px) {
   .attention-list { grid-template-columns: 1fr; }
-  .grid-even { grid-template-columns: 1fr; }
   .tab { flex: 0 0 auto; }
   .welcome { grid-template-columns: 1fr; }
   .welcome-brand { padding: 26px 22px 30px; justify-content: flex-start; }
@@ -871,6 +916,8 @@ details[open] > :not(summary) { animation: rise 0.18s ease-out both; }
   .person-row .app-progress { grid-area: icons; grid-template-columns: auto 1fr; align-items: center; column-gap: 8px; }
   .person-row .app-progress small { display: none; }
   .person-row .passport-mini { width: 20px; height: 20px; }
+  .record-grid { grid-template-columns: 1fr; }
+  .onside-id { max-width: none; }
   .passport-item strong { font-size: 12px; }
   .passport-item small { font-size: 11px; }
   .summary-tiles { gap: 8px; }

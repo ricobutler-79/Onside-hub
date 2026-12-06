@@ -19,11 +19,12 @@ import {
 } from '@/lib/labels';
 import type { Application, Check, CheckStatus, DocumentRecord, PassportExemption, Person, PersonDetails, Qualification, Vacancy } from '@/lib/types';
 import {
-  deleteDocument, deleteQualification, savePersonDetails, saveQualification, setPassportExemption, startApplication, updateCheck, updatePerson, uploadDocument,
+  deleteDocument, deleteQualification, removePersonPhoto, savePersonDetails, saveQualification, setPassportExemption, startApplication, updateCheck, updatePerson, uploadDocument, uploadPersonPhoto,
 } from '../actions';
 import { PersonFields } from '../person-fields';
+import { OnsideId } from '@/components/onside-id';
 import { PassportIcons, StaffPassport } from '@/components/staff-passport';
-import { QUALIFICATION_CATEGORIES, TRAINING_ITEMS, categoryExpires, staffPassport } from '@/lib/compliance';
+import { QUALIFICATION_CATEGORIES, TRAINING_ITEMS, categoryExpires, fullyCompliant, staffPassport } from '@/lib/compliance';
 import type { ScreeningRow } from '@/lib/zinc-labels';
 import { BackgroundChecks } from './background-checks';
 import { AgreementsPanel } from './agreements-panel';
@@ -88,6 +89,8 @@ export default async function PersonPage({ params, searchParams }: PageProps<Par
   const today = new Date().toISOString().slice(0, 10);
   const soon = new Date(Date.now() + 60 * 86_400_000).toISOString().slice(0, 10);
   const passportItems = staffPassport(person, checks, qualifications, today, exemptions.map((e) => e.item));
+  const dbs = checks.find((c) => c.type === 'dbs' && c.status === 'verified');
+  const passportGaps = passportItems.filter((item) => !item.ok).length;
   const checksOpen = checks.filter((c) => c.status !== 'verified' && c.status !== 'not_required').length;
   const tabs: { key: (typeof tabKeys)[number]; label: string; count?: number; alert?: boolean }[] = [
     { key: 'overview', label: 'Overview' },
@@ -169,7 +172,40 @@ export default async function PersonPage({ params, searchParams }: PageProps<Par
           </div>
         </details>
       )}
-          <div className="grid-even">
+          <div className="record-grid">
+            <div>
+              <OnsideId
+                firstName={person.first_name}
+                lastName={person.last_name}
+                club={club.name}
+                jobTitle={person.job_title}
+                photoSrc={person.photo_path ? `${base}/photo` : null}
+                dbsNumber={dbs?.reference ?? null}
+                dbsCheckedOn={dbs?.checked_on ?? null}
+                status={{
+                  ok: fullyCompliant(passportItems),
+                  text: fullyCompliant(passportItems) ? 'Fully compliant' : `${passportGaps} ${passportGaps === 1 ? 'item' : 'items'} to sort`,
+                }}
+              />
+              {hr && (
+                <details className="inline-edit">
+                  <summary>{person.photo_path ? 'Change photo' : 'Add a photo'}</summary>
+                  <form className="form" action={uploadPersonPhoto}>
+                    {hiddenIds}
+                    <Field label="Photo" hint="A clear head-and-shoulders photo. JPEG or PNG, up to 5 MB.">
+                      <input name="file" type="file" accept="image/jpeg,image/png" required />
+                    </Field>
+                    <button className="button accent small" type="submit">Save photo</button>
+                  </form>
+                  {person.photo_path && (
+                    <form className="spaced-top" action={removePersonPhoto}>
+                      {hiddenIds}
+                      <button className="button secondary small" type="submit">Remove photo</button>
+                    </form>
+                  )}
+                </details>
+              )}
+            </div>
           <Panel title="Details">
             <div className="panel-body">
               <dl className="facts">

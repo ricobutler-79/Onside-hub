@@ -910,6 +910,22 @@ select tests.fails($$ delete from public.payroll_requests $$, 'permission denied
 select tests.login(:outsider);
 select tests.equals($$ select count(*) from public.payroll_lines $$, 0, 'other clubs see no payroll');
 
+-- ---------------------------------------------------------------------------
+-- Onside ID: photos and the school look-up
+-- ---------------------------------------------------------------------------
+select tests.login(:outsider);
+select tests.fails($$ select public.school_find_staff('000000000000', 'Nobody') $$, 'Only school contacts');
+select tests.equals($$ select count(*) from public.school_staff_id(gen_random_uuid()) $$, 0, 'an unknown look-up shows nothing');
+select tests.equals($$ select count(*) from public.school_id_lookups $$, 0, 'other clubs can''t read the look-up log');
+select tests.login(:hr);
+select tests.fails($$ insert into public.school_id_lookups (org_id, site_id, user_id)
+  select org_a, brookhurst, '00000000-0000-0000-0000-00000000000f'::uuid from ids $$, 'permission denied');
+select tests.fails($$ update public.people set photo_path = 'somewhere-else/photo' where id = (select person from ids) $$,
+  'not in this club');
+select tests.login(:recr);
+select tests.fails($$ update public.people set photo_path = (select org_a::text from ids) || '/photo' where id = (select person from ids) $$,
+  'Only HR can change a photo');
+
 \o
 \echo 'All security tests passed.'
 rollback;

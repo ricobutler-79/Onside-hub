@@ -51,4 +51,7 @@ Read README.md (structure, conventions) and SECURITY.md (model, rules) before ch
 - Profit share statements and payroll entries/handovers are written only by their database functions; don't
   add table write grants for them.
 - School contacts use the Onside portal (`requireApplicant()`) and must only ever see published statements.
+- Onside ID: schools look staff up only through `school_find_staff()` (DBS number and surname must both match; every
+  attempt is logged in `school_id_lookups`) and see only what `school_staff_id()` returns. Don't give school contacts
+  any direct read of `people` or `checks`. Photos live in the private `staff-photos` bucket; only HR change them.
 - Never log or print personal data. Never commit `.env*` files.

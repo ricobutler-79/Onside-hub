@@ -318,3 +318,59 @@ export async function setPassportExemption(form: FormData) {
   revalidatePath(back.replace(/\?.*$/, ''));
   backWith(back, 'notice', 'Marked as not required.');
 }
+
+const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
+
+/** HR adds or replaces the photo shown on a person's Onside ID. */
+export async function uploadPersonPhoto(form: FormData) {
+  const back = personPath(form);
+  const input = parseForm(z.object({ club: fields.slug, person_id: fields.uuid, file: z.instanceof(File) }), form);
+  if (typeof input === 'string') backWith(back, 'error', 'Choose a photo.');
+
+  const { supabase, club: org } = await requireMember(input.club, HR_ROLES);
+  if (input.file.size === 0 || input.file.size > MAX_PHOTO_BYTES) backWith(back, 'error', 'Photos must be under 5 MB.');
+  const bytes = new Uint8Array(await input.file.arrayBuffer());
+  const detected = detectMimeType(bytes);
+  const mimeType = detected === 'image/jpeg' || detected === 'image/png' ? detected : null;
+  if (!mimeType) backWith(back, 'error', 'Upload a JPEG or PNG photo.');
+
+  const { data: person } = await supabase
+    .from('people').select('photo_path').eq('org_id', org.id).eq('id', input.person_id).maybeSingle();
+  if (!person) backWith(back, 'error', 'Person not found.');
+
+  // Random path: never built from the file name.
+  const path = `${org.id}/${crypto.randomUUID()}`;
+  const storage = supabase.storage.from('staff-photos');
+  const upload = await storage.upload(path, bytes, { contentType: mimeType, upsert: false });
+  if (upload.error) backWith(back, 'error', 'The upload failed. Please try again.');
+
+  const { error } = await supabase.from('people').update({ photo_path: path }).eq('org_id', org.id).eq('id', input.person_id);
+  if (error) {
+    await storage.remove([path]); // don't leave an orphaned file behind
+    backWith(back, 'error', friendlyError(error));
+  }
+  const old = (person as { photo_path: string | null }).photo_path;
+  if (old) await storage.remove([old]);
+
+  revalidatePath(back.replace(/\?.*$/, ''));
+  backWith(back, 'notice', 'Photo saved.');
+}
+
+export async function removePersonPhoto(form: FormData) {
+  const back = personPath(form);
+  const input = parseForm(z.object({ club: fields.slug, person_id: fields.uuid }), form);
+  if (typeof input === 'string') backWith(back, 'error', input);
+
+  const { supabase, club: org } = await requireMember(input.club, HR_ROLES);
+  const { data: person } = await supabase
+    .from('people').select('photo_path').eq('org_id', org.id).eq('id', input.person_id).maybeSingle();
+  const old = (person as { photo_path: string | null } | null)?.photo_path;
+  if (!old) backWith(back, 'notice', 'There was no photo to remove.');
+
+  const { error } = await supabase.from('people').update({ photo_path: null }).eq('org_id', org.id).eq('id', input.person_id);
+  if (error) backWith(back, 'error', friendlyError(error));
+  await supabase.storage.from('staff-photos').remove([old]);
+
+  revalidatePath(back.replace(/\?.*$/, ''));
+  backWith(back, 'notice', 'Photo removed.');
+}

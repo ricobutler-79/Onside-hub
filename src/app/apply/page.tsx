@@ -17,7 +17,7 @@ type DocRow = Pick<SignatureRequest, 'id' | 'title' | 'legal_entity' | 'status' 
 
 export default async function ApplicantHomePage() {
   const { supabase, email } = await requireApplicant();
-  const [formsResult, docsResult, leaveResult, statementsResult, shiftsResult] = await Promise.all([
+  const [formsResult, docsResult, leaveResult, statementsResult, shiftsResult, schoolResult] = await Promise.all([
     supabase.from('application_forms').select('id, role_title, club_name, status, updated_at')
       .order('created_at', { ascending: false }),
     supabase.from('signature_requests').select('id, title, legal_entity, status, sent_at')
@@ -28,7 +28,10 @@ export default async function ApplicantHomePage() {
       .is('superseded_at', null).order('month', { ascending: false }).limit(36),
     supabase.from('shifts').select('id', { count: 'exact', head: true })
       .eq('status', 'planned').gte('shift_date', new Date().toISOString().slice(0, 10)),
+    // school contacts can also check a staff member's Onside ID
+    supabase.from('school_contacts').select('id').limit(1),
   ]);
+  const isSchool = (schoolResult.data ?? []).length > 0;
   const upcomingShifts = shiftsResult.count ?? 0;
   const statements = (statementsResult.data ?? []) as StatementRow[];
   const leave = (leaveResult.data ?? [])[0] as { remaining_days: number } | undefined;
@@ -55,6 +58,7 @@ export default async function ApplicantHomePage() {
   return (
     <ApplicantShell email={email}>
       <PageHeading eyebrow="Onside portal" title={statements.length && !forms.length && !documents.length ? 'Your profit share statements' : 'Your applications and documents'}>
+        {isSchool && <Link className="button secondary" href="/apply/staff-id">Check a staff member</Link>}
         {upcomingShifts > 0 && <Link className="button secondary" href="/apply/rota">Your shifts · {upcomingShifts} coming up</Link>}
         {leave && <Link className="button secondary" href="/apply/leave">Annual leave · {formatDays(leave.remaining_days)} left</Link>}
       </PageHeading>
@@ -122,7 +126,7 @@ export default async function ApplicantHomePage() {
           </table>
         </Panel>
       )}
-      {(forms.length > 0 || (!leave && documents.length === 0 && statements.length === 0)) && (
+      {(forms.length > 0 || (!leave && documents.length === 0 && statements.length === 0 && !isSchool)) && (
         <Panel title={forms.length ? 'Your applications' : 'Nothing here yet'}>
           {forms.length === 0 ? (
             <p className="empty">
