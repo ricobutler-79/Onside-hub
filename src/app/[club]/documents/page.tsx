@@ -32,7 +32,7 @@ export default async function DocumentsPage({ params, searchParams }: PageProps<
   return (
     <HubShell club={club} role={role} email={email} finance={finance} operations={operations} section="documents">
       <PageHeading
-        eyebrow="Recruitment & People"
+        eyebrow="Your team"
         title="Contracts & policies"
         description="Templates you send for e-signature. Changing one saves a new version; signed copies keep the exact wording that was signed."
       />

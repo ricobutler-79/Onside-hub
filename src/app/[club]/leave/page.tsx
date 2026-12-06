@@ -55,10 +55,21 @@ export default async function LeavePage({ params, searchParams }: PageProps<{ cl
   const names = new Map(people.map((p) => [p.id, `${p.first_name} ${p.last_name}`]));
   const yearQuery = year ? `&year=${year.id}` : '';
 
+  // Headline numbers for the tiles.
+  const allRequests = (requestsResult?.data ?? []) as LeaveRequest[];
+  const allBalances = (balancesResult?.data ?? []) as LeaveBalance[];
+  const inThirtyDays = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10);
+  const approved = allRequests.filter((r) => r.status === 'approved');
+  const toDecide = allRequests.filter((r) => r.status === 'pending' || (r.status === 'approved' && r.cancel_requested)).length;
+  const offToday = new Set(approved.filter((r) => r.starts_on <= today && r.ends_on >= today).map((r) => r.person_id)).size;
+  const offSoon = new Set(approved.filter((r) => r.starts_on > today && r.starts_on <= inThirtyDays).map((r) => r.person_id)).size;
+  const withAllowance = new Set(allBalances.map((b) => b.person_id));
+  const noAllowance = people.filter((p) => p.status === 'active' && !withAllowance.has(p.id)).length;
+
   return (
     <HubShell club={club} role={role} email={email} finance={finance} operations={operations} section="leave">
       <PageHeading
-        eyebrow="Recruitment & People"
+        eyebrow="Your team"
         title="Annual leave"
         description={year ? `Leave year ${formatRange(year.starts_on, year.ends_on)}` : 'Set up your first leave year to get started.'}
       >
@@ -76,18 +87,34 @@ export default async function LeavePage({ params, searchParams }: PageProps<{ cl
       <Flash notice={param(query.notice)} error={param(query.error)} />
 
       {year && (
-        <nav className="button-row spaced" aria-label="Leave sections">
-          {TABS.map((t) => (
-            <Link
-              key={t.key}
-              className={`button small ${t.key === tab ? 'accent' : 'secondary'}`}
-              href={`?tab=${t.key}${yearQuery}`}
-              aria-current={t.key === tab ? 'page' : undefined}
-            >
-              {t.label}
+        <>
+          <div className="summary-tiles four">
+            <Link className={`summary-tile ${toDecide > 0 ? 'is-bad' : 'is-good'}`} href={`?tab=requests${yearQuery}`}>
+              <span>To decide</span>
+              <strong>{toDecide}</strong>
             </Link>
-          ))}
-        </nav>
+            <div className="summary-tile is-ready">
+              <span>Off today</span>
+              <strong>{offToday}</strong>
+            </div>
+            <div className="summary-tile">
+              <span>Off in the next 30 days</span>
+              <strong>{offSoon}</strong>
+            </div>
+            <Link className={`summary-tile ${noAllowance > 0 ? 'is-warn' : 'is-good'}`} href={`?tab=allowances${yearQuery}`}>
+              <span>Staff without an allowance</span>
+              <strong>{noAllowance}</strong>
+            </Link>
+          </div>
+          <nav className="tabs" aria-label="Leave sections">
+            {TABS.map((t) => (
+              <Link key={t.key} className="tab" href={`?tab=${t.key}${yearQuery}`} aria-current={t.key === tab ? 'page' : undefined}>
+                {t.label}
+                {t.key === 'requests' && toDecide > 0 && <span className="tab-count is-alert">{toDecide}</span>}
+              </Link>
+            ))}
+          </nav>
+        </>
       )}
 
       {tab === 'requests' && year && (
