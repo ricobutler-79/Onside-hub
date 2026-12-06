@@ -332,6 +332,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .facts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; font-weight: 500; }
 .facts dd a { color: var(--accent-deep); text-decoration: none; }
 .facts dd a:hover { text-decoration: underline; }
+.facts dd .no-break, .facts dd a.no-break { white-space: nowrap; }
 
 meter.progress { width: 120px; height: 8px; vertical-align: middle; }
 meter.progress::-webkit-meter-bar { background: #eaeef3; border: 0; border-radius: 4px; }
@@ -809,6 +810,10 @@ details[open] > :not(summary) { animation: rise 0.18s ease-out both; }
   .passport-icon { width: 36px; height: 36px; margin-bottom: 2px; }
   .passport-manage { margin: -6px 0 16px; }
   .facts { grid-template-columns: minmax(0, max-content) minmax(0, 1fr); gap: 8px 14px; }
+  /* Person details: label above value, so emails and addresses get the full width. */
+  .facts-person { grid-template-columns: minmax(0, 1fr); row-gap: 2px; }
+  .facts-person dt { margin-top: 12px; font-size: 13px; }
+  .facts-person dt:first-child { margin-top: 0; }
   /* Home cards: a short brand band on top, pages side by side underneath. */
   .overview { gap: 14px; }
   .overview-card { grid-template-columns: 1fr; }
