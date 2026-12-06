@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { HubShell } from '@/components/hub-shell';
 import { Field, Flash, PageHeading, Panel, Pill, param, type PageProps } from '@/components/ui';
 import { requireMember } from '@/lib/auth';
@@ -38,20 +39,50 @@ export default async function SitesPage({ params, searchParams }: PageProps<{ cl
   const { data } = await supabase.from('sites').select('*').eq('org_id', club.id).order('name');
   const sites = (data ?? []) as Site[];
   const hidden = <input type="hidden" name="club" value={club.slug} />;
+  const active = sites.filter((s) => s.is_active);
+  const kinds = [...new Set(sites.map((s) => s.kind))];
+  const kind = kinds.find((k) => k === param(query.kind));
+  const shown = kind ? sites.filter((s) => s.kind === kind) : sites;
 
   return (
     <HubShell club={club} role={role} email={email} finance={finance} operations={operations} section="sites">
       <PageHeading tone="neutral" eyebrow="Settings" title="Sites"
         description="The places your club runs. Pulse reports, school profit share and the rota are kept per site." />
       <Flash notice={param(query.notice)} error={param(query.error)} />
+      <div className="summary-tiles">
+        <div className="summary-tile is-ready">
+          <span>Active sites</span>
+          <strong>{active.length}</strong>
+        </div>
+        <div className="summary-tile">
+          <span>Switched off</span>
+          <strong>{sites.length - active.length}</strong>
+        </div>
+        <div className="summary-tile">
+          <span>Not flagging full sessions</span>
+          <strong>{active.filter((s) => !s.capacity_alerts).length}</strong>
+        </div>
+      </div>
       <div className="grid-sidebar">
-        <Panel title={`${sites.length} sites`}>
+        <Panel title="Sites">
+          {kinds.length > 1 && (
+            <div className="filter-bar">
+              <div className="chips scroll" role="group" aria-label="Filter by type">
+                <Link className="chip" href="?" aria-current={!kind ? 'true' : undefined}>All · {sites.length}</Link>
+                {kinds.map((k) => (
+                  <Link key={k} className="chip" href={`?kind=${k}`} aria-current={kind === k ? 'true' : undefined}>
+                    {siteKindLabels[k]} · {sites.filter((s) => s.kind === k).length}
+                  </Link>
+                ))}
+              </div>
+            </div>
+          )}
           {sites.length === 0 ? (
             <p className="empty">No sites yet.</p>
           ) : (
             <table className="table">
               <tbody>
-                {sites.map((s) => (
+                {shown.map((s) => (
                   <tr key={s.id}>
                     <td>
                       {s.name} {!s.is_active && <Pill>Off</Pill>}
