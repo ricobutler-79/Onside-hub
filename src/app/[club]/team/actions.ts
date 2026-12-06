@@ -11,8 +11,15 @@ import { ZincError, getZincCredentials, listPackages } from '@/lib/zinc';
 const OWNER: ['owner'] = ['owner'];
 const role = z.enum(['owner', 'hr_manager', 'recruiter', 'staff']);
 
+/** Back to Team & access, on the tab the form was sent from. */
+const teamPath = (form: FormData) => {
+  const path = pathFrom(form, (club) => `/${club}/team`);
+  const tab = String(form.get('tab') ?? '');
+  return path !== '/' && /^(invite|checks)$/.test(tab) ? `${path}?tab=${tab}` : path;
+};
+
 export async function inviteMember(form: FormData) {
-  const back = pathFrom(form, (club) => `/${club}/team`);
+  const back = teamPath(form);
   const input = parseForm(z.object({ club: fields.slug, email: fields.email, role }), form);
   if (typeof input === 'string') backWith(back, 'error', input);
 
@@ -26,7 +33,7 @@ export async function inviteMember(form: FormData) {
   });
   if (addError) backWith(back, 'error', friendlyError(addError));
   if (added) {
-    revalidatePath(back);
+    revalidatePath(back.replace(/\?.*$/, ''));
     backWith(back, 'notice', `${input.email} already had an account and has been added.`);
   }
 
@@ -42,12 +49,12 @@ export async function inviteMember(form: FormData) {
     .insert({ org_id: club.id, user_id: invite.user.id, role: input.role });
   if (error) backWith(back, 'error', friendlyError(error));
 
-  revalidatePath(back);
+  revalidatePath(back.replace(/\?.*$/, ''));
   backWith(back, 'notice', `Invitation sent to ${input.email}.`);
 }
 
 export async function changeRole(form: FormData) {
-  const back = pathFrom(form, (club) => `/${club}/team`);
+  const back = teamPath(form);
   const input = parseForm(z.object({ club: fields.slug, user_id: fields.uuid, role }), form);
   if (typeof input === 'string') backWith(back, 'error', input);
 
@@ -58,12 +65,12 @@ export async function changeRole(form: FormData) {
     .eq('org_id', club.id)
     .eq('user_id', input.user_id);
   if (error) backWith(back, 'error', friendlyError(error));
-  revalidatePath(back);
+  revalidatePath(back.replace(/\?.*$/, ''));
   backWith(back, 'notice', 'Role updated.');
 }
 
 export async function removeMember(form: FormData) {
-  const back = pathFrom(form, (club) => `/${club}/team`);
+  const back = teamPath(form);
   const input = parseForm(z.object({ club: fields.slug, user_id: fields.uuid }), form);
   if (typeof input === 'string') backWith(back, 'error', input);
 
@@ -74,13 +81,13 @@ export async function removeMember(form: FormData) {
     .eq('org_id', club.id)
     .eq('user_id', input.user_id);
   if (error) backWith(back, 'error', friendlyError(error));
-  revalidatePath(back);
+  revalidatePath(back.replace(/\?.*$/, ''));
   backWith(back, 'notice', 'Removed from the club.');
 }
 
 /** For someone who has lost their phone: they will set up two-step sign-in again. */
 export async function resetTwoStep(form: FormData) {
-  const back = pathFrom(form, (club) => `/${club}/team`);
+  const back = teamPath(form);
   const input = parseForm(z.object({ club: fields.slug, user_id: fields.uuid }), form);
   if (typeof input === 'string') backWith(back, 'error', input);
 
@@ -108,7 +115,7 @@ export async function resetTwoStep(form: FormData) {
 // ------------------------------------------------------------------- Zinc --
 
 export async function connectZinc(form: FormData) {
-  const back = pathFrom(form, (club) => `/${club}/team`);
+  const back = teamPath(form);
   const input = parseForm(
     z.object({
       club: fields.slug,
@@ -132,12 +139,12 @@ export async function connectZinc(form: FormData) {
     p_signing_secret: input.signing_secret,
   });
   if (error) backWith(back, 'error', friendlyError(error));
-  revalidatePath(back);
+  revalidatePath(back.replace(/\?.*$/, ''));
   backWith(back, 'notice', 'Zinc connected. Now choose the package to use.');
 }
 
 export async function chooseZincPackage(form: FormData) {
-  const back = pathFrom(form, (club) => `/${club}/team`);
+  const back = teamPath(form);
   const input = parseForm(z.object({ club: fields.slug, package_id: z.string().min(1).max(100) }), form);
   if (typeof input === 'string') backWith(back, 'error', input);
 
@@ -158,25 +165,25 @@ export async function chooseZincPackage(form: FormData) {
     p_package_name: chosen.name,
   });
   if (error) backWith(back, 'error', friendlyError(error));
-  revalidatePath(back);
+  revalidatePath(back.replace(/\?.*$/, ''));
   backWith(back, 'notice', `Background checks will use “${chosen.name}”.`);
 }
 
 export async function disconnectZinc(form: FormData) {
-  const back = pathFrom(form, (club) => `/${club}/team`);
+  const back = teamPath(form);
   const input = parseForm(z.object({ club: fields.slug }), form);
   if (typeof input === 'string') backWith(back, 'error', input);
 
   const { supabase, club } = await requireMember(input.club, OWNER);
   const { error } = await supabase.rpc('disconnect_zinc', { p_org: club.id });
   if (error) backWith(back, 'error', friendlyError(error));
-  revalidatePath(back);
+  revalidatePath(back.replace(/\?.*$/, ''));
   backWith(back, 'notice', 'Zinc disconnected and the stored keys deleted.');
 }
 
 /** Finance (franchises, profit share, payroll) or operations (Pulse, rota) access. */
 export async function setAccess(form: FormData) {
-  const back = pathFrom(form, (club) => `/${club}/team`);
+  const back = teamPath(form);
   const input = parseForm(
     z.object({
       club: fields.slug,
@@ -196,7 +203,7 @@ export async function setAccess(form: FormData) {
     .eq('org_id', club.id)
     .eq('user_id', input.user_id);
   if (error) backWith(back, 'error', friendlyError(error));
-  revalidatePath(back);
+  revalidatePath(back.replace(/\?.*$/, ''));
   const label = input.area === 'finance' ? 'Finance' : 'Operations';
   backWith(back, 'notice', input.allowed === 'true' ? `${label} access given.` : `${label} access removed.`);
 }
