@@ -251,3 +251,11 @@ export const siteKindLabels: Record<import('./types').SiteKind, string> = {
   holiday_club: 'Holiday club',
   other: 'Other',
 };
+
+/** OnsideID school check log (public.id_checks.outcome). */
+export const idCheckOutcomeLabels: Record<string, { label: string; tone: Tone }> = {
+  match: { label: 'Found', tone: 'good' },
+  no_match: { label: 'No one with that DBS number', tone: 'warn' },
+  bad_passcode: { label: 'Wrong passcode', tone: 'bad' },
+  too_many: { label: 'Blocked: too many tries', tone: 'bad' },
+};

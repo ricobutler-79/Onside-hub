@@ -1,8 +1,8 @@
 import Link from 'next/link';
-import { ChevronRight, Plus, Search } from 'lucide-react';
+import { ChevronRight, IdCard, Plus, Search } from 'lucide-react';
 import { HubShell } from '@/components/hub-shell';
 import { Flash, PageHeading, param, type PageProps } from '@/components/ui';
-import { ADMIN_ROLES, requireMember } from '@/lib/auth';
+import { ADMIN_ROLES, isHr, requireMember } from '@/lib/auth';
 import { personStatusLabels, workAreaLabels } from '@/lib/labels';
 import { PassportIcons } from '@/components/staff-passport';
 import { fullyCompliant, staffPassport } from '@/lib/compliance';
@@ -69,6 +69,12 @@ export default async function PeoplePage({ params, searchParams }: PageProps<{ c
   return (
     <HubShell club={club} role={role} email={email} finance={finance} operations={operations} section="people">
       <PageHeading eyebrow="Your team" title="People" description="Staff and applicants, with their passport at a glance.">
+        {isHr(role) && (
+          <Link className="button secondary" href={`/${club.slug}/people/school-checks`}>
+            <IdCard size={16} aria-hidden="true" />
+            School ID checks
+          </Link>
+        )}
         <Link className="button secondary" href={`/${club.slug}/people/new`}>
           <Plus size={16} aria-hidden="true" />
           Add person

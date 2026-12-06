@@ -22,7 +22,8 @@ Read README.md (structure, conventions) and SECURITY.md (model, rules) before ch
   policies using `app.is_owner/is_hr/is_recruiter/has_role`, `audit.record()` trigger,
   and assertions in `supabase/tests/security.test.sql`.
 - Data access only through `createClient()` from `src/lib/supabase/server.ts`.
-  `src/lib/supabase/admin.ts` bypasses RLS: invitations, two-step resets and Zinc only (see its comment).
+  `src/lib/supabase/admin.ts` bypasses RLS: invitations, two-step resets, Zinc, applicant sign-in and the OnsideID
+  school-check photo only (see its comment).
 - Zinc: results are written only via `apply_zinc_update()` after re-fetching from Zinc; never set a
   check to verified automatically from a Zinc result.
 - Server actions: `parseForm(zodSchema, form)` → `requireMember(slug, roles)` → query using
@@ -52,3 +53,6 @@ Read README.md (structure, conventions) and SECURITY.md (model, rules) before ch
   add table write grants for them.
 - School contacts use the Onside portal (`requireApplicant()`) and must only ever see published statements.
 - Never log or print personal data. Never commit `.env*` files.
+- OnsideID: "cleared" is `app.is_cleared()` and must match `app.start_check()`. The school check
+  (`src/app/check/[club]`) goes only through `check_staff_id()`; never show a school more than it returns.
+  Staff photos are served through our own routes (`src/lib/photos.ts`), never by Supabase links (CSP).

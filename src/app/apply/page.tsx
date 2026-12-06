@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { ArrowRight, Check } from 'lucide-react';
+import { ArrowRight, Check, IdCard } from 'lucide-react';
 import { ApplicantShell } from '@/components/applicant-shell';
 import { PageHeading, Panel, Pill } from '@/components/ui';
 import { requireApplicant } from '@/lib/auth';
@@ -17,7 +17,7 @@ type DocRow = Pick<SignatureRequest, 'id' | 'title' | 'legal_entity' | 'status' 
 
 export default async function ApplicantHomePage() {
   const { supabase, email } = await requireApplicant();
-  const [formsResult, docsResult, leaveResult, statementsResult, shiftsResult] = await Promise.all([
+  const [formsResult, docsResult, leaveResult, statementsResult, shiftsResult, idResult] = await Promise.all([
     supabase.from('application_forms').select('id, role_title, club_name, status, updated_at')
       .order('created_at', { ascending: false }),
     supabase.from('signature_requests').select('id, title, legal_entity, status, sent_at')
@@ -28,7 +28,9 @@ export default async function ApplicantHomePage() {
       .is('superseded_at', null).order('month', { ascending: false }).limit(36),
     supabase.from('shifts').select('id', { count: 'exact', head: true })
       .eq('status', 'planned').gte('shift_date', new Date().toISOString().slice(0, 10)),
+    supabase.rpc('my_onside_id'),
   ]);
+  const hasOnsideId = ((idResult.data ?? []) as unknown[]).length > 0;
   const upcomingShifts = shiftsResult.count ?? 0;
   const statements = (statementsResult.data ?? []) as StatementRow[];
   const leave = (leaveResult.data ?? [])[0] as { remaining_days: number } | undefined;
@@ -55,6 +57,7 @@ export default async function ApplicantHomePage() {
   return (
     <ApplicantShell email={email}>
       <PageHeading eyebrow="Onside portal" title={statements.length && !forms.length && !documents.length ? 'Your profit share statements' : 'Your applications and documents'}>
+        {hasOnsideId && <Link className="button danger" href="/apply/id"><IdCard size={16} aria-hidden="true" /> Your Onside ID</Link>}
         {upcomingShifts > 0 && <Link className="button secondary" href="/apply/rota">Your shifts · {upcomingShifts} coming up</Link>}
         {leave && <Link className="button secondary" href="/apply/leave">Annual leave · {formatDays(leave.remaining_days)} left</Link>}
       </PageHeading>
