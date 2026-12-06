@@ -36,13 +36,26 @@ export async function createLeaveYear(form: FormData) {
     full_time_days: z.coerce.number().min(0).max(60),
     full_time_week: z.coerce.number().int().min(1).max(7),
   }));
-  const { data, error } = await supabase
-    .from('leave_years')
-    .insert({ org_id: club.id, starts_on: input.starts_on, full_time_days: input.full_time_days, full_time_week: input.full_time_week })
-    .select('id')
-    .single();
+  // One step: the year, plus everyone's working pattern from last year (allowances pro rata).
+  const { data, error } = await supabase.rpc('start_leave_year', {
+    p_org: club.id,
+    p_starts_on: input.starts_on,
+    p_full_time_days: input.full_time_days,
+    p_full_time_week: input.full_time_week,
+  });
   if (error) backWith(back, 'error', friendlyError(error));
-  done(`/${club.slug}/leave?tab=settings&year=${data.id}`, null, 'Leave year created. Add closures, school holidays and bank holidays next.');
+  done(`/${club.slug}/leave?tab=allowances&year=${data as string}`, null,
+    'Leave year created, with everyone from last year on the same days. Check allowances, then add shutdown periods and school holidays.');
+}
+
+/** Give active staff with no allowance this year the same working days as last year. */
+export async function copyAllowances(form: FormData) {
+  const back = leavePath(form, 'allowances');
+  const { supabase, input } = await hr(form, back, z.object({ year_id: fields.uuid }));
+  const { data, error } = await supabase.rpc('copy_leave_allowances', { p_year: input.year_id });
+  const count = Number(data ?? 0);
+  done(back, error, count === 0 ? 'Nobody to copy: everyone from last year already has an allowance.'
+    : `${count} ${count === 1 ? 'person' : 'people'} added with last year’s working days.`);
 }
 
 export async function updateLeaveYear(form: FormData) {

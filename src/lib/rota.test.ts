@@ -30,3 +30,13 @@ test('payroll CSV is sorted, protected against formulas and in pounds', () => {
   assert.match(rows[1]!, /^"2026-11","'=Alex"/);
   assert.match(rows[2]!, /"2.75","34.38",""$/);
 });
+
+test('payroll CSV adds a holiday pay row per person after the shifts', () => {
+  const csv = payrollCsv('2026-12', [], [
+    { person_name: 'Sam Smith', method: 'termly', rate_bp: 1207, from_period: '2026-09', to_period: '2026-12',
+      earnings_pence: 37500, holiday_pence: 4526 },
+  ]);
+  const rows = csv.trim().split('\r\n');
+  assert.equal(rows.length, 2);
+  assert.match(rows[1]!, /"Holiday pay 12.07%","Holiday pay",.*"45.26","Built up from shifts in pay periods 2026-09 to 2026-12/);
+});

@@ -3,9 +3,9 @@ import { Check, ChevronLeft, ChevronRight, Download, Settings2 } from 'lucide-re
 import { HubShell } from '@/components/hub-shell';
 import { Field, Flash, PageHeading, Panel, Pill, param, type PageProps } from '@/components/ui';
 import { requireFinance } from '@/lib/auth';
-import { formatDate, formatDateTime, formatMonth, formatPounds } from '@/lib/labels';
+import { formatBasisPoints, formatDate, formatDateTime, formatMonth, formatPounds } from '@/lib/labels';
 import { PERIOD, durationText, lastEndedPeriod, movePeriod, periodRange, timeText } from '@/lib/rota';
-import type { PayrollLineRow } from '@/lib/types';
+import type { HolidayPayLine, PayrollLineRow } from '@/lib/types';
 import { clearPay, confirmAllAsRostered, confirmPay, excludePay, handOver, reopenPeriod } from './actions';
 
 export const metadata = { title: 'Payroll' };
@@ -21,12 +21,16 @@ export default async function PayrollPage({ params, searchParams }: PageProps<{ 
   const { start, end } = periodRange(period);
   const today = new Date().toISOString().slice(0, 10);
 
-  const [linesResult, handoverResult] = await Promise.all([
+  const [linesResult, handoverResult, holidayResult] = await Promise.all([
     supabase.from('payroll_lines').select('*').eq('org_id', club.id).eq('period', period)
       .order('person_name').order('shift_date').order('starts_at'),
     supabase.from('payroll_handovers').select('id, line_count, total_pence, csv_sha256, handed_over_at')
       .eq('org_id', club.id).eq('period', period).is('reopened_at', null).maybeSingle(),
+    supabase.from('holiday_pay_lines').select('*').eq('org_id', club.id).eq('period', period)
+      .order('person_name').order('from_period'),
   ]);
+  const holiday = (holidayResult.data ?? []) as HolidayPayLine[];
+  const holidayPence = holiday.reduce((n, h) => n + Number(h.holiday_pence), 0);
   const lines = (linesResult.data ?? []) as PayrollLineRow[];
   const handover = handoverResult.data as Handover | null;
   const locked = !!handover;
@@ -70,9 +74,9 @@ export default async function PayrollPage({ params, searchParams }: PageProps<{ 
 
       <div className="stat-row spaced">
         <div className="stat"><span>Confirmed pay</span><strong>{formatPounds(confirmedPence)}</strong><small>Hourly staff; salaries are paid as usual</small></div>
+        <div className="stat"><span>Holiday pay</span><strong>{formatPounds(holidayPence)}</strong><small>Paid this period, on top</small></div>
         <div className="stat"><span>To review</span><strong>{toReview.length}</strong>{noRate > 0 && <small>{noRate} without a pay rate</small>}</div>
         <div className="stat"><span>Confirmed</span><strong>{confirmed.length}</strong></div>
-        <div className="stat"><span>Left out</span><strong>{excluded.length}</strong></div>
       </div>
 
       <div className="stepper" role="group" aria-label="Progress for this pay period">
@@ -128,6 +132,30 @@ export default async function PayrollPage({ params, searchParams }: PageProps<{ 
           )}
         </div>
       </Panel>
+
+      {holiday.length > 0 && (
+        <Panel title="Holiday pay this period" description="Worked out on confirmed shifts and added to the handover file.">
+          <div className="table-scroll">
+            <table className="table">
+              <thead><tr><th>Who</th><th>From shifts in</th><th>Earnings</th><th>Holiday pay</th></tr></thead>
+              <tbody>
+                {holiday.map((h) => (
+                  <tr key={`${h.person_id}-${h.method}`}>
+                    <td>
+                      <strong>{h.person_name}</strong>
+                      <small>{h.method === 'termly' ? 'Built up, paid termly' : 'Rolled up'} · {formatBasisPoints(h.rate_bp)}</small>
+                    </td>
+                    <td>{h.from_period === h.to_period ? formatMonth(h.from_period) : `${formatMonth(h.from_period)} to ${formatMonth(h.to_period)}`}
+                      <small>{h.shift_count} shift{h.shift_count === 1 ? '' : 's'}</small></td>
+                    <td>{formatPounds(h.earnings_pence)}</td>
+                    <td><strong>{formatPounds(h.holiday_pence)}</strong></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Panel>
+      )}
 
       <Panel title="Shifts">
         {lines.length > 0 && (

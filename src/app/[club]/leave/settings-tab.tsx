@@ -1,4 +1,4 @@
-// Leave year settings: the year itself, club closures, school holidays and bank holidays.
+// Leave year settings: the year itself, shutdown periods, school holidays and bank holidays.
 import { Field, Panel, Pill } from '@/components/ui';
 import { formatDate, formatRange } from '@/lib/labels';
 import type { DateRange, LeaveYear } from '@/lib/types';
@@ -53,7 +53,7 @@ function RangeForm({ kind, year, hidden }: { kind: 'closure' | 'school'; year: L
     <form className="form panel-body" action={addDateRange}>
       {hidden}
       <input type="hidden" name="kind" value={kind} />
-      <Field label="Name"><input name="label" maxLength={80} placeholder={kind === 'closure' ? 'Christmas closure' : 'October half term'} required /></Field>
+      <Field label="Name"><input name="label" maxLength={80} placeholder={kind === 'closure' ? 'Christmas shutdown' : 'October half term'} required /></Field>
       <div className="form-row">
         <Field label="From"><input name="starts_on" type="date" min={year.starts_on} max={year.ends_on} required /></Field>
         <Field label="To"><input name="ends_on" type="date" min={year.starts_on} max={year.ends_on} required /></Field>
@@ -104,6 +104,7 @@ export function SettingsTab({
             <input name="full_time_week" type="number" min={1} max={7} defaultValue={5} required />
           </Field>
         </div>
+        <p className="small muted">Everyone from last year is added on the same days, with allowances pro rata. Part-time staff on rolled-up holiday pay still get an allowance to book time off against.</p>
         <button className="button accent small" type="submit">Create leave year</button>
       </form>
     </Panel>
@@ -113,7 +114,7 @@ export function SettingsTab({
   return (
     <div className="grid-sidebar">
       <div>
-        <Panel title="Club closures" description="Days the club is shut. Charged closures come out of everyone’s allowance up front.">
+        <Panel title="Shutdown periods" description="Days the club is shut, like Christmas. If taken from allowance, everyone’s balance goes down up front; no shifts are made on these days.">
           <RangeList kind="closure" ranges={closures} hidden={hidden} />
           <RangeForm kind="closure" year={year} hidden={hidden} />
         </Panel>

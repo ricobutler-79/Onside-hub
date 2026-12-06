@@ -12,7 +12,7 @@ import { backWith, fields, friendlyError, parseForm, pathFrom } from '@/lib/acti
 import { escapeHtml, sendEmail } from '@/lib/email';
 import { formatDate } from '@/lib/labels';
 import { parsePounds } from '@/lib/profit-share';
-import { PERIOD, payrollCsv, type PayrollCsvLine } from '@/lib/rota';
+import { PERIOD, payrollCsv, type HolidayCsvLine, type PayrollCsvLine } from '@/lib/rota';
 import type { PayrollLineRow } from '@/lib/types';
 
 const period = z.string().regex(PERIOD, 'choose a pay period');
@@ -95,10 +95,16 @@ export async function handOver(form: FormData) {
   const input = parseForm(z.object({ club: fields.slug, period }), form);
   if (typeof input === 'string') backWith(back, 'error', input);
   const { supabase, club } = await requireFinance(input.club);
-  const { data } = await supabase.from('payroll_lines')
-    .select('person_name, shift_date, site_name, label, basis, hourly_pence, worked_minutes, break_minutes, amount_pence, reason')
-    .eq('org_id', club.id).eq('period', input.period).eq('decision', 'confirmed');
-  const csv = payrollCsv(input.period, (data ?? []) as PayrollCsvLine[]);
+  // Same query as the export route, so the fingerprint matches the file downloaded.
+  const [{ data }, { data: holiday }] = await Promise.all([
+    supabase.from('payroll_lines')
+      .select('person_name, shift_date, site_name, label, basis, hourly_pence, worked_minutes, break_minutes, amount_pence, reason')
+      .eq('org_id', club.id).eq('period', input.period).eq('decision', 'confirmed'),
+    supabase.from('holiday_pay_lines')
+      .select('person_name, method, rate_bp, from_period, to_period, earnings_pence, holiday_pence')
+      .eq('org_id', club.id).eq('period', input.period),
+  ]);
+  const csv = payrollCsv(input.period, (data ?? []) as PayrollCsvLine[], (holiday ?? []) as HolidayCsvLine[]);
   const sha256 = createHash('sha256').update(csv).digest('hex');
   const { error } = await supabase.rpc('hand_over_payroll', { p_org: club.id, p_period: input.period, p_sha256: sha256 });
   if (error) backWith(back, 'error', friendlyError(error));
@@ -146,6 +152,22 @@ export async function addPayRate(form: FormData) {
   if (error) backWith(back, 'error', error.code === '23505' ? 'There’s already a rate from that date.' : friendlyError(error));
   revalidatePath(back);
   backWith(back, 'notice', 'Pay rate saved. Shifts from that date use it; confirmed pay isn’t changed.');
+}
+
+/** How a person's 12.07% holiday pay is paid. Worked out by the database when shifts are confirmed. */
+export async function saveHolidayMethod(form: FormData) {
+  const back = setupPath(form);
+  const input = parseForm(
+    z.object({ club: fields.slug, person_id: fields.uuid, method: z.enum(['rolled_up', 'termly', 'none']) }),
+    form,
+  );
+  if (typeof input === 'string') backWith(back, 'error', input);
+  const { supabase, club } = await requireFinance(input.club);
+  const { error } = await supabase.from('holiday_pay_settings')
+    .upsert({ org_id: club.id, person_id: input.person_id, method: input.method }, { onConflict: 'person_id' });
+  if (error) backWith(back, 'error', friendlyError(error));
+  revalidatePath(back);
+  backWith(back, 'notice', 'Holiday pay saved. It applies to shifts confirmed from now on.');
 }
 
 export async function savePayrollEmail(form: FormData) {
