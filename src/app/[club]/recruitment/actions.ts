@@ -118,6 +118,66 @@ export async function updateTask(form: FormData) {
   backWith(back, 'notice', 'Task updated.');
 }
 
+/** One-tap update from the step list: status (and, for decisions, the result) only. Keeps any note or due date. */
+export async function quickTask(form: FormData) {
+  const back = pathFrom(form, (club, id) => `/${club}/recruitment/${id('application_id')}`);
+  const input = parseForm(
+    z.object({
+      club: fields.slug,
+      application_id: fields.uuid,
+      task_id: fields.uuid,
+      status: z.enum(['todo', 'done']),
+      result: z.enum(['pending', 'pass', 'hold', 'decline']).default('pending'),
+    }),
+    form,
+  );
+  if (typeof input === 'string') backWith(back, 'error', input);
+
+  const { supabase, club } = await requireMember(input.club, ADMIN_ROLES);
+  const { error } = await supabase
+    .from('application_tasks')
+    .update({ status: input.status, result: input.status === 'todo' ? 'pending' : input.result })
+    .eq('id', input.task_id)
+    .eq('application_id', input.application_id)
+    .eq('org_id', club.id);
+  if (error) backWith(back, 'error', friendlyError(error));
+  revalidatePath(back);
+  backWith(back, 'notice', input.status === 'done' ? 'Step done.' : 'Step reopened.');
+}
+
+/**
+ * HR only: marks every open step in one stage as done (decisions as passed). The database records who and when.
+ * For people whose recruitment was completed before the hub, e.g. imported staff.
+ */
+export async function completeStage(form: FormData) {
+  const back = pathFrom(form, (club, id) => `/${club}/recruitment/${id('application_id')}`);
+  const input = parseForm(
+    z.object({
+      club: fields.slug,
+      application_id: fields.uuid,
+      stage: z.enum([
+        'enquiry', 'shortlisting', 'references', 'interview_one', 'pre_practical', 'practical',
+        'conditional_offer', 'vetting', 'contract', 'starter_meeting', 'admin_setup', 'probation',
+      ]),
+    }),
+    form,
+  );
+  if (typeof input === 'string') backWith(back, 'error', input);
+
+  const { supabase, club } = await requireMember(input.club, HR_ROLES);
+  const open = { application_id: input.application_id, org_id: club.id, stage: input.stage };
+  const [plain, decisions] = await Promise.all([
+    supabase.from('application_tasks').update({ status: 'done' }).match({ ...open, decision: false })
+      .in('status', ['todo', 'in_progress']),
+    supabase.from('application_tasks').update({ status: 'done', result: 'pass' }).match({ ...open, decision: true })
+      .in('status', ['todo', 'in_progress']),
+  ]);
+  const error = plain.error ?? decisions.error;
+  if (error) backWith(back, 'error', friendlyError(error));
+  revalidatePath(back);
+  backWith(back, 'notice', 'Stage marked done.');
+}
+
 export async function approveStart(form: FormData) {
   const back = pathFrom(form, (club, id) => `/${club}/recruitment/${id('application_id')}`);
   const input = parseForm(z.object({ club: fields.slug, application_id: fields.uuid }), form);
