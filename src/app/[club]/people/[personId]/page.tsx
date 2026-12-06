@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { FileText, Lock, Upload } from 'lucide-react';
+import { Camera, FileText, Lock, Upload } from 'lucide-react';
 import { HubShell } from '@/components/hub-shell';
 import { BackLink, Field, Flash, PageHeading, Panel, Pill, param, type PageProps } from '@/components/ui';
 import { ADMIN_ROLES, isHr, requireMember } from '@/lib/auth';
@@ -19,7 +19,7 @@ import {
 } from '@/lib/labels';
 import type { Application, Check, CheckStatus, DocumentRecord, PassportExemption, Person, PersonDetails, Qualification, Vacancy } from '@/lib/types';
 import {
-  deleteDocument, deleteQualification, savePersonDetails, saveQualification, setPassportExemption, startApplication, updateCheck, updatePerson, uploadDocument,
+  deleteDocument, deleteQualification, removeStaffPhoto, savePersonDetails, saveQualification, setPassportExemption, startApplication, updateCheck, updatePerson, uploadDocument, uploadStaffPhoto,
 } from '../actions';
 import { PersonFields } from '../person-fields';
 import { PassportIcons, StaffPassport } from '@/components/staff-passport';
@@ -172,6 +172,37 @@ export default async function PersonPage({ params, searchParams }: PageProps<Par
           <div className="grid-even">
           <Panel title="Details">
             <div className="panel-body">
+              <div className="staff-photo-row">
+                {person.photo_path ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img className="staff-photo" src={`${base}/photo?v=${person.photo_path.split('/').pop()}`}
+                    alt={`Photo of ${person.first_name}`} width={96} height={120} />
+                ) : (
+                  <span className="staff-photo is-empty" aria-hidden="true"><Camera size={26} /></span>
+                )}
+                <div>
+                  <strong>OnsideID photo</strong>
+                  <small>Shown on {person.first_name}’s staff ID and to schools that check it.</small>
+                  {hr && (
+                    <details className="inline-edit">
+                      <summary>{person.photo_path ? 'Change photo' : 'Add photo'}</summary>
+                      <form className="form" action={uploadStaffPhoto}>
+                        {hiddenIds}
+                        <Field label="Photo" hint="A clear, recent head-and-shoulders photo. JPEG or PNG, under 5 MB.">
+                          <input type="file" name="file" accept="image/jpeg,image/png" required />
+                        </Field>
+                        <button className="button accent small" type="submit">Save photo</button>
+                      </form>
+                      {person.photo_path && (
+                        <form action={removeStaffPhoto}>
+                          {hiddenIds}
+                          <button className="button secondary small" type="submit">Remove photo</button>
+                        </form>
+                      )}
+                    </details>
+                  )}
+                </div>
+              </div>
               <dl className="facts facts-person">
                 <dt>Email</dt><dd>{person.email ? <EmailLink email={person.email} /> : '—'}</dd>
                 <dt>Phone</dt><dd>{person.phone ? <a className="no-break" href={`tel:${person.phone.replace(/[^+\d]/g, '')}`}>{person.phone}</a> : '—'}</dd>

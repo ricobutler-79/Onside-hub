@@ -61,6 +61,8 @@ export type Person = {
   work_area: WorkArea | null;
   setting: string | null;
   start_date: string | null;
+  /** OnsideID photo in the private staff-photos bucket. */
+  photo_path: string | null;
 };
 
 /** HR-only personal details (row level security hides them from everyone else). */

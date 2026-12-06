@@ -37,13 +37,14 @@ still refuses anything it shouldn’t allow.
 | Open redirects | `?next=` only accepts paths on this site; post-action redirects are built only from validated slugs and ids | `lib/safe-next.ts`, `pathFrom()` |
 | Spreadsheet formula injection | CSV cells starting with `= + - @` are neutralised | central record export |
 | Account enumeration | Sign-in and reset show the same message whether or not the email exists | `sign-in/actions.ts` |
-| Leaked secret key | The Supabase secret key is used only for invitations, two-step resets (after the owner check) and Zinc | `lib/supabase/admin.ts` |
+| Leaked secret key | The Supabase secret key is used only for invitations, two-step resets (after the owner check), Zinc, applicant sign-in and the school check photo | `lib/supabase/admin.ts` |
+| School ID check guessed or abused (OnsideID) | Needs the club link, the school’s own passcode (10 characters, stored only as a bcrypt hash, shown once) **and** the visitor’s 12-digit DBS number. Wrong guesses are limited per device (10 in 15 minutes) and per club (50 in 15 minutes), each school to 60 checks an hour. Every attempt is logged for HR, with a keyed hash of the device’s address, never the address. The school sees only name, role, photo, cleared or not, and the DBS month. HR can switch a school off or change its passcode at any time | `check_staff_id()`, `id_checks` |
 | Zinc API keys exposed | Stored encrypted in Supabase Vault, per club; readable only by the server role, never sent to the browser or shown again | `zinc_credentials()` |
 | Forged Zinc results | Webhook must carry a valid HMAC-SHA256 signature for that club; the result is then re-fetched from Zinc rather than taken from the message; only the server role can write results, and HR still verifies the check | webhook route, `apply_zinc_update()` |
 | Duplicate or lost Zinc orders | A request is claimed in the database before Zinc is called (one open request per person); it is only withdrawn when Zinc definitely created nothing | `sendBackgroundCheck()` |
 | Brute force | Supabase Auth rate limits sign-in, codes and emails | `supabase/config.toml` |
 
-`supabase/tests/security.test.sql` proves the database rules (245 assertions). Run it with
+`supabase/tests/security.test.sql` proves the database rules (290+ assertions). Run it with
 `npm run test:db` before every release and in CI.
 
 ## Rules for developers
@@ -90,6 +91,11 @@ still refuses anything it shouldn’t allow.
 - The "second person publishes" rule for profit share only applies when the club has more than one person with
   finance access; a sole owner can publish their own statements.
 - Zinc doesn’t document webhook retries. If a webhook is missed, HR’s *Refresh* button catches up.
+- OnsideID: the per-device limit relies on the device hash the app sends, so someone calling the database
+  directly can avoid it. The per-club limit (50 wrong passcodes in 15 minutes) still makes guessing a passcode
+  hopeless, but a flood of wrong passcodes can pause school checks for that club for up to 15 minutes. Schools
+  can always phone the office. A school that knows its passcode can look up whether a DBS number belongs to
+  Onside staff, so give passcodes only to schools you work with and switch them off when you stop.
 
 ## Reporting a problem
 
