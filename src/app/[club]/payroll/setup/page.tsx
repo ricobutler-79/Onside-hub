@@ -1,9 +1,9 @@
 import { HubShell } from '@/components/hub-shell';
 import { BackLink, Field, Flash, PageHeading, Panel, Pill, param, type PageProps } from '@/components/ui';
 import { requireFinance } from '@/lib/auth';
-import { formatDate, formatDateTime, formatPounds } from '@/lib/labels';
-import type { PayRate } from '@/lib/types';
-import { addPayRate, savePayrollEmail, sendPayrollRequest } from '../actions';
+import { formatDate, formatDateTime, formatPounds, holidayPayMethodLabels } from '@/lib/labels';
+import type { HolidayPayMethod, PayRate } from '@/lib/types';
+import { addPayRate, saveHolidayMethod, savePayrollEmail, sendPayrollRequest } from '../actions';
 
 export const metadata = { title: 'Pay rates and new starters' };
 
@@ -16,14 +16,17 @@ export default async function PayrollSetupPage({ params, searchParams }: PagePro
   const { supabase, club, role, email, finance, operations } = await requireFinance(slug);
   const today = new Date().toISOString().slice(0, 10);
 
-  const [peopleResult, ratesResult, settingsResult, requestsResult] = await Promise.all([
+  const [peopleResult, ratesResult, settingsResult, requestsResult, holidayResult] = await Promise.all([
     supabase.from('people').select('id, first_name, last_name, email, start_date').eq('org_id', club.id).eq('status', 'active')
       .order('first_name').order('last_name'),
     supabase.from('pay_rates').select('id, person_id, from_date, basis, hourly_pence, reason').eq('org_id', club.id)
       .order('from_date', { ascending: false }),
     supabase.from('payroll_settings').select('payroll_email').eq('org_id', club.id).maybeSingle(),
     supabase.from('payroll_requests').select('person_id, sent_to, sent_at').eq('org_id', club.id).order('sent_at', { ascending: false }),
+    supabase.from('holiday_pay_settings').select('person_id, method').eq('org_id', club.id),
   ]);
+  const holidayMethod = new Map(((holidayResult.data ?? []) as { person_id: string; method: HolidayPayMethod }[])
+    .map((h) => [h.person_id, h.method]));
   const people = (peopleResult.data ?? []) as Person[];
   const rates = (ratesResult.data ?? []) as PayRate[];
   const payrollEmail = (settingsResult.data as { payroll_email: string | null } | null)?.payroll_email ?? '';
@@ -41,13 +44,13 @@ export default async function PayrollSetupPage({ params, searchParams }: PagePro
 
       <div className="grid-sidebar">
         <div>
-          <Panel title="Staff" description="The rate in force on the day of a shift is used. Rates are a history: add a new one from a date to change pay.">
+          <Panel title="Staff" description="The rate in force on the day of a shift is used. Hourly staff get 12.07% holiday pay on top, rolled up each month or built up and paid in December, April and August.">
             {people.length === 0 ? (
               <p className="empty">No active staff yet.</p>
             ) : (
               <div className="table-scroll">
                 <table className="table">
-                  <thead><tr><th>Name</th><th>Pay</th><th>Payroll set-up</th></tr></thead>
+                  <thead><tr><th>Name</th><th>Pay</th><th>Holiday pay</th><th>Payroll set-up</th></tr></thead>
                   <tbody>
                     {people.map((p) => {
                       const rate = currentRate(p.id);
@@ -60,6 +63,23 @@ export default async function PayrollSetupPage({ params, searchParams }: PagePro
                               : rate.basis === 'salary' ? 'Salaried'
                               : `${formatPounds(rate.hourly_pence)} an hour`}
                             {rate && <small>from {formatDate(rate.from_date)}</small>}
+                          </td>
+                          <td>
+                            {rate?.basis === 'salary' ? (
+                              <small>Books leave, paid as usual</small>
+                            ) : (
+                              <form className="button-row" action={saveHolidayMethod}>
+                                {hidden}
+                                <input type="hidden" name="person_id" value={p.id} />
+                                <select name="method" aria-label={`Holiday pay for ${p.first_name} ${p.last_name}`}
+                                  defaultValue={holidayMethod.get(p.id) ?? 'rolled_up'}>
+                                  {(Object.keys(holidayPayMethodLabels) as HolidayPayMethod[]).map((m) => (
+                                    <option key={m} value={m}>{holidayPayMethodLabels[m]}</option>
+                                  ))}
+                                </select>
+                                <button className="button secondary small" type="submit">Save</button>
+                              </form>
+                            )}
                           </td>
                           <td>
                             {request ? (

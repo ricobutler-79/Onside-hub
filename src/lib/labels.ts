@@ -254,6 +254,17 @@ export function formatMonth(value: string): string {
   });
 }
 
+export const holidayPayMethodLabels: Record<import('./types').HolidayPayMethod, string> = {
+  rolled_up: 'Rolled up, paid each month',
+  termly: 'Built up, paid Dec, Apr and Aug',
+  none: 'None (books paid leave)',
+};
+
+/** 1207 → "12.07%". */
+export function formatBasisPoints(bp: number): string {
+  return `${(bp / 100).toFixed(2)}%`;
+}
+
 export const siteKindLabels: Record<import('./types').SiteKind, string> = {
   wraparound: 'Wraparound',
   school_coaching: 'School coaching',

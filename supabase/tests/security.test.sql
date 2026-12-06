@@ -948,7 +948,9 @@ select tests.fails($$ select public.hand_over_payroll(org_a, '2026-12', repeat('
 select tests.fails($$ select public.exclude_shift_pay(sh3, '') from ids $$, 'Say why');
 select public.exclude_shift_pay(sh3, 'Club closed early, paid separately') from ids;
 select public.hand_over_payroll(org_a, '2026-11', repeat('a', 64)) from ids;
-select tests.equals($$ select total_pence from public.payroll_handovers $$, 5938, 'handover totals confirmed pay');
+select tests.equals($$ select holiday_pence from public.payroll_entries where shift_id = (select sh1 from ids) $$, 302,
+  'hourly staff get 12.07% holiday pay, rolled up by default');
+select tests.equals($$ select total_pence from public.payroll_handovers $$, 6655, 'handover totals confirmed pay and holiday pay');
 select tests.fails($$ select public.clear_shift_pay(sh1) from ids $$, 'handed over');
 select tests.fails($$ select public.hand_over_payroll(org_a, '2026-11', repeat('a', 64)) from ids $$, 'already been handed over');
 select tests.fails($$ select public.reopen_payroll((select id from public.payroll_handovers), 'Missed a shift') $$, 'Only the owner');
@@ -971,6 +973,45 @@ insert into public.payroll_requests (org_id, person_id, sent_to) select org_a, p
 select tests.fails($$ delete from public.payroll_requests $$, 'permission denied');
 select tests.login(:outsider);
 select tests.equals($$ select count(*) from public.payroll_lines $$, 0, 'other clubs see no payroll');
+
+-- Holiday pay: termly staff build it up and are paid in December, April and August
+select tests.equals($$ select count(*) from (values ('2026-10', '2026-12'), ('2027-01', '2027-04'), ('2027-04', '2027-04'),
+  ('2027-05', '2027-08'), ('2027-09', '2027-12')) v(p, want) where public.holiday_payout_period(p) <> want $$, 0,
+  'termly holiday pay goes to December, April and August');
+select tests.login(:recr);
+select tests.fails($$ insert into public.holiday_pay_settings (org_id, person_id, method)
+  select org_a, person, 'termly' from ids $$, 'row-level security');
+select tests.login(:hr);
+select public.confirm_shift_pay(sh3, 180, 0) from ids;
+select tests.equals($$ select count(*) from public.payroll_entries where shift_id = (select sh3 from ids) and holiday_period = '2026-11' $$,
+  1, 'rolled up until the method changes');
+insert into public.holiday_pay_settings (org_id, person_id, method) select org_a, person, 'termly' from ids;
+select tests.equals($$ select holiday_pence from public.payroll_entries where shift_id = (select sh3 from ids) and holiday_period = '2026-12' $$,
+  453, 'termly holiday pay is frozen on the shift and paid in December');
+select tests.equals($$ select holiday_pence from public.holiday_pay_lines where period = '2026-12' $$, 1170,
+  'switching to termly moves the open period''s holiday pay to December too');
+select tests.fails($$ update public.payroll_entries set holiday_pence = 0 $$, 'permission denied');
+select tests.login(:staff, 'aal1');
+select tests.equals($$ select sum(holiday_pence) from public.my_holiday_pay() $$, 1170, 'staff see their own holiday pay');
+select tests.equals($$ select count(*) from public.holiday_pay_lines $$, 0, 'but not the finance view');
+select tests.equals($$ select count(*) from public.holiday_pay_settings $$, 0, 'or holiday pay settings');
+select tests.login(:applicant, 'aal1');
+select tests.equals($$ select count(*) from public.my_holiday_pay() $$, 0, 'nobody else''s holiday pay');
+select tests.login(:outsider);
+select tests.equals($$ select count(*) from public.holiday_pay_lines $$, 0, 'other clubs see no holiday pay');
+
+-- Leave year in one step: last year's working pattern, allowance pro rata again
+select tests.login(:recr);
+select tests.fails($$ select public.start_leave_year(org_a, '2031-09-01', 28, 5) from ids $$, 'Only an HR manager');
+select tests.login(:hr);
+select public.start_leave_year(org_a, '2031-09-01', 30, 5) from ids;
+select tests.equals($$ select (allowance_days * 10)::int from public.staff_leave_years s join public.leave_years y on y.id = s.leave_year_id
+  where y.starts_on = '2031-09-01' and s.term_time_only and s.working_days = '{1,2,3}' $$, 180,
+  'new year copies working days and term time; allowance pro rata (30 × 3 ÷ 5)');
+select tests.equals($$ select public.copy_leave_allowances(id) from public.leave_years where starts_on = '2031-09-01' $$, 0,
+  'copying again adds nobody twice');
+select tests.login(:outsider);
+select tests.fails($$ select public.copy_leave_allowances(ly) from ids $$, 'Leave year not found');
 
 -- --------------------------------------------------- OnsideID ----
 select tests.login(:hr);

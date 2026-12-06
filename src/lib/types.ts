@@ -478,6 +478,23 @@ export type PayrollLineRow = {
   reason: string | null;
 };
 
+export type HolidayPayMethod = 'rolled_up' | 'termly' | 'none';
+
+/** Holiday pay per person and the pay period it is paid in (holiday_pay_lines view). */
+export type HolidayPayLine = {
+  org_id: string;
+  person_id: string;
+  person_name: string;
+  period: string;
+  method: HolidayPayMethod;
+  rate_bp: number;
+  from_period: string;
+  to_period: string;
+  shift_count: number;
+  earnings_pence: number;
+  holiday_pence: number;
+};
+
 export type PayRate = {
   id: string;
   person_id: string;

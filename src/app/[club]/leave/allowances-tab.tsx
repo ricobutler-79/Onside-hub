@@ -2,7 +2,7 @@
 import { Field, Panel, Pill } from '@/components/ui';
 import { formatDays, weekdayNames, workingDaysLabel } from '@/lib/labels';
 import type { LeaveBalance, LeaveYear, Person } from '@/lib/types';
-import { saveStaffYear } from './actions';
+import { copyAllowances, saveStaffYear } from './actions';
 
 function AllowanceFields({ year, balance }: { year: LeaveYear; balance?: LeaveBalance }) {
   return (
@@ -111,6 +111,12 @@ export function AllowancesTab({
         {missing.length === 0 ? (
           <p className="empty">Every active member of staff has an allowance.</p>
         ) : (
+          <>
+          <form className="button-row panel-body" action={copyAllowances}>
+            {hidden}
+            <button className="button secondary small" type="submit">Copy last year’s staff</button>
+            <small className="muted">Same days and term-time setting; allowance pro rata.</small>
+          </form>
           <form className="form panel-body" action={saveStaffYear}>
             {hidden}
             <Field label="Person">
@@ -122,6 +128,7 @@ export function AllowancesTab({
             <AllowanceFields year={year} />
             <button className="button accent small" type="submit">Add allowance</button>
           </form>
+          </>
         )}
       </Panel>
     </div>

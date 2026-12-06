@@ -1,11 +1,16 @@
 import { ApplicantShell } from '@/components/applicant-shell';
 import { BackLink, Field, Flash, PageHeading, Panel, Pill, param, type PageProps } from '@/components/ui';
 import { requireApplicant } from '@/lib/auth';
-import { formatDays, formatRange, leaveStatus, workingDaysLabel } from '@/lib/labels';
-import type { DateRange, LeaveBalance, LeaveRequest } from '@/lib/types';
+import { formatBasisPoints, formatDays, formatMonth, formatPounds, formatRange, leaveStatus, workingDaysLabel } from '@/lib/labels';
+import type { DateRange, HolidayPayMethod, LeaveBalance, LeaveRequest } from '@/lib/types';
 import { requestLeave, withdrawLeave } from '../actions';
 
 export const metadata = { title: 'Annual leave' };
+
+type MyHolidayPay = {
+  period: string; method: HolidayPayMethod; rate_bp: number; from_period: string; to_period: string;
+  earnings_pence: number; holiday_pence: number; handed_over: boolean;
+};
 
 export default async function MyLeavePage({ searchParams }: PageProps<object>) {
   const query = await searchParams;
@@ -19,6 +24,10 @@ export default async function MyLeavePage({ searchParams }: PageProps<object>) {
     .gte('ends_on', today)
     .order('starts_on');
   const balances = (balanceRows ?? []) as LeaveBalance[];
+  // Holiday pay is worked out by the database on each confirmed shift; this is only the person's own.
+  const { data: payRows } = await supabase.rpc('my_holiday_pay');
+  const holidayPay = ((payRows ?? []) as MyHolidayPay[]).slice(0, 12);
+  const buildingUp = holidayPay.filter((h) => !h.handed_over);
   const current = balances[0];
 
   const [requestsResult, schoolResult, closuresResult] = current
@@ -38,6 +47,35 @@ export default async function MyLeavePage({ searchParams }: PageProps<object>) {
       <PageHeading eyebrow="Onside portal" title="Annual leave" />
       <Flash notice={param(query.notice)} error={param(query.error)} />
 
+      {holidayPay.length > 0 && (
+        <Panel title="Holiday pay"
+          description={`${formatBasisPoints(holidayPay[0]!.rate_bp)} of your pay for hours worked, on top of your pay.`}>
+          {buildingUp.length > 0 && (
+            <div className="stat-row spaced">
+              {buildingUp.map((h) => (
+                <div className="stat" key={`${h.period}-${h.method}`}>
+                  <span>{h.method === 'termly' ? `Building up for ${formatMonth(h.period)}` : `With ${formatMonth(h.period)} pay`}</span>
+                  <strong>{formatPounds(h.holiday_pence)}</strong>
+                  <small>on {formatPounds(h.earnings_pence)} earned so far</small>
+                </div>
+              ))}
+            </div>
+          )}
+          <table className="table">
+            <thead><tr><th>Paid with</th><th>From shifts in</th><th>Holiday pay</th></tr></thead>
+            <tbody>
+              {holidayPay.map((h) => (
+                <tr key={`${h.period}-${h.method}`}>
+                  <td>{formatMonth(h.period)} pay<small>{h.handed_over ? 'Sent to payroll' : 'Not paid yet'}</small></td>
+                  <td>{h.from_period === h.to_period ? formatMonth(h.from_period) : `${formatMonth(h.from_period)} to ${formatMonth(h.to_period)}`}</td>
+                  <td><strong>{formatPounds(h.holiday_pence)}</strong></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Panel>
+      )}
+
       {!current ? (
         <Panel title="Not set up yet">
           <p className="empty">Your leave allowance hasn’t been set up. Please ask HR.</p>
@@ -51,7 +89,7 @@ export default async function MyLeavePage({ searchParams }: PageProps<object>) {
             <div className="stat">
               <span>Allowance</span>
               <strong>{formatDays(Number(current.allowance_days) + Number(current.carried_over))}</strong>
-              <small>{formatDays(current.closure_days)} used by club closures</small>
+              <small>{formatDays(current.closure_days)} used by shutdown periods</small>
             </div>
           </div>
 
@@ -71,7 +109,7 @@ export default async function MyLeavePage({ searchParams }: PageProps<object>) {
                 <Field label="Last day"><input name="ends_on" type="date" min={today} max={current.ends_on} required /></Field>
               </div>
               <Field label="Note for HR (optional)"><input name="reason" maxLength={500} /></Field>
-              <p className="small muted">Only your working days are counted. Bank holidays and club closures aren’t.</p>
+              <p className="small muted">Only your working days are counted. Bank holidays and shutdown periods aren’t.</p>
               <div className="button-row"><button className="button primary" type="submit">Request leave</button></div>
             </form>
           </Panel>
@@ -119,7 +157,7 @@ export default async function MyLeavePage({ searchParams }: PageProps<object>) {
               <table className="table">
                 <tbody>
                   {closures.map((c) => (
-                    <tr key={c.id}><td>{c.label}<small>Club closed{c.charged ? ' · taken from your allowance' : ''}</small></td><td>{formatRange(c.starts_on, c.ends_on)}</td></tr>
+                    <tr key={c.id}><td>{c.label}<small>Shutdown{c.charged ? ' · taken from your allowance' : ''}</small></td><td>{formatRange(c.starts_on, c.ends_on)}</td></tr>
                   ))}
                   {school.map((h) => (
                     <tr key={h.id}><td>{h.label}<small>School holiday</small></td><td>{formatRange(h.starts_on, h.ends_on)}</td></tr>

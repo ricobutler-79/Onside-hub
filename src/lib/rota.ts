@@ -64,22 +64,47 @@ export type PayrollCsvLine = {
 };
 
 /** The handover file for the payroll provider: one row per confirmed shift. */
-export function payrollCsv(period: string, lines: PayrollCsvLine[]): string {
+export type HolidayCsvLine = {
+  person_name: string;
+  method: 'rolled_up' | 'termly' | 'none';
+  rate_bp: number;
+  from_period: string;
+  to_period: string;
+  earnings_pence: number;
+  holiday_pence: number;
+};
+
+/**
+ * The handover file: one row per confirmed shift, then one holiday pay row per person
+ * paid in this period. Holiday pay is worked out by the database (holiday_pay_lines).
+ */
+export function payrollCsv(period: string, lines: PayrollCsvLine[], holiday: HolidayCsvLine[] = []): string {
+  const shiftRows = [...lines]
+    .sort((a, b) => a.person_name.localeCompare(b.person_name) || a.shift_date.localeCompare(b.shift_date))
+    .map((l) => {
+      const paid = l.worked_minutes != null && l.break_minutes != null ? l.worked_minutes - l.break_minutes : null;
+      return [
+        period, l.person_name, l.shift_date, l.site_name, l.label,
+        l.basis === 'salary' ? 'Salaried' : 'Hourly',
+        poundsCell(l.hourly_pence),
+        l.worked_minutes ?? '', l.break_minutes ?? '',
+        paid == null ? '' : (paid / 60).toFixed(2),
+        poundsCell(l.amount_pence),
+        l.reason ?? '',
+      ];
+    });
+  const holidayRows = [...holiday]
+    .sort((a, b) => a.person_name.localeCompare(b.person_name) || a.from_period.localeCompare(b.from_period))
+    .map((h) => [
+      period, h.person_name, '', '', `Holiday pay ${(h.rate_bp / 100).toFixed(2)}%`,
+      'Holiday pay', '', '', '', '',
+      poundsCell(h.holiday_pence),
+      h.method === 'termly'
+        ? `Built up from shifts in pay periods ${h.from_period} to ${h.to_period} (earnings £${(h.earnings_pence / 100).toFixed(2)})`
+        : `Rolled up on earnings of £${(h.earnings_pence / 100).toFixed(2)}`,
+    ]);
   return csvFile(
     ['Pay period', 'Employee', 'Date', 'Site', 'Session', 'Basis', 'Hourly rate (£)', 'Worked (mins)', 'Unpaid break (mins)', 'Paid (hours)', 'Pay (£)', 'Note'],
-    [...lines]
-      .sort((a, b) => a.person_name.localeCompare(b.person_name) || a.shift_date.localeCompare(b.shift_date))
-      .map((l) => {
-        const paid = l.worked_minutes != null && l.break_minutes != null ? l.worked_minutes - l.break_minutes : null;
-        return [
-          period, l.person_name, l.shift_date, l.site_name, l.label,
-          l.basis === 'salary' ? 'Salaried' : 'Hourly',
-          poundsCell(l.hourly_pence),
-          l.worked_minutes ?? '', l.break_minutes ?? '',
-          paid == null ? '' : (paid / 60).toFixed(2),
-          poundsCell(l.amount_pence),
-          l.reason ?? '',
-        ];
-      }),
+    [...shiftRows, ...holidayRows],
   );
 }
