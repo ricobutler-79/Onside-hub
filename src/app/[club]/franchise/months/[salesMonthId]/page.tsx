@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { HubShell } from '@/components/hub-shell';
 import { BackLink, Flash, Panel, Pill, param, type PageProps } from '@/components/ui';
-import { MsfStatement } from '@/components/msf-statement';
+import { MsfStatement, type SettingWindow } from '@/components/msf-statement';
 import { PrintButton } from '@/components/print-button';
 import { requireFinance } from '@/lib/auth';
 import { formatDate, formatDateTime, formatMonth, formatPounds, formatShortDate } from '@/lib/labels';
@@ -20,6 +20,9 @@ export default async function SalesMonthPage({ params, searchParams }: PageProps
     supabase.from('msf_lines').select('*').eq('org_id', club.id).eq('sales_month_id', salesMonthId).maybeSingle(),
     supabase.from('sales_lines').select('*').eq('sales_month_id', salesMonthId).order('occurred_on').order('order_no'),
   ]);
+  const settingResult = summaryResult.data
+    ? await supabase.from('franchise_settings').select('id, starts_on, ends_on').eq('id', (summaryResult.data as MsfLine).setting_id).maybeSingle()
+    : { data: null };
   const summary = summaryResult.data as MsfLine | null;
   if (!summary) notFound();
   const lines = (linesResult.data ?? []) as SalesLineRow[];
@@ -114,7 +117,10 @@ export default async function SalesMonthPage({ params, searchParams }: PageProps
       </div>
       <Flash notice={param(query.notice)} error={param(query.error)} />
 
-      <MsfStatement clubName={club.name} franchiseName={summary.franchise_name} month={month} lines={[summary]} />
+      <MsfStatement clubName={club.name} franchiseName={summary.franchise_name} month={month} lines={[summary]}
+        transactions={new Map([[summary.sales_month_id, lines]])}
+        windows={settingResult.data ? new Map([[summary.setting_id, settingResult.data as SettingWindow]]) : undefined}
+        trailHref={(_, orderNo) => `?trail=all&q=${orderNo}#order-${orderNo}`} />
       <p className="small muted msf-imported no-print">
         Imported {formatDateTime(summary.imported_at)}
         {summary.excluded_count > 0 ? ` · ${summary.excluded_count} ${summary.excluded_count === 1 ? 'entry' : 'entries'} left out of the fee` : ''}
@@ -149,7 +155,7 @@ export default async function SalesMonthPage({ params, searchParams }: PageProps
           ) : (
             <ul className="trail">
               {shown.map((o) => (
-                <li key={o.orderNo} className="trail-order">
+                <li key={o.orderNo} className="trail-order" id={`order-${o.orderNo}`}>
                   <div className="trail-head">
                     <span className="trail-who"><strong>#{o.orderNo}</strong> {o.customer}</span>
                     <span className="trail-net">{formatPounds(o.inPence - o.outPence)}</span>
