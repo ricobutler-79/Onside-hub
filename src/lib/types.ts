@@ -11,6 +11,7 @@ export type CheckType =
   | 'right_to_work'
   | 'dbs'
   | 'barred_list'
+  | 'prohibition'
   | 'references'
   | 'employment_history'
   | 'qualifications'
@@ -185,6 +186,27 @@ export type CentralRecordRow = {
   safeguarding_training_on: string | null;
   first_aid_on: string | null;
   next_review_on: string | null;
+  job_title: string | null;
+  date_of_birth: string | null;
+  home_address: string | null;
+  identity_evidence: string | null;
+  identity_checked_by: string | null;
+  right_to_work_evidence: string | null;
+  right_to_work_checked_by: string | null;
+  dbs_evidence: string | null;
+  dbs_checked_by: string | null;
+  barred_list_checked_by: string | null;
+  prohibition_status: CheckStatus;
+  prohibition_checked_on: string | null;
+  prohibition_checked_by: string | null;
+  overseas_checked_on: string | null;
+  overseas_evidence: string | null;
+  qualifications_checked_on: string | null;
+  qualifications_evidence: string | null;
+  references_status: CheckStatus;
+  references_checked_on: string | null;
+  disqualification_checked_on: string | null;
+  work_area: WorkArea | null;
 };
 
 export type TemplateKind = 'contract' | 'policy';

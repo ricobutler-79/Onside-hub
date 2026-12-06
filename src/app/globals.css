@@ -570,7 +570,7 @@ a.cr-action:hover { box-shadow: inset 0 0 0 1px currentColor; }
 
 .reg-list { margin: 0; padding: 0; list-style: none; }
 .reg-row {
-  display: grid; grid-template-columns: minmax(220px, 2fr) repeat(8, minmax(60px, 1fr));
+  display: grid; grid-template-columns: minmax(210px, 2.2fr) repeat(11, minmax(52px, 1fr));
   align-items: center; gap: 0 6px; padding: 10px 22px; border-top: 1px solid #eff0f3;
 }
 .reg-row.is-blocked { box-shadow: inset 4px 0 0 var(--red); }
@@ -603,13 +603,34 @@ li.reg-row:hover { background: var(--canvas); }
 .reg-cell.is-na .passport-mini { background: var(--neutral-bg); color: var(--neutral); }
 .reg-label { display: none; }
 .reg-date { color: var(--muted); font-size: 11px; white-space: nowrap; }
+.reg-more { grid-column: 1 / -1; margin-top: 6px; padding-left: 50px; }
+.reg-more summary {
+  display: inline-flex; align-items: center; min-height: 32px; cursor: pointer;
+  color: var(--accent-deep); font-size: 13px; font-weight: 600;
+}
+.reg-more[open] summary { margin-bottom: 8px; }
+.reg-more-body { display: grid; gap: 14px; padding: 14px 16px; background: var(--canvas); border-radius: 10px; }
+.reg-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px 18px; margin: 0; }
+.reg-facts dt { color: var(--muted); font-size: 12px; }
+.reg-facts dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; white-space: pre-line; }
+.reg-more .is-missing { color: var(--warn); font-weight: 600; }
+.reg-details { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.reg-details li { display: flex; gap: 10px; padding: 10px 12px; background: var(--white); border: 1px solid var(--line); border-radius: 8px; }
+.reg-details li > div { min-width: 0; display: flex; flex-direction: column; gap: 1px; font-size: 13px; overflow-wrap: anywhere; }
+.reg-details small { color: var(--muted); }
+.reg-details .passport-mini { flex: none; }
+.reg-details li.is-good .passport-mini { background: var(--good-bg); color: var(--good); }
+.reg-details li.is-bad .passport-mini { background: var(--bad); color: var(--white); }
+.reg-details li.is-na .passport-mini { background: var(--neutral-bg); color: var(--neutral); }
 @media (max-width: 900px) {
   .cr-overview { grid-template-columns: minmax(0, 1fr); padding: 16px; }
   .cr-ready-figure { font-size: 46px; }
+}
+@media (max-width: 1100px) {
   .reg-head, .reg-date { display: none; }
   .reg-row { grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 12px 14px; }
   .reg-group-title { padding: 14px 14px 6px; }
-  .reg-checks { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px 8px; padding-left: 50px; }
+  .reg-checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 6px 8px; padding-left: 50px; }
   .reg-cell { flex-direction: row; gap: 5px; }
   .reg-cell .passport-mini { flex: none; width: 18px; height: 18px; }
   .reg-cell .passport-mini svg { width: 11px; height: 11px; }
@@ -618,7 +639,10 @@ li.reg-row:hover { background: var(--canvas); }
   .reg-cell.is-bad .reg-label { color: var(--bad); font-weight: 600; }
 }
 @media (max-width: 420px) {
-  .reg-checks { padding-left: 0; }
+  .reg-checks, .reg-more { padding-left: 0; }
+  .reg-more-body { padding: 12px; }
+  .reg-details { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+  .reg-details li { padding: 8px 10px; gap: 8px; }
 }
 .person-list { margin: 0; padding: 0; list-style: none; }
 .person-list li + li { border-top: 1px solid #eff0f3; }

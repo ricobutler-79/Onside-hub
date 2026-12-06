@@ -39,6 +39,7 @@ export const checkTypeLabels: Record<CheckType, string> = {
   right_to_work: 'Right to work',
   dbs: 'DBS',
   barred_list: 'Children’s barred list',
+  prohibition: 'Prohibition from teaching',
   references: 'References',
   employment_history: 'Employment history',
   qualifications: 'Qualifications',
