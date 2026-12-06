@@ -309,5 +309,5 @@ Still to do:
 - QuickBooks payroll comparison; profit share income pulled straight from Pulse/booking data
 - Planner alerts and the iPhone wrapper
 - Scheduled deletion of old records once retention periods are agreed
-- One-off import of v1 data from Cloudflare D1/R2 (map `people_records`, `people_applicants`,
-  `people_documents`, `people_references`, rota and payroll state into the new tables; re-verify anything imported)
+- Rota and payroll history from v1 (staff, checks, personal details and qualifications were imported on 6 Dec 2026
+  from the v1 HR handover export)
