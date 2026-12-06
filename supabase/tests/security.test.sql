@@ -599,8 +599,19 @@ select public.import_sales_month(quinton, '2026-12-01',
   '[{"kind":"order","order_no":300,"customer":"B","payment_method":"Stripe","occurred_on":"2026-12-02","amount_pence":50000}]', 'o', 'l', false) from ids;
 select tests.equals($$ select fee_pence from public.msf_lines where setting_id = (select quinton from ids) $$, 0, 'exempt settings pay no fee');
 
+-- A setting can have its own rate from a month; a later row with no rate goes back to the franchise rate.
+insert into public.setting_rates (org_id, setting_id, from_month, rate_percent) select org_a, henry, '2026-12-01', 5 from ids;
+select tests.equals($$ select fee_pence from public.msf_lines where setting_id = (select henry from ids) and month = '2026-12-01' $$, 500,
+  'a setting''s own rate overrides the franchise rate (5% of £100)');
+select tests.equals($$ select count(*) from public.msf_lines where setting_id = (select henry from ids) and month = '2026-12-01' and rate_source = 'setting' $$, 1,
+  'the statement says the setting''s own rate was used');
+select tests.equals($$ select fee_pence from public.msf_lines where setting_id = (select henry from ids) and month = '2026-11-01' $$, 53,
+  'earlier months keep the franchise rate');
+select tests.fails($$ update public.franchises set contact_email = 'not an email' $$, 'check constraint');
+
 select tests.login(:recr);
 select tests.equals($$ select count(*) from public.msf_lines $$, 0, 'recruiters can''t see franchise figures');
+select tests.equals($$ select count(*) from public.setting_rates $$, 0, 'recruiters can''t see setting rates');
 select tests.login(:staff, 'aal1');
 select tests.equals($$ select count(*) from public.sales_lines $$, 0, 'staff can''t see franchise sales');
 select tests.login(:outsider);
