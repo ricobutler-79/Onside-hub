@@ -11,6 +11,7 @@ export const CORE_STEP_KEYS: ReadonlySet<string> = new Set([
   'vetting_review',
   'contract_complete',
   'kcsie_training',
+  'allergy_training',
   'starter_meeting',
   'central_record',
 ]);
