@@ -1,9 +1,11 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { HubShell } from '@/components/hub-shell';
-import { BackLink, Flash, PageHeading, Panel, Pill, param, type PageProps } from '@/components/ui';
+import { BackLink, Flash, Panel, Pill, param, type PageProps } from '@/components/ui';
+import { MsfStatement } from '@/components/msf-statement';
+import { PrintButton } from '@/components/print-button';
 import { requireFinance } from '@/lib/auth';
-import { formatDate, formatDateTime, formatMonth, formatPounds } from '@/lib/labels';
+import { formatDate, formatDateTime, formatMonth, formatPounds, formatShortDate } from '@/lib/labels';
 import type { MsfLine, SalesLineRow } from '@/lib/types';
 import { setLineExcluded } from '../../actions';
 
@@ -103,36 +105,30 @@ export default async function SalesMonthPage({ params, searchParams }: PageProps
 
   return (
     <HubShell club={club} role={role} email={email} finance={finance} operations={operations} section="franchise">
-      <BackLink href={`${base}?month=${month}`}>Franchises · {formatMonth(month)}</BackLink>
-      <PageHeading
-        tone="neutral"
-        eyebrow={summary.franchise_name}
-        title={`${summary.setting_name} · ${formatMonth(month)}`}
-        description={`Imported ${formatDateTime(summary.imported_at)}`}
-      >
-        <Link className="button secondary" href={`${base}/import?month=${month}&setting=${summary.setting_id}`}>Re-import</Link>
-      </PageHeading>
+      <div className="msf-toolbar no-print">
+        <BackLink href={`${base}?month=${month}`}>Franchises · {formatMonth(month)}</BackLink>
+        <div className="button-row">
+          <PrintButton label="Print or save as PDF" />
+          <Link className="button secondary small" href={`${base}/import?month=${month}&setting=${summary.setting_id}`}>Re-import</Link>
+        </div>
+      </div>
       <Flash notice={param(query.notice)} error={param(query.error)} />
 
-      <div className="stat-row spaced">
-        <div className="stat"><span>MSF</span><strong>{formatPounds(summary.fee_pence)}</strong>
-          <small>{summary.msf_exempt ? `Exempt: ${summary.exempt_reason}` : summary.rate_percent == null ? 'No rate set for this month' : `${summary.rate_percent}% of ${ledger ? 'net income' : 'sales'}`}</small>
-        </div>
-        <div className="stat"><span>{ledger ? 'Net income' : 'Sales'}</span><strong>{formatPounds(summary.sales_pence)}</strong>
-          <small>{ledger ? `${formatPounds(summary.sales_pence + summary.refund_pence)} in, less refunds` : `${summary.order_count} orders`}</small>
-        </div>
-        <div className="stat"><span>{ledger ? 'Refunds (taken off)' : 'Refunds (evidence only)'}</span><strong>{formatPounds(summary.refund_pence)}</strong><small>{summary.refund_count} refunds</small></div>
-        <div className="stat"><span>Left out</span><strong>{summary.excluded_count}</strong><small>Including any outside the setting’s dates</small></div>
-      </div>
+      <MsfStatement clubName={club.name} franchiseName={summary.franchise_name} month={month} lines={[summary]} />
+      <p className="small muted msf-imported no-print">
+        Imported {formatDateTime(summary.imported_at)}
+        {summary.excluded_count > 0 ? ` · ${summary.excluded_count} ${summary.excluded_count === 1 ? 'entry' : 'entries'} left out of the fee` : ''}
+      </p>
 
       {ledger ? (
-        <section className="panel">
-          <div className="panel-head">
-            <div>
-              <h2>Money trail</h2>
-              <p>Every payment in, credit used and refund out, grouped by order. {summary.order_count} orders in the month.</p>
-            </div>
-          </div>
+        <details className="panel trail-panel" open={Boolean(search || param(query.trail))}>
+          <summary className="trail-summary">
+            <span>
+              <strong>Money trail</strong>
+              <small>{lines.length} transactions · {orders.length} orders · {flaggedCount} with refunds or credits</small>
+            </span>
+            <span className="trail-toggle" aria-hidden="true">Show</span>
+          </summary>
           <div className="filter-bar">
             <form className="search-box" role="search">
               <label className="visually-hidden" htmlFor="q">Search by name or order number</label>
@@ -155,26 +151,33 @@ export default async function SalesMonthPage({ params, searchParams }: PageProps
               {shown.map((o) => (
                 <li key={o.orderNo} className="trail-order">
                   <div className="trail-head">
-                    <strong>Order {o.orderNo}</strong>
-                    <span>{o.customer}</span>
-                    <span className="trail-net">
-                      Net {formatPounds(o.inPence - o.outPence)}
-                      {o.outPence > 0 && <small> ({formatPounds(o.inPence)} in, {formatPounds(o.outPence)} refunded)</small>}
-                    </span>
+                    <span className="trail-who"><strong>#{o.orderNo}</strong> {o.customer}</span>
+                    <span className="trail-net">{formatPounds(o.inPence - o.outPence)}</span>
                   </div>
                   <ul className="trail-moves">
                     {o.moves.map((m) => (
-                      <li key={m.id} className={`${m.kind === 'refund' ? 'is-out' : isCredit(m) ? 'is-credit' : 'is-in'}${m.excluded ? ' is-excluded' : ''}`}>
-                        <span className="trail-date">{formatDate(m.occurred_on)}</span>
-                        <span className="trail-what">
-                          {m.kind === 'refund' ? 'Refund' : m.payment_method}
-                          {m.entry_id ? <small> · entry {m.entry_id}</small> : null}
-                        </span>
+                      <li key={m.id} className={`${m.kind === 'refund' ? 'is-out' : isCredit(m) ? 'is-credit' : 'is-in'}${m.excluded ? ' is-excluded' : ''}`}
+                        title={m.entry_id ? `Entry ${m.entry_id}` : undefined}>
+                        <span className="trail-date">{formatShortDate(m.occurred_on)}</span>
+                        <span className="trail-what">{m.kind === 'refund' ? 'Refund' : m.payment_method}{m.excluded ? ' · left out' : ''}</span>
                         <span className="trail-amount">{m.kind === 'refund' ? '−' : '+'}{formatPounds(m.amount_pence)}</span>
-                        <span className="trail-action">{exclude(m)}</span>
                       </li>
                     ))}
                   </ul>
+                  <details className="trail-adjust no-print">
+                    <summary>Adjust</summary>
+                    <ul>
+                      {o.moves.map((m) => (
+                        <li key={m.id}>
+                          <span>
+                            {formatShortDate(m.occurred_on)} · {m.kind === 'refund' ? 'Refund' : m.payment_method} · {formatPounds(m.amount_pence)}
+                            {m.entry_id ? ` · entry ${m.entry_id}` : ''}
+                          </span>
+                          {exclude(m)}
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
                 </li>
               ))}
             </ul>
@@ -183,7 +186,7 @@ export default async function SalesMonthPage({ params, searchParams }: PageProps
             Refund credit and account credit are balances a family already held with you, used to pay for a booking. They’re
             counted as income, as in the booking website’s own Sum and Total. The original export is kept with the import.
           </p>
-        </section>
+        </details>
       ) : (
         <>
           <Panel title="Orders" description="Sales are these order totals.">{table('order')}</Panel>
