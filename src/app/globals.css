@@ -462,8 +462,8 @@ details.inline-edit .form { padding: 16px; border: 1px solid var(--line); border
   border-radius: 50%; background: var(--good); color: var(--white);
 }
 .passport.is-bad .passport-seal { background: var(--red); }
-.passport-items { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 1px; margin: 0; padding: 0; list-style: none; background: var(--line); }
-.passport-item { display: grid; gap: 3px; justify-items: center; align-content: center; padding: 14px 8px; background: var(--white); text-align: center; }
+.passport-items { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); margin: 0; padding: 0; list-style: none; }
+.passport-item { display: grid; gap: 3px; justify-items: center; align-content: center; padding: 14px 8px; text-align: center; box-shadow: 0 0 0 0.5px var(--line); }
 .passport-item strong { font-size: 13px; line-height: 1.25; }
 .passport-item small { font-size: 12px; font-weight: 500; }
 .passport-icon { display: inline-flex; align-items: center; justify-content: center; width: 42px; height: 42px; margin-bottom: 4px; border-radius: 50%; }
