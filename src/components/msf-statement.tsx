@@ -12,7 +12,7 @@ const dayMonth = (iso: string) =>
   new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${iso}T12:00:00Z`));
 
 /** How one order changed during the month: each payment and refund, and where it ended up. */
-function OrderStory({ moves, ledger, counts, trailHref }: {
+export function OrderStory({ moves, ledger, counts, trailHref }: {
   moves: SalesLineRow[];
   ledger: boolean;
   counts: (m: SalesLineRow) => boolean;
@@ -35,8 +35,8 @@ function OrderStory({ moves, ledger, counts, trailHref }: {
       <p>
         {paid === 0 && refunded > 0
           ? 'Paid in an earlier month; refunded this month.'
-          : `Paid ${formatPounds(paid)}, refunded ${formatPounds(refunded)}: ${ledger ? `${formatPounds(paid - refunded)} counts as income.` : 'the order total already reflects the refund.'}`}
-        {trailHref && first && <> <a className="no-print" href={trailHref(first.order_no)}>See it in the money trail</a></>}
+          : `Paid ${formatPounds(paid)}, refunded ${formatPounds(refunded)}: net ${formatPounds(ledger ? paid - refunded : paid)}.`}
+        {trailHref && first && <> <a className="no-print" href={trailHref(first.order_no)}>Open the order</a></>}
       </p>
     </div>
   );
@@ -68,7 +68,7 @@ function Ledger({ line, moves, window, trailHref }: {
   return (
     <table className="msf-ledger">
       <thead>
-        <tr><th>Date</th><th>Details</th><th>Paid in</th><th>Paid out</th><th>Balance</th></tr>
+        <tr><th>Date</th><th>Details</th><th>In</th><th>Out</th><th>Balance</th></tr>
       </thead>
       <tbody>
         {sorted.map((m) => {
@@ -106,14 +106,14 @@ function Ledger({ line, moves, window, trailHref }: {
       </tbody>
       <tfoot>
         <tr>
-          <td colSpan={2}>Totals · {line.order_count} orders, {line.refund_count} refund{line.refund_count === 1 ? '' : 's'}</td>
+          <td colSpan={2}>Totals</td>
           <td>{formatPounds(income)}</td>
           <td>{ledger ? formatPounds(line.refund_pence) : '—'}</td>
           <td>{formatPounds(line.sales_pence)}</td>
         </tr>
         <tr className="msf-ledger-fee">
           <td colSpan={4}>
-            MSF {line.msf_exempt ? `(exempt${line.exempt_reason ? `: ${line.exempt_reason}` : ''})` : line.rate_percent == null ? '(no rate set)' : `at ${line.rate_percent}% of net income`}
+            MSF {line.msf_exempt ? `(exempt${line.exempt_reason ? `: ${line.exempt_reason}` : ''})` : line.rate_percent == null ? '(no rate set)' : `at ${line.rate_percent}% of net sales`}
           </td>
           <td>{formatPounds(line.fee_pence)}</td>
         </tr>
@@ -164,8 +164,7 @@ export function MsfStatement({
   const fee = lines.some((l) => l.fee_pence == null) ? null : lines.reduce((n, l) => n + Number(l.fee_pence), 0);
   const rates = [...new Set(lines.filter((l) => !l.msf_exempt).map((l) => l.rate_percent))];
   const single = lines.length === 1 ? lines[0] : undefined;
-  const olderBasis = lines.some((l) => l.basis !== 'ledger');
-  const exempt = lines.filter((l) => l.msf_exempt);
+  const rateLabel = single ? rateOf(single) : rates.length === 1 && rates[0] != null ? `${rates[0]}%` : 'See below';
 
   return (
     <article className="msf-doc">
@@ -179,6 +178,7 @@ export function MsfStatement({
         <dl className="msf-doc-meta">
           <div><dt>To</dt><dd>{franchiseName}{single ? ` · ${single.setting_name}` : ''}</dd></div>
           <div><dt>From</dt><dd>{clubName}</dd></div>
+          <div><dt>MSF rate</dt><dd>{rateLabel}{single?.rate_source === 'setting' ? ' (setting rate)' : ''}</dd></div>
           <div><dt>Issued</dt><dd>{formatDate(issuedOn)}</dd></div>
           <div><dt>Due by</dt><dd>{formatDate(dueOn)}</dd></div>
         </dl>
@@ -189,9 +189,9 @@ export function MsfStatement({
       ) : (
         <>
           <section className="msf-sums" aria-label="Summary">
-            <div><span>Income</span><strong>{formatPounds(income)}</strong></div>
-            <div className="is-minus"><span>Refunds</span><strong>−{formatPounds(refunds)}</strong></div>
-            <div className="is-net"><span>Net income</span><strong>{formatPounds(net)}</strong></div>
+            <div><span>Sales in</span><strong>{formatPounds(income)}</strong></div>
+            <div className="is-minus"><span>Refunds out</span><strong>−{formatPounds(refunds)}</strong></div>
+            <div className="is-net"><span>Net sales</span><strong>{formatPounds(net)}</strong></div>
             <div className="is-fee">
               <span>MSF due{rates.length === 1 && rates[0] != null ? ` at ${rates[0]}%` : ''}</span>
               <strong>{formatPounds(fee)}</strong>
@@ -201,12 +201,12 @@ export function MsfStatement({
           {!single && (
             <table className="msf-table">
               <thead>
-                <tr><th>Setting</th><th>Income</th><th>Refunds</th><th>Net income</th><th>Rate</th><th>MSF</th></tr>
+                <tr><th>Setting</th><th>Sales in</th><th>Refunds out</th><th>Net sales</th><th>MSF rate</th><th>MSF</th></tr>
               </thead>
               <tbody>
                 {lines.map((l) => (
                   <tr key={l.sales_month_id}>
-                    <td>{l.setting_name}<small>{l.order_count} orders{l.through ? ` · to ${formatDate(l.through)}` : ''}</small></td>
+                    <td>{l.setting_name}</td>
                     <td>{formatPounds(incomeOf(l))}</td>
                     <td>{refundsOf(l) ? `−${formatPounds(refundsOf(l))}` : '—'}</td>
                     <td>{formatPounds(l.sales_pence)}</td>
@@ -228,19 +228,11 @@ export function MsfStatement({
             </table>
           )}
 
-          {single && (
-            <p className="msf-doc-line">
-              {single.order_count} orders{single.through ? ` to ${formatDate(single.through)}` : ''} ·
-              {' '}{single.refund_count} refund{single.refund_count === 1 ? '' : 's'} · rate {rateOf(single)}
-              {single.rate_source === 'setting' ? ' (this setting’s own rate)' : ''}
-            </p>
-          )}
-
           {transactions && lines.map((l) => (
             <section key={l.sales_month_id} className="msf-section">
               <h2>
-                <span>{single ? 'Transactions' : l.setting_name}</span>
-                <small>{formatMonth(month)}</small>
+                <span>{single ? 'Sales in and out' : `${l.setting_name} · sales in and out`}</span>
+                <small>{l.order_count} orders · {l.refund_count} refund{l.refund_count === 1 ? '' : 's'}</small>
               </h2>
               <Ledger line={l} moves={transactions.get(l.sales_month_id) ?? []} window={windows?.get(l.setting_id)}
                 trailHref={trailHref && ((orderNo) => trailHref(l.sales_month_id, orderNo))} />
@@ -248,14 +240,7 @@ export function MsfStatement({
           ))}
 
           <footer className="msf-doc-foot">
-            <p>
-              Income is every payment taken on the booking website for the month: card, admin orders, Tax-Free Childcare,
-              childcare vouchers and credit families used to pay. Refunds paid out in the month are deducted. The management
-              service fee is charged on net income at the rate in force for the month, rounded to the nearest penny.
-              {olderBasis && ' For months imported from the orders table, income is the order totals, which already reflect refunds.'}
-              {exempt.length > 0 && ` No fee for: ${exempt.map((l) => `${l.setting_name}${l.exempt_reason ? ` (${l.exempt_reason})` : ''}`).join('; ')}.`}
-            </p>
-            <p>Please pay by {formatDate(dueOn)}. Questions about this statement: contact the Onside office.</p>
+            <p>MSF is charged on net sales (sales in less refunds out) at the rate shown. Payment due by {formatDate(dueOn)}.</p>
           </footer>
         </>
       )}

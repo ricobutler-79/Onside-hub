@@ -48,7 +48,7 @@ export default async function StatementPage({ params, searchParams }: PageProps<
         <PrintButton label="Print or save as PDF" />
       </div>
       <MsfStatement clubName={club.name} franchiseName={franchise.name} month={month} lines={lines} transactions={transactions} windows={windows}
-        trailHref={(monthId, orderNo) => `/${club.slug}/franchise/months/${monthId}?trail=all&q=${orderNo}#order-${orderNo}`} />
+        trailHref={(monthId, orderNo) => `/${club.slug}/franchise/months/${monthId}?view=all&q=${orderNo}`} />
     </HubShell>
   );
 }
