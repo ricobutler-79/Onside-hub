@@ -61,7 +61,7 @@ export default async function PersonPage({ params, searchParams }: PageProps<Par
   if (!person) notFound();
   const checks = (checksResult.data ?? []) as Check[];
   const documents = (documentsResult.data ?? []) as DocumentRecord[];
-  const applications = (applicationsResult.data ?? []) as (Application & { vacancies: { title: string } | null })[];
+  const applications = (applicationsResult.data ?? []) as unknown as (Application & { vacancies: { title: string } | null })[];
   const vacancies = (vacanciesResult.data ?? []) as Pick<Vacancy, 'id' | 'title'>[];
   const screenings = (screeningResult.data ?? []) as ScreeningRow[];
   const zincPackage = (zincResult.data as { package_name: string | null } | null)?.package_name ?? null;

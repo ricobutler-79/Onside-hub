@@ -36,7 +36,7 @@ export default async function RecruitmentPage({ params, searchParams }: PageProp
       .limit(300),
     supabase.from('vacancies').select('*').eq('org_id', club.id).order('is_open', { ascending: false }).order('title'),
   ]);
-  const applications = (applicationsResult.data ?? []) as Row[];
+  const applications = (applicationsResult.data ?? []) as unknown as Row[];
   const vacancies = (vacanciesResult.data ?? []) as Vacancy[];
 
   return (

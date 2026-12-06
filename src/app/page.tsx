@@ -33,7 +33,7 @@ export default async function ChooseClubPage({ searchParams }: PageProps<object>
     .from('memberships')
     .select('role, organisations ( name, slug )')
     .eq('user_id', userId);
-  const memberships = (data ?? []) as MembershipRow[];
+  const memberships = (data ?? []) as unknown as MembershipRow[];
 
   if (memberships.length === 1 && memberships[0]) redirect(`/${memberships[0].organisations.slug}`);
 
