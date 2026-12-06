@@ -3,6 +3,7 @@ import { Activity, ArrowRight, CalendarRange, CircleCheck, Grid2X2, PoundSterlin
 import { HubShell } from '@/components/hub-shell';
 import { themeClass, type Theme } from '@/lib/themes';
 import { canRecruit, isHr, isOwner, requireMember } from '@/lib/auth';
+import { expiringBy, staffPassport } from '@/lib/compliance';
 import type { PageProps } from '@/components/ui';
 
 export default async function ClubHomePage({ params }: PageProps<{ club: string }>) {
@@ -11,7 +12,7 @@ export default async function ClubHomePage({ params }: PageProps<{ club: string 
 
   // "Needs action" counts for the strip and the badges. Row level security limits
   // these to what this user may see.
-  const [checks, references, applications, countersign, leave] = await Promise.all([
+  const [checks, references, applications, countersign, leave, staff] = await Promise.all([
     supabase.from('checks').select('id', { count: 'exact', head: true })
       .eq('org_id', club.id).eq('status', 'needs_action'),
     supabase.from('referee_requests').select('id', { count: 'exact', head: true })
@@ -22,7 +23,25 @@ export default async function ClubHomePage({ params }: PageProps<{ club: string 
       .eq('org_id', club.id).eq('status', 'awaiting_employer'),
     supabase.from('leave_requests').select('id', { count: 'exact', head: true })
       .eq('org_id', club.id).or('status.eq.pending,cancel_requested.eq.true'),
+    // Active staff with what the passport needs. Returns nothing for people who can't see staff records.
+    supabase.from('people')
+      .select('work_area, checks ( type, status ), qualifications ( category, title, completed_on, expires_on, no_expiry ), passport_exemptions ( item )')
+      .eq('org_id', club.id).eq('status', 'active').limit(1000),
   ]);
+
+  // Passport training: who has a gap, and whose training runs out in the next 60 days.
+  type StaffRow = Parameters<typeof staffPassport>[0] & {
+    checks: Parameters<typeof staffPassport>[1];
+    qualifications: Parameters<typeof staffPassport>[2] | null;
+    passport_exemptions: { item: string }[] | null;
+  };
+  const today = new Date().toISOString().slice(0, 10);
+  const soon = new Date(Date.now() + 60 * 86_400_000).toISOString().slice(0, 10);
+  const passports = ((staff.data ?? []) as unknown as StaffRow[]).map((p) =>
+    staffPassport(p, p.checks, p.qualifications ?? [], today, (p.passport_exemptions ?? []).map((e) => e.item)));
+  const isTraining = (key: string) => key !== 'identity' && key !== 'right_to_work' && key !== 'dbs';
+  const trainingGaps = passports.filter((items) => items.some((i) => !i.ok && isTraining(i.key))).length;
+  const trainingExpiring = passports.filter((items) => expiringBy(items, soon).length > 0).length;
 
   const n = (result: { count: number | null }) => result.count ?? 0;
   const words = (count: number, one: string, many: string) => (count === 1 ? one : many);
@@ -57,6 +76,20 @@ export default async function ClubHomePage({ params }: PageProps<{ club: string 
       label: (c: number) => words(c, 'leave request to decide', 'leave requests to decide'),
       href: `/${club.slug}/leave`,
       theme: 'people' as Theme,
+    },
+    {
+      show: canRecruit(role),
+      count: trainingGaps,
+      label: (c: number) => words(c, 'person with training missing or expired', 'people with training missing or expired'),
+      href: `/${club.slug}/people?status=active`,
+      theme: 'brand' as Theme,
+    },
+    {
+      show: canRecruit(role),
+      count: trainingExpiring,
+      label: (c: number) => words(c, 'person with training expiring in 60 days', 'people with training expiring in 60 days'),
+      href: `/${club.slug}/people?status=active`,
+      theme: 'brand' as Theme,
     },
   ].filter((alert) => alert.show && alert.count > 0);
 
@@ -208,7 +241,7 @@ export default async function ClubHomePage({ params }: PageProps<{ club: string 
           ) : (
             <ul className="attention-list">
               {alerts.map((alert) => (
-                <li key={alert.href}>
+                <li key={alert.label(2)}>
                   <Link href={alert.href} className={`attention-item ${themeClass(alert.theme)}`}>
                     <strong>{alert.count}</strong>
                     <span>{alert.label(alert.count)}</span>

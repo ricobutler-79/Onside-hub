@@ -9,6 +9,7 @@ import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import { ADMIN_ROLES, HR_ROLES, requireMember } from '@/lib/auth';
 import { backWith, fields, friendlyError, parseForm, pathFrom } from '@/lib/actions';
+import { TRAINING_ITEMS, categoryExpires } from '@/lib/compliance';
 import { MAX_UPLOAD_BYTES, cleanFileName, detectMimeType, sha256Hex } from '@/lib/files';
 
 const workArea = z.enum(['school_coaching', 'wraparound', 'non_teaching']);
@@ -226,34 +227,44 @@ export async function savePersonDetails(form: FormData) {
 
 // ----------------------------------------------------------- qualifications --
 
-export async function addQualification(form: FormData) {
-  const schema = z.object({
-    club: fields.slug,
-    person_id: fields.uuid,
-    title: z.string().min(1).max(200),
-    category: optionalText(60),
-    level: optionalText(60),
-    provider: optionalText(120),
-    completed_on: fields.date.optional(),
-    expires_on: fields.date.optional(),
-    no_expiry: z.literal('on').optional(),
-    reference: optionalText(120),
-  });
+const qualificationSchema = z.object({
+  club: fields.slug,
+  person_id: fields.uuid,
+  qualification_id: fields.uuid.optional(),
+  title: z.string().min(1).max(200),
+  category: optionalText(60),
+  level: optionalText(60),
+  provider: optionalText(120),
+  completed_on: fields.date.optional(),
+  expires_on: fields.date.optional(),
+  reference: optionalText(120),
+});
+
+/** Adds a qualification, or saves changes to one. Only categories that expire keep an expiry date. */
+export async function saveQualification(form: FormData) {
   const back = pathFrom(form, (club, id) => `/${club}/people/${id('person_id')}`);
-  const input = parseForm(schema, form);
+  const input = parseForm(qualificationSchema, form);
   if (typeof input === 'string') backWith(back, 'error', input);
 
   const { supabase, club: org } = await requireMember(input.club, ADMIN_ROLES);
-  const { club: _slug, no_expiry, ...values } = input;
-  const { error } = await supabase.from('qualifications').insert({
-    ...values,
-    org_id: org.id,
-    no_expiry: no_expiry === 'on',
-    expires_on: no_expiry === 'on' ? null : (values.expires_on ?? null),
-  });
+  const expires = categoryExpires(input.category);
+  const values = {
+    title: input.title,
+    category: input.category ?? null,
+    level: input.level ?? null,
+    provider: input.provider ?? null,
+    completed_on: input.completed_on ?? null,
+    expires_on: expires ? (input.expires_on ?? null) : null,
+    no_expiry: !expires,
+    reference: input.reference ?? null,
+  };
+  const { error } = input.qualification_id
+    ? await supabase.from('qualifications').update(values)
+        .eq('id', input.qualification_id).eq('person_id', input.person_id).eq('org_id', org.id)
+    : await supabase.from('qualifications').insert({ ...values, org_id: org.id, person_id: input.person_id });
   if (error) backWith(back, 'error', friendlyError(error));
   revalidatePath(back);
-  backWith(back, 'notice', 'Qualification added.');
+  backWith(back, 'notice', input.qualification_id ? 'Qualification saved.' : 'Qualification added.');
 }
 
 export async function deleteQualification(form: FormData) {
@@ -268,4 +279,35 @@ export async function deleteQualification(form: FormData) {
   if (error) backWith(back, 'error', friendlyError(error));
   revalidatePath(back);
   backWith(back, 'notice', 'Qualification removed.');
+}
+
+// ------------------------------------------------------- passport: not required --
+
+/** HR only: a training item isn't needed for this person (with a reason), or is needed again. */
+export async function setPassportExemption(form: FormData) {
+  const schema = z.object({
+    club: fields.slug,
+    person_id: fields.uuid,
+    item: z.enum(TRAINING_ITEMS),
+    required: z.literal('yes').optional(),
+    reason: z.string().max(300).optional(),
+  });
+  const back = pathFrom(form, (club, id) => `/${club}/people/${id('person_id')}`);
+  const input = parseForm(schema, form);
+  if (typeof input === 'string') backWith(back, 'error', input);
+
+  const { supabase, club: org } = await requireMember(input.club, HR_ROLES);
+  if (input.required === 'yes') {
+    const { error } = await supabase.from('passport_exemptions').delete()
+      .eq('person_id', input.person_id).eq('item', input.item).eq('org_id', org.id);
+    if (error) backWith(back, 'error', friendlyError(error));
+    revalidatePath(back);
+    backWith(back, 'notice', 'Marked as required again.');
+  }
+  if ((input.reason ?? '').length < 5) backWith(back, 'error', 'Say briefly why this isn’t required for this person.');
+  const { error } = await supabase.from('passport_exemptions')
+    .insert({ org_id: org.id, person_id: input.person_id, item: input.item, reason: input.reason });
+  if (error) backWith(back, 'error', error.code === '23505' ? 'That’s already marked as not required.' : friendlyError(error));
+  revalidatePath(back);
+  backWith(back, 'notice', 'Marked as not required.');
 }

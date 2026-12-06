@@ -13,6 +13,7 @@ export const metadata = { title: 'People' };
 type Row = Person & {
   checks: { type: CheckType; status: CheckStatus; review_on: string | null }[];
   qualifications: Pick<Qualification, 'category' | 'title' | 'completed_on' | 'expires_on' | 'no_expiry'>[] | null;
+  passport_exemptions: { item: string }[] | null;
 };
 
 export default async function PeoplePage({ params, searchParams }: PageProps<{ club: string }>) {
@@ -25,7 +26,7 @@ export default async function PeoplePage({ params, searchParams }: PageProps<{ c
 
   let request = supabase
     .from('people')
-    .select('id, first_name, last_name, job_title, email, status, work_area, setting, start_date, checks ( type, status, review_on ), qualifications ( category, title, completed_on, expires_on, no_expiry )')
+    .select('id, first_name, last_name, job_title, email, status, work_area, setting, start_date, checks ( type, status, review_on ), qualifications ( category, title, completed_on, expires_on, no_expiry ), passport_exemptions ( item )')
     .eq('org_id', club.id)
     .order('last_name')
     .order('first_name')
@@ -112,7 +113,7 @@ export default async function PeoplePage({ params, searchParams }: PageProps<{ c
                         {person.setting && <small>{person.setting}</small>}
                       </td>
                       <td>
-                        <PassportIcons items={staffPassport(person, person.checks, person.qualifications ?? [], today)} />
+                        <PassportIcons items={staffPassport(person, person.checks, person.qualifications ?? [], today, (person.passport_exemptions ?? []).map((e) => e.item))} />
                       </td>
                       <td>
                         <meter className="progress" min={0} max={person.checks.length} value={done} />{' '}

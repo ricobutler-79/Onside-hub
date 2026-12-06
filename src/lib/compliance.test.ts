@@ -1,7 +1,7 @@
 // Run with: npm run test:unit
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fullyCompliant, staffPassport } from './compliance.ts';
+import { categoryExpires, expiringBy, fullyCompliant, staffPassport } from './compliance.ts';
 
 const today = '2026-12-06';
 const q = (title: string, category: string | null, completed_on: string | null, expires_on: string | null, no_expiry = false) =>
@@ -50,4 +50,23 @@ test('an unverified check shows as not verified', () => {
   const items = staffPassport({ work_area: null }, [{ type: 'dbs', status: 'needs_action' }], training, today);
   assert.equal(state(items, 'dbs'), 'not_verified');
   assert.equal(state(items, 'identity'), 'not_verified');
+});
+
+test('a training item marked not required counts as compliant; checks cannot be waived', () => {
+  const items = staffPassport({ work_area: 'non_teaching' }, verified, training.slice(0, 1).concat(training.slice(2)), today, ['first_aid', 'dbs']);
+  assert.equal(state(items, 'first_aid'), 'not_required');
+  assert.ok(fullyCompliant(items));
+  const unverified = staffPassport({ work_area: null }, [], training, today, ['dbs']);
+  assert.equal(state(unverified, 'dbs'), 'not_verified');
+});
+
+test('finds training that runs out soon', () => {
+  const items = staffPassport({ work_area: 'school_coaching' }, verified, training, today);
+  assert.deepEqual(expiringBy(items, '2027-02-04').map((i) => i.key), []);
+  assert.deepEqual(expiringBy(items, '2027-09-02').map((i) => i.key), ['safeguarding', 'allergy']);
+});
+
+test('only some categories expire', () => {
+  assert.ok(categoryExpires('First aid') && categoryExpires('EpiPen'));
+  assert.ok(!categoryExpires('Teaching & coaching') && !categoryExpires(null));
 });
