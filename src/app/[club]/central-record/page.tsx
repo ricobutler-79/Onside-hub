@@ -199,7 +199,6 @@ export default async function CentralRecordPage({ params, searchParams }: PagePr
         tone="neutral"
         eyebrow="Compliance"
         title="Central record"
-        description="Safer recruitment checks for every member of staff, as Ofsted and Keeping Children Safe in Education expect. Your own register; it doesn’t replace a school’s single central record."
       >
         <Link className="button secondary" href={`/${club.slug}/central-record/export`} prefetch={false}>
           <Download size={16} aria-hidden="true" />
