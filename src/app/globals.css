@@ -12,6 +12,7 @@
 @font-face { font-family: Roboto; src: url('/fonts/roboto-400.woff2') format('woff2'); font-weight: 400; font-display: swap; }
 @font-face { font-family: Roboto; src: url('/fonts/roboto-500.woff2') format('woff2'); font-weight: 500; font-display: swap; }
 @font-face { font-family: Roboto; src: url('/fonts/roboto-700.woff2') format('woff2'); font-weight: 700; font-display: swap; }
+@font-face { font-family: 'Roboto Condensed'; src: url('/fonts/roboto-condensed-600.woff') format('woff'); font-weight: 600; font-display: swap; }
 
 :root {
   --charcoal: #27282d;
@@ -45,6 +46,7 @@
   --info-bg: #eaf0fa;  --info: #244b8d;
   --neutral-bg: #f1f3f6; --neutral: #5d6470;
 
+  --display: 'Roboto Condensed', Roboto, Arial, sans-serif;   /* headings, buttons and big numbers */
   --radius: 10px;
   --shadow: 0 2px 3px #16233c05;
   --focus: 3px solid var(--brand-red);   /* 3:1+ on white and the light tints */
@@ -611,6 +613,22 @@ tr.muted td:last-child { text-decoration: none; }
 .evidence h3 { margin-bottom: 10px; font-size: 13px; }
 .mono { font-family: ui-monospace, monospace; word-break: break-all; }
 .template-body { min-height: 360px; font: 14px/1.5 ui-monospace, monospace; }
+
+/* Display type: Roboto Condensed semi-bold for headings and buttons (normal capitalisation),
+   with a red slash on panel titles. Body text stays regular Roboto. Kept after the component rules so it wins. */
+.page-heading h1, .panel-head h2, .intro h1, .overview-brand h2, .gate-card h1, .passport-head p,
+.stage-name, .button, .summary-tile strong, .stat strong, .attention-item strong {
+  font-family: var(--display); font-weight: 600; letter-spacing: 0;
+}
+.page-heading h1 { font-size: 34px; }
+.panel-head h2 { font-size: 20px; }
+.panel-head h2::before {
+  content: ''; display: inline-block; width: 5px; height: 0.85em; margin-right: 9px; vertical-align: -1px;
+  background: var(--red); border-radius: 1px; transform: skewX(-14deg);
+}
+.button { font-size: 15px; }
+.button.small { font-size: 14px; }
+.stage-name { font-size: 17px; }
 
 @media print {
   @page { margin: 18mm; }

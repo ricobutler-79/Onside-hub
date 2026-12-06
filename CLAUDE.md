@@ -30,7 +30,8 @@ Read README.md (structure, conventions) and SECURITY.md (model, rules) before ch
   Redirect paths come from `pathFrom(form, …)`, never from raw form values.
 - Pages are server components; start with `requireMember`. No client data fetching.
 - One stylesheet: `src/app/globals.css`. Reuse its classes; no inline styles (strict CSP);
-  no new CSS files. Keep the Onside brand (charcoal, red rule, logo, Roboto). Module colours come from
+  no new CSS files. Keep the Onside brand (charcoal, red rule, logo, Roboto;
+  headings and buttons use `var(--display)`, Roboto Condensed semi-bold, normal capitalisation). Module colours come from
   `src/lib/themes.ts` and the `.t-*` classes: use `var(--accent)` etc., never hard-code a module's colour.
 - Wording for enum values lives in `src/lib/labels.ts`. UK English, plain language.
 - Starting work needs only the checks in `app.start_check()` (ID, right to work, DBS; barred list counts once DBS is
