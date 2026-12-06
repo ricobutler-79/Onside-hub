@@ -25,4 +25,23 @@ export const sectionTheme = {
 
 export type Section = keyof typeof sectionTheme;
 
+// Which group each section sits in, for the toolbar and the home overview.
+export type Group = 'Your team' | 'Operations' | 'Finance' | 'Settings';
+
+export const sectionGroup = {
+  home: null,
+  team: 'Settings',
+  sites: 'Settings',
+  people: 'Your team',
+  recruitment: 'Your team',
+  documents: 'Your team',
+  leave: 'Your team',
+  'central-record': 'Your team',
+  pulse: 'Operations',
+  rota: 'Operations',
+  payroll: 'Finance',
+  'profit-share': 'Finance',
+  franchise: 'Finance',
+} as const satisfies Record<Section, Group | null>;
+
 export const themeClass = (theme: Theme) => `t-${theme}`;

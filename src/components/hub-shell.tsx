@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { Grid2X2, LogOut, ShieldCheck, UsersRound, ClipboardList, BookUser, Settings2, FileSignature, CalendarDays, Wallet, Activity, CalendarRange, PoundSterling, School } from 'lucide-react';
 import { signOut } from '@/app/sign-in/actions';
 import { canRecruit, isHr, isOwner } from '@/lib/auth';
-import { sectionTheme, themeClass, type Section } from '@/lib/themes';
+import { sectionGroup, sectionTheme, themeClass, type Group, type Section } from '@/lib/themes';
 import type { Club, Role } from '@/lib/types';
 
 export type { Section };
@@ -40,6 +40,17 @@ export function HubShell({
     { key: 'team', href: `${base}/team`, label: 'Team & access', icon: Settings2, show: isOwner(role) },
   ];
 
+  // Top row: one link per group (to its first page). Second row: the pages in the current group.
+  const visible = links.filter((link) => link.show);
+  const groupOf = (key: Section) => sectionGroup[key] as Group | null;
+  const groups: { group: Group; first: (typeof visible)[number] }[] = [];
+  for (const link of visible) {
+    const group = groupOf(link.key);
+    if (group && !groups.some((g) => g.group === group)) groups.push({ group, first: link });
+  }
+  const currentGroup = groupOf(section);
+  const subLinks = visible.filter((link) => currentGroup && groupOf(link.key) === currentGroup);
+
   return (
     <div className={`shell ${themeClass(sectionTheme[section])}`}>
       <a className="skip-link" href="#content">
@@ -73,18 +84,33 @@ export function HubShell({
           <Grid2X2 size={18} aria-hidden="true" />
           Home
         </Link>
-        {links.filter((link) => link.show).map((link) => (
+        {groups.map(({ group, first }) => (
           <Link
-            key={link.key}
-            className={`section-link ${themeClass(sectionTheme[link.key])}`}
-            href={link.href}
-            aria-current={section === link.key ? 'page' : undefined}
+            key={group}
+            className={`section-link ${themeClass(group === currentGroup ? sectionTheme[section] : sectionTheme[first.key])}`}
+            href={first.href}
+            aria-current={group === currentGroup ? 'true' : undefined}
           >
-            <link.icon size={18} aria-hidden="true" />
-            {link.label}
+            <first.icon size={18} aria-hidden="true" />
+            {group}
           </Link>
         ))}
       </nav>
+      {subLinks.length > 1 && (
+        <nav className="sub-bar" aria-label={`${currentGroup} pages`}>
+          {subLinks.map((link) => (
+            <Link
+              key={link.key}
+              className={`sub-link ${themeClass(sectionTheme[link.key])}`}
+              href={link.href}
+              aria-current={section === link.key ? 'page' : undefined}
+            >
+              <link.icon size={16} aria-hidden="true" />
+              {link.label}
+            </Link>
+          ))}
+        </nav>
+      )}
 
       <main id="content" className="main">
         {children}

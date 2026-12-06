@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { Activity, ArrowRight, CalendarRange, CircleCheck, PoundSterling, BookUser, CalendarDays, ClipboardList, FileSignature, School, Settings2, UsersRound, Wallet } from 'lucide-react';
+import { Activity, ArrowRight, CalendarRange, CircleCheck, Grid2X2, PoundSterling, BookUser, CalendarDays, ClipboardList, FileSignature, School, Settings2, UsersRound, Wallet } from 'lucide-react';
 import { HubShell } from '@/components/hub-shell';
 import { themeClass, type Theme } from '@/lib/themes';
 import { canRecruit, isHr, isOwner, requireMember } from '@/lib/auth';
@@ -9,7 +9,7 @@ export default async function ClubHomePage({ params }: PageProps<{ club: string 
   const { club: slug } = await params;
   const { supabase, club, role, email, finance, operations } = await requireMember(slug);
 
-  // Small "needs attention" counts for the tiles. Row level security limits
+  // "Needs action" counts for the strip and the badges. Row level security limits
   // these to what this user may see.
   const [checks, references, applications, countersign, leave] = await Promise.all([
     supabase.from('checks').select('id', { count: 'exact', head: true })
@@ -60,7 +60,7 @@ export default async function ClubHomePage({ params }: PageProps<{ club: string 
     },
   ].filter((alert) => alert.show && alert.count > 0);
 
-  const tiles = [
+  const areas = [
     {
       show: canRecruit(role),
       group: 'Your team',
@@ -181,9 +181,10 @@ export default async function ClubHomePage({ params }: PageProps<{ club: string 
       text: 'Invite colleagues and choose what each can do.',
       badge: 0,
     },
-  ].filter((tile) => tile.show);
+  ].filter((area) => area.show);
 
-  const groups = [...new Set(tiles.map((tile) => tile.group))];
+  const groups = [...new Set(areas.map((area) => area.group))];
+  const waiting = (items: typeof areas) => items.reduce((sum, area) => sum + area.badge, 0);
 
   return (
     <HubShell club={club} role={role} email={email} finance={finance} operations={operations} section="home">
@@ -220,36 +221,67 @@ export default async function ClubHomePage({ params }: PageProps<{ club: string 
         </section>
       )}
 
-      {tiles.length === 0 ? (
+      {areas.length === 0 ? (
         <p className="muted">There’s nothing here for your role yet.</p>
       ) : (
-        groups.map((group) => (
-          <section key={group} className="tile-group" aria-label={group}>
-            <h2 className="group-title">{group}</h2>
-            <div className="tiles">
-              {tiles
-                .filter((tile) => tile.group === group)
-                .map((tile) => (
-                  <Link key={tile.href} href={tile.href} className={`tile ${themeClass(tile.theme)}`}>
-                    <span className="tile-icon">
-                      <tile.icon size={20} aria-hidden="true" />
+        <div className="overview">
+          {groups.map((group) => {
+            const items = areas.filter((area) => area.group === group);
+            return (
+              <section key={group} className={`overview-card ${themeClass(items[0]?.theme ?? 'brand')}`} aria-label={group}>
+                <div className="overview-brand">
+                  <GroupIcon group={group} />
+                  <h2>{group}</h2>
+                  {waiting(items) > 0 ? (
+                    <span className="overview-waiting">{waiting(items)} waiting</span>
+                  ) : (
+                    <span className="overview-count">
+                      {items.length} {items.length === 1 ? 'area' : 'areas'}
                     </span>
-                    <div className="tile-body">
-                      <h3>{tile.title}</h3>
-                      <p>{tile.text}</p>
-                    </div>
-                    {tile.badge > 0 && (
-                      <span className="tile-badge">
-                        {tile.badge}
-                        <span className="visually-hidden"> waiting</span>
-                      </span>
-                    )}
-                  </Link>
-                ))}
-            </div>
-          </section>
-        ))
+                  )}
+                </div>
+                <ul className="overview-list">
+                  {items.map((area) => (
+                    <li key={area.href}>
+                      <Link href={area.href} className={`overview-link ${themeClass(area.theme)}`}>
+                        <span className="overview-icon">
+                          <area.icon size={18} aria-hidden="true" />
+                        </span>
+                        <span className="overview-text">
+                          <strong>{area.title}</strong>
+                          <small>{area.text}</small>
+                        </span>
+                        {area.badge > 0 ? (
+                          <span className="overview-badge">
+                            {area.badge}
+                            <span className="visually-hidden"> waiting</span>
+                          </span>
+                        ) : (
+                          <ArrowRight className="overview-arrow" size={18} aria-hidden="true" />
+                        )}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            );
+          })}
+        </div>
       )}
     </HubShell>
   );
+}
+
+const groupIcons: Record<string, typeof UsersRound> = {
+  'Your team': UsersRound,
+  'My stuff': CalendarDays,
+  Operations: Activity,
+  Finance: PoundSterling,
+  Settings: Settings2,
+};
+
+/** Large outline icon for a group's brand panel. */
+function GroupIcon({ group }: { group: string }) {
+  const Icon = groupIcons[group] ?? Grid2X2;
+  return <Icon className="overview-brand-icon" size={120} strokeWidth={1.25} aria-hidden="true" />;
 }
