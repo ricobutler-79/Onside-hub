@@ -1,4 +1,5 @@
 // The staff passport: one icon per requirement, green when achieved and red when not.
+import Link from 'next/link';
 import { Briefcase, Camera, Check, FileCheck, Fingerprint, HeartPulse, IdCard, ShieldCheck, Syringe, Utensils, X } from 'lucide-react';
 import { fullyCompliant, type PassportItem, type PassportKey } from '@/lib/compliance';
 import { formatDate } from '@/lib/labels';
@@ -29,7 +30,7 @@ function detail(item: PassportItem): string {
  * card says "cleared" (active, with ID, right to work and DBS verified, as
  * app.is_cleared() works it out for the card and the school check).
  */
-export type OnsideIdSummary = { photoSrc: string | null; cleared: boolean; name: string };
+export type OnsideIdSummary = { photoSrc: string | null; cleared: boolean; name: string; href?: string };
 
 /** Full passport for a person's record. */
 export function StaffPassport({ items, onsideId }: { items: PassportItem[]; onsideId?: OnsideIdSummary }) {
@@ -48,16 +49,23 @@ export function StaffPassport({ items, onsideId }: { items: PassportItem[]; onsi
           <h2>Staff passport</h2>
           <p>{ok ? 'Fully compliant' : `${missing} ${missing === 1 ? 'item' : 'items'} to sort`}</p>
         </div>
-        {onsideId && (
-          <span className={`passport-id ${onsideId.cleared ? 'is-good' : 'is-bad'}`}>
-            <IdCard size={16} aria-hidden="true" />
-            <span>
-              <strong>Onside ID</strong>
-              {onsideId.cleared ? 'Cleared to work' : 'Not cleared'}
-              {!onsideId.photoSrc && <small><Camera size={12} aria-hidden="true" /> No photo yet</small>}
-            </span>
-          </span>
-        )}
+        {onsideId && (() => {
+          const content = (
+            <>
+              <IdCard size={16} aria-hidden="true" />
+              <span>
+                <strong>Onside ID</strong>
+                {onsideId.cleared ? 'Cleared to work' : 'Not cleared'}
+                {!onsideId.photoSrc && <small><Camera size={12} aria-hidden="true" /> No photo yet</small>}
+                {onsideId.href && <small className="passport-id-link">View their ID card</small>}
+              </span>
+            </>
+          );
+          const className = `passport-id ${onsideId.cleared ? 'is-good' : 'is-bad'}`;
+          return onsideId.href
+            ? <Link className={className} href={onsideId.href}>{content}</Link>
+            : <span className={className}>{content}</span>;
+        })()}
       </div>
       <ul className="passport-items">
         {items.map((item) => {

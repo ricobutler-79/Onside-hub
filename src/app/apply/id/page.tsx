@@ -1,10 +1,8 @@
-import { CircleAlert, ShieldCheck, UserRound } from 'lucide-react';
 import { ApplicantShell } from '@/components/applicant-shell';
 import { BackLink, PageHeading, Panel } from '@/components/ui';
 import { requireApplicant } from '@/lib/auth';
-import { formatMonth } from '@/lib/labels';
 import type { PersonStatus } from '@/lib/types';
-import { LiveClock } from './live-clock';
+import { OnsideIdCard } from '@/components/onside-id-card';
 
 export const metadata = { title: 'Your Onside ID' };
 
@@ -43,47 +41,22 @@ export default async function OnsideIdPage() {
         </Panel>
       )}
 
-      {cards.map((card) => {
-        const current = card.status === 'active';
-        const cleared = current && card.cleared;
-        return (
-          <article key={card.person_id} className={`id-card ${cleared ? 'is-cleared' : 'is-not-cleared'}`}>
-            <header className="id-card-head">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/brand/onside-coaching-reverse.png" alt="Onside Coaching" width={2048} height={884} />
-              <span>Staff ID</span>
-            </header>
-            <div className="id-card-body">
-              {card.photo_path ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img className="id-photo" src={`/apply/id/${card.person_id}/photo?v=${card.photo_path.split('/').pop()}`}
-                  alt={`Photo of ${card.first_name} ${card.last_name}`} width={150} height={188} />
-              ) : (
-                <span className="id-photo is-empty" aria-label="No photo yet"><UserRound size={52} aria-hidden="true" /></span>
-              )}
-              <div className="id-card-who">
-                <h2>{card.first_name} {card.last_name}</h2>
-                {card.job_title && <p>{card.job_title}</p>}
-                <p className="muted">{[card.club, card.setting].filter(Boolean).join(' · ')}</p>
-              </div>
-            </div>
-            <div className="id-status" role="status">
-              {cleared ? <ShieldCheck size={26} aria-hidden="true" /> : <CircleAlert size={26} aria-hidden="true" />}
-              <div>
-                <strong>
-                  {cleared ? 'Cleared to work with children' : current ? 'Not cleared to work yet' : 'Not currently working for Onside'}
-                </strong>
-                <span>
-                  {cleared
-                    ? `Enhanced DBS checked ${card.dbs_checked_on ? formatMonth(card.dbs_checked_on) : ''}. ID and right to work checked.`
-                    : 'Please contact the Onside office before starting.'}
-                </span>
-              </div>
-            </div>
-            <LiveClock />
-          </article>
-        );
-      })}
+      {cards.map((card) => (
+        <OnsideIdCard
+          key={card.person_id}
+          card={{
+            firstName: card.first_name,
+            lastName: card.last_name,
+            jobTitle: card.job_title,
+            club: card.club,
+            setting: card.setting,
+            status: card.status,
+            cleared: card.cleared,
+            dbsCheckedOn: card.dbs_checked_on,
+            photoSrc: card.photo_path ? `/apply/id/${card.person_id}/photo?v=${card.photo_path.split('/').pop()}` : null,
+          }}
+        />
+      ))}
 
       {cards.length > 0 && !cards.some((c) => c.photo_path) && (
         <p className="small muted">No photo yet? Ask HR to add one to your record.</p>
