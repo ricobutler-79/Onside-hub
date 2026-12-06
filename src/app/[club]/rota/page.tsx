@@ -14,6 +14,13 @@ export const metadata = { title: 'Rota' };
 type Person = { id: string; first_name: string; last_name: string };
 type Cover = { id: string; shift_date: string; starts_at: string; ends_at: string; label: string; site_name: string; reason: 'open' | 'on_leave' };
 
+const TABS = [
+  { key: 'week', label: 'Week' },
+  { key: 'cover', label: 'Needs cover' },
+  { key: 'add', label: 'Add a shift' },
+] as const;
+type Tab = (typeof TABS)[number]['key'];
+
 const longDay = (day: string) =>
   new Date(`${day}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
 
@@ -49,6 +56,11 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
     return d.toISOString().slice(0, 10);
   }).filter((day) => shifts.some((s) => s.shift_date === day));
 
+  const requestedTab = param(query.tab) as Tab | undefined;
+  const tab: Tab = TABS.some((t) => t.key === requestedTab) ? requestedTab! : 'week';
+  const openThisWeek = shifts.filter((s) => !s.person_id).length;
+  const working = new Set(shifts.map((s) => s.person_id).filter(Boolean)).size;
+
   const hidden = (
     <>
       <input type="hidden" name="club" value={club.slug} />
@@ -65,35 +77,68 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
       </PageHeading>
       <Flash notice={param(query.notice)} error={param(query.error)} />
 
-      <Panel title={cover.length ? `${cover.length} shift${cover.length === 1 ? '' : 's'} need cover` : 'Cover'}
-        description="The next two weeks: open shifts, and shifts whose person is on approved leave.">
-        {cover.length === 0 ? (
-          <p className="empty">Everything is covered.</p>
-        ) : (
-          <table className="table">
-            <tbody>
-              {cover.map((c) => (
-                <tr key={c.id}>
-                  <td>
-                    <Link href={`?week=${mondayOf(new Date(`${c.shift_date}T12:00:00Z`))}`}>{longDay(c.shift_date)}</Link>
-                    <small>{timeText(c.starts_at)}–{timeText(c.ends_at)} · {c.label} · {c.site_name}</small>
-                  </td>
-                  <td><Pill tone="warn">{c.reason === 'open' ? 'Open' : 'On leave'}</Pill></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </Panel>
+      <div className="summary-tiles four">
+        <Link className="summary-tile is-ready" href={`?week=${week}`}>
+          <span>Shifts this week</span>
+          <strong>{shifts.length}</strong>
+        </Link>
+        <Link className={`summary-tile ${openThisWeek > 0 ? 'is-bad' : 'is-good'}`} href={`?week=${week}`}>
+          <span>Open this week</span>
+          <strong>{openThisWeek}</strong>
+        </Link>
+        <div className="summary-tile">
+          <span>People working</span>
+          <strong>{working}</strong>
+        </div>
+        <Link className={`summary-tile ${cover.length > 0 ? 'is-warn' : 'is-good'}`} href={`?week=${week}&tab=cover`}>
+          <span>Need cover, next two weeks</span>
+          <strong>{cover.length}</strong>
+        </Link>
+      </div>
 
-      {days.length === 0 && (
-        <Panel title="Nothing on the rota this week">
-          <p className="empty">Make shifts from your <Link href={`/${club.slug}/rota/sessions`}>sessions</Link>, or add one below.</p>
+      <nav className="tabs" aria-label="Rota sections">
+        {TABS.map((t) => (
+          <Link key={t.key} className="tab" href={`?week=${week}${t.key === 'week' ? '' : `&tab=${t.key}`}`} aria-current={t.key === tab ? 'page' : undefined}>
+            {t.label}
+            {t.key === 'cover' && cover.length > 0 && <span className="tab-count is-alert">{cover.length}</span>}
+          </Link>
+        ))}
+      </nav>
+
+      {tab === 'cover' && (
+        <Panel title={cover.length ? `${cover.length} shift${cover.length === 1 ? '' : 's'} need cover` : 'Cover'}
+          description="The next two weeks: open shifts, and shifts whose person is on approved leave.">
+          {cover.length === 0 ? (
+            <p className="empty">Everything is covered.</p>
+          ) : (
+            <table className="table">
+              <tbody>
+                {cover.map((c) => (
+                  <tr key={c.id}>
+                    <td>
+                      <Link href={`?week=${mondayOf(new Date(`${c.shift_date}T12:00:00Z`))}`}>{longDay(c.shift_date)}</Link>
+                      <small>{timeText(c.starts_at)}–{timeText(c.ends_at)} · {c.label} · {c.site_name}</small>
+                    </td>
+                    <td><Pill tone="warn">{c.reason === 'open' ? 'Open' : 'On leave'}</Pill></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
         </Panel>
       )}
 
-      {days.map((day) => (
-        <Panel key={day} title={longDay(day)}>
+      {tab === 'week' && days.length === 0 && (
+        <Panel title="Nothing on the rota this week">
+          <p className="empty">
+            Make shifts from your <Link href={`/${club.slug}/rota/sessions`}>sessions</Link>, or <Link href={`?week=${week}&tab=add`}>add a one-off shift</Link>.
+          </p>
+        </Panel>
+      )}
+
+      {tab === 'week' && days.map((day) => (
+        <Panel key={day} title={longDay(day)}
+          description={`${shifts.filter((s) => s.shift_date === day).length} shifts · ${shifts.filter((s) => s.shift_date === day && !s.person_id).length} open`}>
           <div className="table-scroll">
             <table className="table">
               <tbody>
@@ -135,7 +180,12 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
         </Panel>
       ))}
 
-      {sites.length > 0 && (
+      {tab === 'add' && sites.length === 0 && (
+        <Panel title="Add a one-off shift">
+          <p className="empty">Add a <Link href={`/${club.slug}/sites`}>site</Link> first.</p>
+        </Panel>
+      )}
+      {tab === 'add' && sites.length > 0 && (
         <Panel title="Add a one-off shift">
           <form className="form panel-body" action={addShift}>
             {hidden}
