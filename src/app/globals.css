@@ -513,7 +513,8 @@ details.stage.is-current .stage-count { color: var(--accent-deep); font-weight: 
 .step.is-done .step-title { color: var(--muted); }
 .step.is-progress .step-dot { border-color: var(--accent); box-shadow: inset 0 0 0 4px var(--accent-soft); }
 .step.is-bad .step-dot { border-color: var(--bad); background: var(--bad); }
-.stage-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 22px 16px; padding-top: 12px; border-top: 1px dashed var(--line); }
+details.stage.is-optional .stage-name { color: var(--muted); font-weight: 500; }
+.stage-note { margin: 0 22px 4px; }
 
 /* Applicant portal & application forms */
 .main.narrow { max-width: 920px; }

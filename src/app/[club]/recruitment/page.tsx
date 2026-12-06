@@ -3,6 +3,7 @@ import { HubShell } from '@/components/hub-shell';
 import { Field, Flash, PageHeading, Panel, Pill, param, type PageProps } from '@/components/ui';
 import { ADMIN_ROLES, requireMember } from '@/lib/auth';
 import { formatDate, outcomeLabels, stageLabels, workAreaLabels } from '@/lib/labels';
+import { isCoreStep } from '@/lib/core-steps';
 import type { Application, Outcome, Task, Vacancy } from '@/lib/types';
 import { createVacancy, setVacancyOpen } from './actions';
 
@@ -11,7 +12,7 @@ export const metadata = { title: 'Recruitment' };
 type Row = Application & {
   people: { first_name: string; last_name: string } | null;
   vacancies: { title: string } | null;
-  application_tasks: Pick<Task, 'status' | 'required_before_start'>[];
+  application_tasks: Pick<Task, 'status' | 'key'>[];
 };
 
 const OUTCOME_FILTERS: Outcome[] = ['active', 'on_hold', 'hired', 'rejected', 'withdrawn'];
@@ -28,7 +29,7 @@ export default async function RecruitmentPage({ params, searchParams }: PageProp
     supabase
       .from('applications')
       .select(
-        'id, person_id, vacancy_id, stage, outcome, start_approved_at, approval_revoked_reason, created_at, people ( first_name, last_name ), vacancies ( title ), application_tasks ( status, required_before_start )',
+        'id, person_id, vacancy_id, stage, outcome, start_approved_at, approval_revoked_reason, created_at, people ( first_name, last_name ), vacancies ( title ), application_tasks ( status, key )',
       )
       .eq('org_id', club.id)
       .eq('outcome', outcome)
@@ -75,14 +76,14 @@ export default async function RecruitmentPage({ params, searchParams }: PageProp
                 <tr>
                   <th>Applicant</th>
                   <th>Stage</th>
-                  <th>Required steps done</th>
+                  <th>Main steps done</th>
                   <th>Started</th>
                   <th>Clearance</th>
                 </tr>
               </thead>
               <tbody>
                 {applications.map((app) => {
-                  const required = app.application_tasks.filter((t) => t.required_before_start);
+                  const required = app.application_tasks.filter(isCoreStep);
                   const done = required.filter((t) => t.status === 'done' || t.status === 'not_applicable').length;
                   return (
                     <tr key={app.id}>
