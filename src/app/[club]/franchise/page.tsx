@@ -1,9 +1,10 @@
 import Link from 'next/link';
-import { Download, Upload } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Download, Settings2, Upload } from 'lucide-react';
 import { HubShell } from '@/components/hub-shell';
 import { Flash, PageHeading, Panel, Pill, param, type PageProps } from '@/components/ui';
 import { requireFinance } from '@/lib/auth';
 import { formatDate, formatMonth, formatPounds } from '@/lib/labels';
+import { moveMonth } from '@/lib/profit-share';
 import type { FranchiseSetting, MsfLine } from '@/lib/types';
 
 export const metadata = { title: 'Franchises' };
@@ -44,6 +45,9 @@ export default async function FranchisePage({ params, searchParams }: PageProps<
   const fees = lines.map((l) => l.fee_pence);
   const totalFee = fees.some((f) => f == null) ? null : fees.reduce<number>((n, f) => n + Number(f), 0);
   const base = `/${club.slug}/franchise`;
+  const tab = param(query.tab) === 'missing' && missing.length > 0 ? 'missing' : 'fees';
+  const only = groups.find(([id]) => id === param(query.franchise))?.[0];
+  const shownGroups = only ? groups.filter(([id]) => id === only) : groups;
 
   return (
     <HubShell club={club} role={role} email={email} finance={finance} operations={operations} section="franchise">
@@ -53,26 +57,46 @@ export default async function FranchisePage({ params, searchParams }: PageProps<
         title={`Franchises · ${formatMonth(month)}`}
         description="Sales from the booking website and the management service fee (MSF) due for each setting."
       >
-        <form method="get" className="button-row">
-          <label className="visually-hidden" htmlFor="month">Month</label>
-          <input id="month" name="month" type="month" defaultValue={month} />
-          <button className="button secondary small" type="submit">Show</button>
-        </form>
+        <Link className="button secondary" href={`?month=${moveMonth(month, -1)}`} aria-label="Previous month"><ChevronLeft size={16} aria-hidden="true" /></Link>
+        <Link className="button secondary" href={`?month=${moveMonth(month, 1)}`} aria-label="Next month"><ChevronRight size={16} aria-hidden="true" /></Link>
+        <Link className="button secondary" href={`${base}/import?month=${month}`}><Upload size={16} aria-hidden="true" /> Import</Link>
+        <a className="button secondary" href={`${base}/export?month=${month}`}><Download size={16} aria-hidden="true" /> CSV</a>
+        <Link className="button secondary" href={`${base}/directory`}><Settings2 size={16} aria-hidden="true" /> Rates &amp; settings</Link>
       </PageHeading>
       <Flash notice={param(query.notice)} error={param(query.error)} />
 
       <div className="stat-row spaced">
         <div className="stat"><span>MSF due</span><strong>{formatPounds(totalFee)}</strong>{totalFee == null && <small>A rate is missing</small>}</div>
         <div className="stat"><span>Sales</span><strong>{formatPounds(totalSales)}</strong></div>
-        <div className="stat"><span>Settings imported</span><strong>{imported.size} of {settings.length}</strong></div>
+        <div className="stat"><span>Franchises with sales</span><strong>{groups.length}</strong></div>
         <div className="stat">
-          <span>Actions</span>
-          <div className="button-row">
-            <Link className="button secondary small" href={`${base}/import?month=${month}`}><Upload size={14} aria-hidden="true" /> Import</Link>
-            <a className="button secondary small" href={`${base}/export?month=${month}`}><Download size={14} aria-hidden="true" /> CSV</a>
-          </div>
+          <span>Settings imported</span>
+          <strong>{imported.size} of {settings.length}</strong>
+          {missing.length > 0 && <small><Link href={`?month=${month}&tab=missing`}>{missing.length} still to import</Link></small>}
         </div>
       </div>
+
+      {groups.length > 0 && (
+        <nav className="tabs" aria-label="Franchise sections">
+          <Link className="tab" href={`?month=${month}`} aria-current={tab === 'fees' ? 'page' : undefined}>
+            Fees by franchise <span className="tab-count">{groups.length}</span>
+          </Link>
+          {missing.length > 0 && (
+            <Link className="tab" href={`?month=${month}&tab=missing`} aria-current={tab === 'missing' ? 'page' : undefined}>
+              Not imported yet <span className="tab-count is-alert">{missing.length}</span>
+            </Link>
+          )}
+        </nav>
+      )}
+
+      {tab === 'fees' && groups.length > 1 && (
+        <div className="chips scroll spaced" role="group" aria-label="Show one franchise">
+          <Link className="chip" href={`?month=${month}`} aria-current={!only ? 'true' : undefined}>All franchises</Link>
+          {groups.map(([id, group]) => (
+            <Link key={id} className="chip" href={`?month=${month}&franchise=${id}`} aria-current={only === id ? 'true' : undefined}>{group.name}</Link>
+          ))}
+        </div>
+      )}
 
       {groups.length === 0 && (
         <Panel title="Nothing imported for this month">
@@ -84,7 +108,7 @@ export default async function FranchisePage({ params, searchParams }: PageProps<
         </Panel>
       )}
 
-      {groups.map(([franchiseId, group]) => {
+      {tab === 'fees' && shownGroups.map(([franchiseId, group]) => {
         const fee = group.lines.some((l) => l.fee_pence == null)
           ? null
           : group.lines.reduce((n, l) => n + Number(l.fee_pence), 0);
@@ -127,7 +151,7 @@ export default async function FranchisePage({ params, searchParams }: PageProps<
         );
       })}
 
-      {missing.length > 0 && groups.length > 0 && (
+      {tab === 'missing' && groups.length > 0 && (
         <Panel title="Not imported yet">
           <table className="table">
             <tbody>
