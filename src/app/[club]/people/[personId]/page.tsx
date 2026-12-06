@@ -173,8 +173,8 @@ export default async function PersonPage({ params, searchParams }: PageProps<Par
           <Panel title="Details">
             <div className="panel-body">
               <dl className="facts">
-                <dt>Email</dt><dd>{person.email ?? '—'}</dd>
-                <dt>Phone</dt><dd>{person.phone ?? '—'}</dd>
+                <dt>Email</dt><dd>{person.email ? <a href={`mailto:${person.email}`}>{person.email}</a> : '—'}</dd>
+                <dt>Phone</dt><dd>{person.phone ? <a href={`tel:${person.phone.replace(/[^+\d]/g, '')}`}>{person.phone}</a> : '—'}</dd>
                 <dt>Start date</dt><dd>{formatDate(person.start_date)}</dd>
               </dl>
               <details className="inline-edit">
