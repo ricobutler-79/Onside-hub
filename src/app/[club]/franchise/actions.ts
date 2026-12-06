@@ -18,15 +18,22 @@ const directoryPath = (form: FormData) => pathFrom(form, (club) => `/${club}/fra
 export async function saveFranchise(form: FormData) {
   const back = directoryPath(form);
   const input = parseForm(
-    z.object({ club: fields.slug, franchise_id: fields.uuid.optional(), name: z.string().min(2).max(100), active: z.literal('on').optional() }),
+    z.object({
+      club: fields.slug,
+      franchise_id: fields.uuid.optional(),
+      name: z.string().min(2).max(100),
+      contact_email: fields.email.optional(),
+      active: z.literal('on').optional(),
+    }),
     form,
   );
   if (typeof input === 'string') backWith(back, 'error', input);
   const { supabase, club } = await requireFinance(input.club);
+  const values = { name: input.name, contact_email: input.contact_email ?? null };
   const { error } = input.franchise_id
-    ? await supabase.from('franchises').update({ name: input.name, is_active: input.active === 'on' })
+    ? await supabase.from('franchises').update({ ...values, is_active: input.active === 'on' })
         .eq('id', input.franchise_id).eq('org_id', club.id)
-    : await supabase.from('franchises').insert({ org_id: club.id, name: input.name });
+    : await supabase.from('franchises').insert({ ...values, org_id: club.id });
   if (error) backWith(back, 'error', friendlyError(error));
   revalidatePath(back);
   backWith(back, 'notice', input.franchise_id ? 'Franchise saved.' : 'Franchise added. Now set its MSF rate.');
@@ -87,6 +94,31 @@ export async function saveSetting(form: FormData) {
   if (error) backWith(back, 'error', friendlyError(error));
   revalidatePath(back);
   backWith(back, 'notice', 'Setting saved.');
+}
+
+/** Gives a setting its own MSF rate from a month, or (blank rate) puts it back on the franchise rate. */
+export async function addSettingRate(form: FormData) {
+  const back = directoryPath(form);
+  const input = parseForm(
+    z.object({
+      club: fields.slug,
+      setting_id: fields.uuid,
+      from_month: month,
+      rate_percent: z.coerce.number().min(0).max(100).optional(),
+    }),
+    form,
+  );
+  if (typeof input === 'string') backWith(back, 'error', input);
+  const { supabase, club } = await requireFinance(input.club);
+  const { error } = await supabase.from('setting_rates').insert({
+    org_id: club.id,
+    setting_id: input.setting_id,
+    from_month: `${input.from_month}-01`,
+    rate_percent: input.rate_percent == null ? null : Math.round(input.rate_percent * 100) / 100,
+  });
+  if (error) backWith(back, 'error', error.code === '23505' ? 'This setting already has a rate change from that month.' : friendlyError(error));
+  revalidatePath(back);
+  backWith(back, 'notice', input.rate_percent == null ? 'Setting goes back to the franchise rate from that month.' : 'Setting rate saved. Fees from that month use it.');
 }
 
 // ----------------------------------------------------------------- import --

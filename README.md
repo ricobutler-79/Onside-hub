@@ -107,8 +107,10 @@ Not yet: email alerts for new requests and decisions, and the link to the rota (
 For the owner and anyone the owner gives *finance access* (Team & access). Nobody else, HR included, can see it.
 
 - **Franchises and settings** (`/[club]/franchise/directory`): each franchise has an MSF rate with history
-  (a new rate applies from a chosen month; past statements never change). Each setting can count from/until a date
-  (e.g. a handover) and can be exempt from the fee with a reason. In v1 these were hard-coded for particular
+  (a new rate applies from a chosen month; past statements never change) and a contact email for statements.
+  Settings are listed under their franchise. A setting normally pays its franchise's rate, but can be given its own
+  rate from a chosen month (`setting_rates`; a row with no rate goes back to the franchise rate). Each setting can
+  count from/until a date (e.g. a handover) and can be exempt from the fee with a reason. In v1 these were hard-coded for particular
   schools (Quinton, Bidford, Henry Hinde); they are now data.
 - **Import** (`/[club]/franchise/import`): per setting and month, paste the booking website’s **orders table** and
   **monthly transactions** table. The parsers in `src/lib/sales-import.ts` are ported from v1 with v1’s own test

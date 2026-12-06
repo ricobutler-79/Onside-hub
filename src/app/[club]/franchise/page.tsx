@@ -116,7 +116,7 @@ export default async function FranchisePage({ params, searchParams }: PageProps<
                       </td>
                       <td>{formatPounds(l.sales_pence)}</td>
                       <td>{l.refund_count ? `${formatPounds(l.refund_pence)} (${l.refund_count})` : '—'}</td>
-                      <td>{l.msf_exempt ? <Pill>Exempt</Pill> : l.rate_percent == null ? <Pill tone="bad">No rate</Pill> : `${l.rate_percent}%`}</td>
+                      <td>{l.msf_exempt ? <Pill>Exempt</Pill> : l.rate_percent == null ? <Pill tone="bad">No rate</Pill> : `${l.rate_percent}%${l.rate_source === 'setting' ? ' (own)' : ''}`}</td>
                       <td><strong>{formatPounds(l.fee_pence)}</strong></td>
                     </tr>
                   ))}

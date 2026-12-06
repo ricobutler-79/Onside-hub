@@ -239,8 +239,10 @@ export type LeaveRequest = {
   decision_note: string | null;
 };
 
-export type Franchise = { id: string; name: string; is_active: boolean };
+export type Franchise = { id: string; name: string; is_active: boolean; contact_email: string | null };
 export type FranchiseRate = { id: string; franchise_id: string; from_month: string; rate_percent: number };
+/** A setting's own MSF rate from a month; null rate_percent = back on the franchise rate. */
+export type SettingRate = { id: string; setting_id: string; from_month: string; rate_percent: number | null };
 export type FranchiseSetting = {
   id: string;
   franchise_id: string;
@@ -271,6 +273,7 @@ export type MsfLine = {
   excluded_count: number;
   through: string | null;
   fee_pence: number | null;
+  rate_source: 'setting' | 'franchise';
 };
 
 export type SalesLineRow = {
