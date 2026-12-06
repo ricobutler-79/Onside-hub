@@ -764,6 +764,14 @@ li.reg-row:hover { background: var(--canvas); }
 .passport-id small { display: inline-flex; align-items: center; gap: 4px; color: #f6c9cf; }
 .passport-id.is-good > svg { color: #8fd6ae; }
 .passport-id.is-bad > svg { color: #ff9aa6; }
+a.passport-id { text-decoration: none; }
+a.passport-id:hover { background: #ffffff24; }
+.passport-id .passport-id-link { color: #d7d7da; text-decoration: underline; }
+.id-hr-band {
+  margin: 0; padding: 6px 18px; background: repeating-linear-gradient(135deg, var(--warn-bg) 0 10px, #fbe6c4 10px 20px);
+  color: var(--warn); font-size: 12px; font-weight: 700; letter-spacing: 1px; text-align: center; text-transform: uppercase;
+}
+.id-hr-note { max-width: 440px; margin: 0 auto; text-align: center; }
 @media (max-width: 560px) { .passport-head { flex-wrap: wrap; } .passport-id { margin-left: 0; flex-basis: 100%; } }
 .passport-head h2 { font-size: 13px; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase; color: #d7d7da; }
 .passport-head p { font-size: 20px; font-weight: 700; line-height: 1.2; letter-spacing: -0.4px; }

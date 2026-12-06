@@ -94,6 +94,7 @@ export default async function PersonPage({ params, searchParams }: PageProps<Par
   // Onside ID: same rule as the ID card and school check (app.is_cleared()).
   const onsideId = {
     name: `${person.first_name} ${person.last_name}`,
+    href: person.status === 'applicant' ? undefined : `${base}/id`,
     photoSrc: person.photo_path ? `${base}/photo?v=${person.photo_path.split('/').pop()}` : null,
     cleared: person.status === 'active'
       && (['identity', 'right_to_work', 'dbs'] as const).every((type) => checks.some((c) => c.type === type && c.status === 'verified')),
