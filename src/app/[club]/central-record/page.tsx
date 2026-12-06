@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import {
-  CalendarClock, Check, ChevronRight, Clock, Download, FileWarning, Minus, Search, X,
+  CalendarClock, Check, ChevronRight, Clock, FileCheck2, FileWarning, Minus, Search, X,
 } from 'lucide-react';
 import { HubShell } from '@/components/hub-shell';
 import { PageHeading, param, type PageProps } from '@/components/ui';
@@ -199,11 +199,10 @@ export default async function CentralRecordPage({ params, searchParams }: PagePr
         tone="neutral"
         eyebrow="Compliance"
         title="Central record"
-        description="Safer recruitment checks for every member of staff, as Ofsted and Keeping Children Safe in Education expect. Your own register; it doesn’t replace a school’s single central record."
       >
-        <Link className="button secondary" href={`/${club.slug}/central-record/export`} prefetch={false}>
-          <Download size={16} aria-hidden="true" />
-          Download for Ofsted (CSV)
+        <Link className="button secondary" href={`/${club.slug}/central-record/report`}>
+          <FileCheck2 size={16} aria-hidden="true" />
+          Show to an agency
         </Link>
       </PageHeading>
 

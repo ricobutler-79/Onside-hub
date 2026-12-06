@@ -541,6 +541,58 @@ a.summary-tile:hover { box-shadow: 0 6px 18px #22262f14; }
 .list-count { padding: 8px 22px; color: var(--muted); font-size: 13px; }
 .list-count a { color: var(--accent-deep); font-weight: 500; }
 
+/* Single central record report: a formal document, printed A4 landscape. */
+.scr-recent { margin: 4px 0 0; padding-left: 18px; color: var(--muted); font-size: 13px; }
+.scr-doc { page: scr; margin-top: 18px; padding: 24px; background: var(--white); border: 1px solid var(--line); border-radius: 12px; }
+.scr-doc-head {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 18px; align-items: center;
+  padding-bottom: 14px; margin-bottom: 14px; border-bottom: 3px solid var(--red);
+}
+.scr-doc-head img { width: auto; height: 44px; }
+.scr-doc-head h1 { margin: 0; font-family: var(--display); font-weight: 600; font-size: 26px; }
+.scr-doc-head p { margin: 2px 0 0; color: var(--muted); }
+.scr-doc-head dl { display: grid; grid-template-columns: auto auto; gap: 2px 14px; margin: 0; font-size: 12px; }
+.scr-doc-head dl div { display: contents; }
+.scr-doc-head dt { color: var(--muted); }
+.scr-doc-head dd { margin: 0; font-weight: 600; }
+.scr-table { width: 100%; border-collapse: collapse; font-size: 11px; line-height: 1.3; }
+.scr-table th {
+  padding: 6px 5px; background: var(--charcoal); color: var(--white); text-align: left; vertical-align: bottom;
+  font-weight: 600; font-size: 10.5px;
+}
+.scr-table td { padding: 6px 5px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.scr-table tbody tr:nth-child(even) td { background: #fafafb; }
+.scr-person { min-width: 170px; }
+.scr-person, .scr-check { display: table-cell; }
+.scr-person strong, .scr-person span, .scr-check b, .scr-check span, .scr-check small { display: block; overflow-wrap: anywhere; }
+.scr-person span, .scr-check small { color: var(--muted); }
+.scr-check { min-width: 64px; }
+.scr-check .scr-date { white-space: nowrap; overflow-wrap: normal; }
+.scr-check b { font-size: 13px; }
+.scr-check.is-verified b { color: var(--good); }
+.scr-check.is-needs_action b { color: var(--bad); }
+.scr-check.is-not_required b, .scr-check.is-pending b, .scr-check.is-requested b { color: var(--muted); }
+.scr-doc-foot { margin-top: 14px; font-size: 11px; color: var(--muted); }
+.scr-doc-foot p { margin: 0 0 6px; }
+.scr-sign { display: grid; grid-template-columns: 2fr 2fr 1fr; gap: 18px; margin-top: 22px; }
+.scr-sign span { padding-top: 26px; border-bottom: 1px solid var(--ink); color: var(--ink); font-size: 11px; }
+@page scr { size: A4 landscape; margin: 10mm; }
+@media print {
+  .sub-bar, .skip-link { display: none !important; }
+  .scr-doc { margin: 0; padding: 0; border: 0; border-radius: 0; }
+  .scr-doc .table-scroll { overflow: visible; }
+  .scr-table { font-size: 7.5pt; }
+  .scr-table th { font-size: 7pt; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .scr-table tr { break-inside: avoid; }
+  .scr-table thead { display: table-header-group; }
+  .scr-person { min-width: 0; width: 17%; }
+  .scr-check { min-width: 0; }
+}
+@media (max-width: 700px) {
+  .scr-doc { padding: 14px; }
+  .scr-doc-head { grid-template-columns: minmax(0, 1fr); }
+}
+
 /* Central record: an overview card, then one calm row per person, grouped so the
    people who need something come first. Wide screens line the checks up under a
    header; phones show them as a tidy labelled grid. */
