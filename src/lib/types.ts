@@ -54,12 +54,36 @@ export type Person = {
   org_id: string;
   first_name: string;
   last_name: string;
+  job_title: string | null;
   email: string | null;
   phone: string | null;
   status: PersonStatus;
   work_area: WorkArea | null;
   setting: string | null;
   start_date: string | null;
+};
+
+/** HR-only personal details (row level security hides them from everyone else). */
+export type PersonDetails = {
+  person_id: string;
+  date_of_birth: string | null;
+  home_address: string | null;
+  emergency_contact: string | null;
+  contract_type: string | null;
+  working_pattern: string | null;
+};
+
+export type Qualification = {
+  id: string;
+  person_id: string;
+  category: string | null;
+  title: string;
+  level: string | null;
+  provider: string | null;
+  completed_on: string | null;
+  expires_on: string | null;
+  no_expiry: boolean;
+  reference: string | null;
 };
 
 export type Check = {

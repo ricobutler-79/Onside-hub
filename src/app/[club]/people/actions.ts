@@ -17,6 +17,7 @@ const personSchema = z.object({
   club: fields.slug,
   first_name: fields.name,
   last_name: fields.name,
+  job_title: z.string().max(120).optional(),
   email: fields.email.optional(),
   phone: z.string().max(30).optional(),
   work_area: workArea.optional(),
@@ -57,6 +58,7 @@ export async function updatePerson(form: FormData) {
     .update({
       ...changes,
       // Clearing a field in the form should clear it in the database.
+      job_title: changes.job_title ?? null,
       email: changes.email ?? null,
       phone: changes.phone ?? null,
       work_area: changes.work_area ?? null,
@@ -186,4 +188,84 @@ export async function startApplication(form: FormData) {
   if (error) backWith(back, 'error', friendlyError(error));
 
   redirect(`/${org.slug}/recruitment/${data.id}`);
+}
+
+// --------------------------------------------------------- personal details --
+
+const optionalText = (max: number) => z.string().max(max).optional();
+
+/** HR managers and owners only; the database refuses anyone else. */
+export async function savePersonDetails(form: FormData) {
+  const schema = z.object({
+    club: fields.slug,
+    person_id: fields.uuid,
+    date_of_birth: fields.date.optional(),
+    home_address: optionalText(300),
+    emergency_contact: optionalText(200),
+    contract_type: optionalText(80),
+    working_pattern: optionalText(80),
+  });
+  const back = pathFrom(form, (club, id) => `/${club}/people/${id('person_id')}`);
+  const input = parseForm(schema, form);
+  if (typeof input === 'string') backWith(back, 'error', input);
+
+  const { supabase, club: org } = await requireMember(input.club, HR_ROLES);
+  const { error } = await supabase.from('person_details').upsert({
+    person_id: input.person_id,
+    org_id: org.id,
+    date_of_birth: input.date_of_birth ?? null,
+    home_address: input.home_address ?? null,
+    emergency_contact: input.emergency_contact ?? null,
+    contract_type: input.contract_type ?? null,
+    working_pattern: input.working_pattern ?? null,
+  });
+  if (error) backWith(back, 'error', friendlyError(error));
+  revalidatePath(back);
+  backWith(back, 'notice', 'Personal details saved.');
+}
+
+// ----------------------------------------------------------- qualifications --
+
+export async function addQualification(form: FormData) {
+  const schema = z.object({
+    club: fields.slug,
+    person_id: fields.uuid,
+    title: z.string().min(1).max(200),
+    category: optionalText(60),
+    level: optionalText(60),
+    provider: optionalText(120),
+    completed_on: fields.date.optional(),
+    expires_on: fields.date.optional(),
+    no_expiry: z.literal('on').optional(),
+    reference: optionalText(120),
+  });
+  const back = pathFrom(form, (club, id) => `/${club}/people/${id('person_id')}`);
+  const input = parseForm(schema, form);
+  if (typeof input === 'string') backWith(back, 'error', input);
+
+  const { supabase, club: org } = await requireMember(input.club, ADMIN_ROLES);
+  const { club: _slug, no_expiry, ...values } = input;
+  const { error } = await supabase.from('qualifications').insert({
+    ...values,
+    org_id: org.id,
+    no_expiry: no_expiry === 'on',
+    expires_on: no_expiry === 'on' ? null : (values.expires_on ?? null),
+  });
+  if (error) backWith(back, 'error', friendlyError(error));
+  revalidatePath(back);
+  backWith(back, 'notice', 'Qualification added.');
+}
+
+export async function deleteQualification(form: FormData) {
+  const schema = z.object({ club: fields.slug, person_id: fields.uuid, qualification_id: fields.uuid });
+  const back = pathFrom(form, (club, id) => `/${club}/people/${id('person_id')}`);
+  const input = parseForm(schema, form);
+  if (typeof input === 'string') backWith(back, 'error', input);
+
+  const { supabase, club: org } = await requireMember(input.club, ADMIN_ROLES);
+  const { error } = await supabase.from('qualifications').delete()
+    .eq('id', input.qualification_id).eq('person_id', input.person_id).eq('org_id', org.id);
+  if (error) backWith(back, 'error', friendlyError(error));
+  revalidatePath(back);
+  backWith(back, 'notice', 'Qualification removed.');
 }

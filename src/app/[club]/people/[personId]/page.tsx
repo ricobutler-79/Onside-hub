@@ -17,8 +17,10 @@ import {
   stageLabels,
   workAreaLabels,
 } from '@/lib/labels';
-import type { Application, Check, CheckStatus, DocumentRecord, Person, Vacancy } from '@/lib/types';
-import { deleteDocument, startApplication, updateCheck, updatePerson, uploadDocument } from '../actions';
+import type { Application, Check, CheckStatus, DocumentRecord, Person, PersonDetails, Qualification, Vacancy } from '@/lib/types';
+import {
+  addQualification, deleteDocument, deleteQualification, savePersonDetails, startApplication, updateCheck, updatePerson, uploadDocument,
+} from '../actions';
 import { PersonFields } from '../person-fields';
 import type { ScreeningRow } from '@/lib/zinc-labels';
 import { BackgroundChecks } from './background-checks';
@@ -37,7 +39,7 @@ export default async function PersonPage({ params, searchParams }: PageProps<Par
 
   const [
     personResult, checksResult, documentsResult, applicationsResult, vacanciesResult, screeningResult, zincResult,
-    signaturesResult, templatesResult,
+    signaturesResult, templatesResult, detailsResult, qualificationsResult,
   ] = await Promise.all([
     supabase.from('people').select('*').eq('org_id', club.id).eq('id', personId).maybeSingle(),
     supabase.from('checks').select('*').eq('person_id', personId).order('type'),
@@ -55,6 +57,10 @@ export default async function PersonPage({ params, searchParams }: PageProps<Par
       .eq('person_id', personId).order('sent_at', { ascending: false }),
     supabase.from('document_templates').select('id, title, kind, body, version')
       .eq('org_id', club.id).eq('is_active', true).order('title'),
+    // HR only: row level security returns nothing to recruiters.
+    supabase.from('person_details').select('*').eq('person_id', personId).maybeSingle(),
+    supabase.from('qualifications').select('*').eq('person_id', personId)
+      .order('expires_on', { ascending: true, nullsFirst: false }).order('title'),
   ]);
 
   const person = personResult.data as Person | null;
@@ -71,6 +77,16 @@ export default async function PersonPage({ params, searchParams }: PageProps<Par
   const templates = (templatesResult.data ?? []) as TemplateRow[];
   const chosenTemplate = templates.find((t) => t.id === param(query.send));
   const base = `/${club.slug}/people/${person.id}`;
+  const details = detailsResult.data as PersonDetails | null;
+  const qualifications = (qualificationsResult.data ?? []) as Qualification[];
+  const today = new Date().toISOString().slice(0, 10);
+  const soon = new Date(Date.now() + 60 * 86_400_000).toISOString().slice(0, 10);
+  const hiddenIds = (
+    <>
+      <input type="hidden" name="club" value={club.slug} />
+      <input type="hidden" name="person_id" value={person.id} />
+    </>
+  );
 
   // Recruiters can move a check along; only HR can verify or waive one.
   const statusOptions: CheckStatus[] = hr
@@ -83,7 +99,7 @@ export default async function PersonPage({ params, searchParams }: PageProps<Par
       <PageHeading
         eyebrow={personStatusLabels[person.status]}
         title={`${person.first_name} ${person.last_name}`}
-        description={[person.work_area && workAreaLabels[person.work_area], person.setting].filter(Boolean).join(' · ')}
+        description={[person.job_title ?? (person.work_area && workAreaLabels[person.work_area]), person.setting].filter(Boolean).join(' · ')}
       />
       <Flash notice={param(query.notice)} error={param(query.error)} />
 
@@ -279,6 +295,93 @@ export default async function PersonPage({ params, searchParams }: PageProps<Par
                 </form>
               </details>
             </div>
+          </Panel>
+
+          {hr && (
+            <Panel title="Personal details" description="HR managers and owners only.">
+              <div className="panel-body">
+                <dl className="facts">
+                  <dt>Date of birth</dt><dd>{formatDate(details?.date_of_birth ?? null)}</dd>
+                  <dt>Home address</dt><dd>{details?.home_address ?? '—'}</dd>
+                  <dt>Emergency contact</dt><dd>{details?.emergency_contact ?? '—'}</dd>
+                  <dt>Contract</dt><dd>{details?.contract_type ?? '—'}</dd>
+                  <dt>Working pattern</dt><dd>{details?.working_pattern ?? '—'}</dd>
+                </dl>
+                <details className="inline-edit">
+                  <summary>Edit personal details</summary>
+                  <form className="form" action={savePersonDetails}>
+                    {hiddenIds}
+                    <Field label="Date of birth">
+                      <input name="date_of_birth" type="date" defaultValue={details?.date_of_birth ?? ''} />
+                    </Field>
+                    <Field label="Home address">
+                      <textarea name="home_address" defaultValue={details?.home_address ?? ''} maxLength={300} />
+                    </Field>
+                    <Field label="Emergency contact" hint="Name, relationship and phone number">
+                      <input name="emergency_contact" defaultValue={details?.emergency_contact ?? ''} maxLength={200} />
+                    </Field>
+                    <div className="form-row">
+                      <Field label="Contract type"><input name="contract_type" defaultValue={details?.contract_type ?? ''} maxLength={80} /></Field>
+                      <Field label="Working pattern"><input name="working_pattern" defaultValue={details?.working_pattern ?? ''} maxLength={80} /></Field>
+                    </div>
+                    <button className="button accent small" type="submit">Save personal details</button>
+                  </form>
+                </details>
+              </div>
+            </Panel>
+          )}
+
+          <Panel title="Qualifications" description={`${qualifications.length} recorded`}>
+            {qualifications.length > 0 && (
+              <table className="table">
+                <tbody>
+                  {qualifications.map((q) => (
+                    <tr key={q.id}>
+                      <td>
+                        {q.title}
+                        <small>
+                          {[q.category, q.level, q.provider].filter(Boolean).join(' · ')}
+                          {q.completed_on && ` · completed ${formatDate(q.completed_on)}`}
+                        </small>
+                      </td>
+                      <td>
+                        {q.no_expiry ? (
+                          <Pill tone="good">No expiry</Pill>
+                        ) : q.expires_on ? (
+                          <Pill tone={q.expires_on < today ? 'bad' : q.expires_on <= soon ? 'warn' : 'good'}>
+                            {q.expires_on < today ? 'Expired' : 'Expires'} {formatDate(q.expires_on)}
+                          </Pill>
+                        ) : null}
+                        <form action={deleteQualification}>
+                          {hiddenIds}
+                          <input type="hidden" name="qualification_id" value={q.id} />
+                          <button className="button secondary small spaced-top" type="submit">Remove</button>
+                        </form>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+            <details className="inline-edit panel-body" open={qualifications.length === 0}>
+              <summary>Add a qualification</summary>
+              <form className="form" action={addQualification}>
+                {hiddenIds}
+                <Field label="Title" hint="e.g. Paediatric first aid"><input name="title" maxLength={200} required /></Field>
+                <div className="form-row">
+                  <Field label="Category"><input name="category" maxLength={60} placeholder="e.g. First aid" /></Field>
+                  <Field label="Level"><input name="level" maxLength={60} /></Field>
+                </div>
+                <Field label="Provider"><input name="provider" maxLength={120} /></Field>
+                <div className="form-row">
+                  <Field label="Completed"><input name="completed_on" type="date" /></Field>
+                  <Field label="Expires"><input name="expires_on" type="date" /></Field>
+                </div>
+                <label className="checkbox"><input type="checkbox" name="no_expiry" /><span>Doesn’t expire</span></label>
+                <Field label="Certificate reference"><input name="reference" maxLength={120} /></Field>
+                <button className="button accent small" type="submit">Add qualification</button>
+              </form>
+            </details>
           </Panel>
 
           <Panel title="Recruitment">

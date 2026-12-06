@@ -105,6 +105,23 @@ select tests.fails($$ insert into public.people (org_id, first_name, last_name)
 select tests.login(:staff);
 select tests.equals($$ select count(*) from public.people $$, 0, 'staff do not see other people');
 
+-- ------------------------------------------ personal details & qualifications ----
+select tests.login(:hr);
+insert into public.person_details (person_id, org_id, date_of_birth, home_address)
+  select person, org_a, '1990-01-01', '1 Test Street' from ids;
+select tests.equals($$ select count(*) from public.person_details $$, 1, 'HR can record personal details');
+select tests.login(:recr);
+select tests.equals($$ select count(*) from public.person_details $$, 0, 'recruiters can''t see personal details');
+select tests.fails($$ insert into public.person_details (person_id, org_id) select person, org_a from ids $$, 'row-level security');
+insert into public.qualifications (org_id, person_id, title, completed_on, expires_on)
+  select org_a, person, 'Paediatric first aid', '2025-01-01', '2028-01-01' from ids;
+select tests.equals($$ select count(*) from public.qualifications $$, 1, 'recruiters can record qualifications');
+select tests.login(:staff);
+select tests.equals($$ select count(*) from public.person_details $$, 0, 'staff can''t see personal details');
+select tests.equals($$ select count(*) from public.qualifications $$, 0, 'staff can''t see other people''s qualifications');
+select tests.login(:outsider);
+select tests.equals($$ select count(*) from public.qualifications $$, 0, 'another club can''t see qualifications');
+
 -- --------------------------------------------------------------- checks ----
 select tests.login(:recr);
 select tests.fails($$ update public.checks set status = 'verified', checked_on = current_date

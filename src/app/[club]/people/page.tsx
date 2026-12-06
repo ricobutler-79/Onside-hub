@@ -20,7 +20,7 @@ export default async function PeoplePage({ params, searchParams }: PageProps<{ c
 
   let request = supabase
     .from('people')
-    .select('id, first_name, last_name, email, status, work_area, setting, start_date, checks ( status, review_on )')
+    .select('id, first_name, last_name, job_title, email, status, work_area, setting, start_date, checks ( status, review_on )')
     .eq('org_id', club.id)
     .order('last_name')
     .order('first_name')
@@ -101,7 +101,7 @@ export default async function PeoplePage({ params, searchParams }: PageProps<{ c
                         </Pill>
                       </td>
                       <td>
-                        {person.work_area ? workAreaLabels[person.work_area] : '—'}
+                        {person.job_title ?? (person.work_area ? workAreaLabels[person.work_area] : '—')}
                         {person.setting && <small>{person.setting}</small>}
                       </td>
                       <td>

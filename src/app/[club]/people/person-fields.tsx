@@ -14,6 +14,9 @@ export function PersonFields({ person }: { person?: Person }) {
           <input name="last_name" defaultValue={person?.last_name} maxLength={80} required />
         </Field>
       </div>
+      <Field label="Job title" hint="e.g. Wraparound Activity Leader">
+        <input name="job_title" defaultValue={person?.job_title ?? ''} maxLength={120} />
+      </Field>
       <div className="form-row">
         <Field label="Email">
           <input name="email" type="email" defaultValue={person?.email ?? ''} maxLength={254} />
