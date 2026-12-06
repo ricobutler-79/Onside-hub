@@ -1,6 +1,8 @@
 import 'server-only';
 import { createClient } from '@supabase/supabase-js';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { brandedEmail } from '@/lib/branded-email';
+import { sendEmail } from '@/lib/email';
 import { env } from '@/lib/env';
 
 /**
@@ -21,6 +23,47 @@ export async function sendApplicantLink(email: string): Promise<'sent' | 'team-m
   });
   if (sendError) throw new Error('Could not send the sign-in link');
   return 'sent';
+}
+
+/**
+ * First contact with a candidate: an Onside-branded invitation with a one-time button
+ * into the portal. Falls back to the standard sign-in link email if branded email isn't
+ * set up (RESEND_API_KEY / EMAIL_FROM) or can't be sent. Team members are never sent a link.
+ */
+export async function sendApplicantInvite(
+  email: string,
+  details: { firstName: string; clubName: string; roleTitle: string },
+): Promise<'sent' | 'team-member'> {
+  const admin = createAdminClient();
+  const { data: isTeam, error } = await admin.rpc('is_team_email', { p_email: email });
+  if (error) throw new Error('Could not check the email address');
+  if (isTeam) return 'team-member';
+
+  if (process.env.RESEND_API_KEY && process.env.EMAIL_FROM) {
+    const { data: link } = await admin.auth.admin.generateLink({ type: 'magiclink', email });
+    const token = link?.properties?.hashed_token;
+    if (token) {
+      const sent = await sendEmail({
+        to: email,
+        subject: `Your application to ${details.clubName}`,
+        html: brandedEmail({
+          heading: `Welcome, ${details.firstName}`,
+          paragraphs: [
+            `Thank you for your interest in joining ${details.clubName} (${details.roleTitle}). Your application is ready for you to complete online.`,
+          ],
+          steps: [
+            'Tell us about you: your details, experience, qualifications and referees. It takes about 15 minutes and you can save and come back.',
+            'We take up references and complete your safer-recruitment checks.',
+            'Sign your documents online and get ready to start.',
+          ],
+          button: { label: 'Start your application', url: `${env.siteUrl}/auth/confirm?token_hash=${encodeURIComponent(token)}&type=email` },
+          footnote: `This button works once and for a limited time. After that, go to ${env.siteUrl}/apply/sign-in and enter this email address to get a new link. If you weren’t expecting this, you can ignore it.`,
+        }),
+      });
+      if (sent) return 'sent';
+    }
+  }
+  return sendApplicantLink(email);
 }
 
 /** Find or create the applicant's login and link it to their person record. */
