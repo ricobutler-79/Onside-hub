@@ -541,6 +541,37 @@ a.summary-tile:hover { box-shadow: 0 6px 18px #22262f14; }
 .list-count { padding: 8px 22px; color: var(--muted); font-size: 13px; }
 .list-count a { color: var(--accent-deep); font-weight: 500; }
 
+/* Franchises and settings: one compact card per franchise, a line per setting. */
+.fr-list { display: grid; gap: 14px; }
+.fr-card { padding: 14px 18px 10px; background: var(--white); border: 1px solid var(--line); border-left: 5px solid var(--accent); border-radius: var(--radius); box-shadow: var(--shadow); }
+.fr-card.is-off { border-left-color: var(--rule); opacity: 0.8; }
+.fr-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.fr-title { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.fr-title h2 { margin: 0; font-family: var(--display); font-weight: 600; font-size: 20px; }
+.fr-meta { margin: 2px 0 8px; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.fr-settings { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
+.fr-settings > li { border-bottom: 1px solid #eff0f3; }
+.fr-settings > li.is-off .fr-setting-name { color: var(--muted); }
+.fr-setting { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-height: 44px; padding: 4px 0; }
+.fr-setting-name { flex: 1 1 140px; min-width: 0; font-weight: 600; }
+.fr-setting-rate { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+.fr-setting-dates { color: var(--muted); font-size: 12px; }
+.fr-empty { padding: 10px 0; color: var(--muted); font-size: 13px; }
+.fr-manage > summary, .fr-add > summary {
+  display: inline-flex; align-items: center; min-height: 36px; padding: 0 10px; border-radius: 8px; cursor: pointer;
+  color: var(--accent-deep); font-size: 13px; font-weight: 600; list-style: none;
+}
+.fr-manage > summary::-webkit-details-marker, .fr-add > summary::-webkit-details-marker { display: none; }
+.fr-manage > summary:hover, .fr-add > summary:hover { background: var(--accent-soft); }
+.fr-manage[open] { flex-basis: 100%; }
+.fr-manage[open] > summary { background: var(--accent-soft); }
+.fr-manage-body { display: grid; gap: 14px; margin: 6px 0 10px; padding: 14px; background: var(--canvas); border-radius: 10px; }
+.fr-head .fr-manage[open] { order: 3; }
+.fr-add { margin-top: 6px; }
+.fr-add > summary { padding-left: 0; }
+.fr-add-franchise { margin-top: 16px; padding: 6px 18px; background: var(--white); border: 1px dashed var(--rule); border-radius: var(--radius); }
+.fr-note { margin-top: 10px; }
+
 /* Single central record report: a formal document, printed A4 landscape. */
 .scr-recent { margin: 4px 0 0; padding-left: 18px; color: var(--muted); font-size: 13px; }
 .scr-doc { page: scr; margin-top: 18px; padding: 24px; background: var(--white); border: 1px solid var(--line); border-radius: 12px; }
