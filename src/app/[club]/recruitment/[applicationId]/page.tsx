@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { cookies } from 'next/headers';
 import { notFound } from 'next/navigation';
-import { CircleCheck, Lock, Send } from 'lucide-react';
+import { Check, CircleCheck, Lock, Send } from 'lucide-react';
 import { HubShell } from '@/components/hub-shell';
 import { BackLink, Field, Flash, PageHeading, Panel, Pill, param, type PageProps } from '@/components/ui';
 import { ADMIN_ROLES, isHr, requireMember } from '@/lib/auth';
@@ -20,6 +20,8 @@ import type { Application, RefereeRequest, Stage, Task, TaskStatus } from '@/lib
 import {
   addReferee,
   approveStart,
+  completeStage,
+  quickTask,
   removeReferee,
   reviewReference,
   saveDeclaration,
@@ -77,6 +79,16 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
     .filter((x): x is { referee: RefereeRequest; link: string } => Boolean(x.link));
 
   const stages = [...new Set(tasks.map((t) => t.stage))] as Stage[];
+  const isDone = (t: Task) => t.status === 'done' || t.status === 'not_applicable';
+  const stageInfo = stages.map((stage) => {
+    const items = tasks.filter((t) => t.stage === stage);
+    const done = items.filter(isDone).length;
+    return { stage, items, done, total: items.length, complete: done === items.length };
+  });
+  const current = stageInfo.find((s) => !s.complete)?.stage ?? null;
+  const stepsDone = tasks.filter(isDone).length;
+  const verifiedRefs = referees.filter((r) => r.status === 'verified').length;
+  const cleared = Boolean(application.start_approved_at);
   const person = application.people;
   const hidden = (
     <>
@@ -109,22 +121,71 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
         </div>
       ))}
 
+      <div className="summary-tiles">
+        <div className={`summary-tile ${stepsDone === tasks.length ? 'is-good' : ''}`}>
+          <span>Recruitment steps</span>
+          <strong>{stepsDone} of {tasks.length}</strong>
+          <meter className="progress" min={0} max={tasks.length || 1} value={stepsDone} />
+        </div>
+        <div className={`summary-tile ${verifiedRefs >= club.required_references ? 'is-good' : ''}`}>
+          <span>References verified</span>
+          <strong>{verifiedRefs} of {club.required_references}</strong>
+          <a className="small" href="#references">View references</a>
+        </div>
+        <div className={`summary-tile ${cleared ? 'is-good' : blockers.length > 0 ? 'is-warn' : 'is-ready'}`}>
+          <span>Clearance to start</span>
+          <strong>{cleared ? 'Cleared' : blockers.length > 0 ? `${blockers.length} to do` : 'Ready to approve'}</strong>
+          <a className="small" href="#clearance">{cleared ? `On ${formatDate(application.start_approved_at)}` : 'See what’s left'}</a>
+        </div>
+      </div>
+
+      <nav className="stepper" aria-label="Recruitment stages">
+        {stageInfo.map((s, i) => (
+          <a
+            key={s.stage}
+            href={`#stage-${s.stage}`}
+            className={`stepper-step ${s.complete ? 'is-done' : s.stage === current ? 'is-current' : ''}`}
+            aria-current={s.stage === current ? 'step' : undefined}
+          >
+            <span className="stepper-dot">{s.complete ? <Check size={12} aria-hidden="true" /> : i + 1}</span>
+            <span className="stepper-label">{stageLabels[s.stage]}</span>
+            <span className="stepper-count">{s.done}/{s.total}</span>
+          </a>
+        ))}
+      </nav>
+
       <div className="grid-sidebar">
         <div>
-          <ApplicationFormPanel hidden={hidden} form={applicationForm} applicantEmail={person.email} />
-          <Panel title="Recruitment steps" description="Steps marked required must be done before someone can start.">
-            {stages.map((stage) => (
-              <div className="stage-group" key={stage}>
-                <h3>{stageLabels[stage]}</h3>
-                {tasks
-                  .filter((t) => t.stage === stage)
-                  .map((task) => (
+          <Panel title="Recruitment steps" description="Only the current stage is open. Steps are tracked here; starting needs ID, right to work and DBS.">
+            {stageInfo.map((s) => (
+              <details
+                className={`stage ${s.complete ? 'is-done' : s.stage === current ? 'is-current' : ''}`}
+                id={`stage-${s.stage}`}
+                key={s.stage}
+                open={s.stage === current}
+              >
+                <summary>
+                  <span className="stage-name">{stageLabels[s.stage]}</span>
+                  <span className="stage-count">{s.complete ? 'All done' : `${s.done} of ${s.total} done`}</span>
+                </summary>
+                <ul className="steps">
+                  {s.items.map((task) => (
                     <TaskRow key={task.id} task={task} hr={hr} hidden={hidden} />
                   ))}
-              </div>
+                </ul>
+                {hr && !s.complete && (
+                  <form className="stage-foot" action={completeStage}>
+                    {hidden}
+                    <input type="hidden" name="stage" value={s.stage} />
+                    <button className="button secondary small" type="submit">Mark the rest of this stage done</button>
+                    <span className="small muted">For steps already completed outside the hub. Decisions are recorded as passed.</span>
+                  </form>
+                )}
+              </details>
             ))}
           </Panel>
 
+          <div id="references" />
           <Panel
             title="References"
             description={`${club.required_references} verified reference${club.required_references === 1 ? '' : 's'} required.`}
@@ -213,6 +274,7 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
         </div>
 
         <div>
+          <div id="clearance" />
           <Panel title="Clearance to start">
             <div className="panel-body">
               {application.start_approved_at ? (
@@ -226,7 +288,7 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
                   )}
                   {blockers.length > 0 ? (
                     <>
-                      <p className="muted small">Still to do before this person can start:</p>
+                      <p className="muted small">Needed before this person can start (ID, right to work, DBS):</p>
                       <ul className="blockers small">
                         {blockers.map((b) => <li key={b}>{b}</li>)}
                       </ul>
@@ -251,7 +313,9 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
             </div>
           </Panel>
 
-          <Panel title="Application">
+          <ApplicationFormPanel hidden={hidden} form={applicationForm} applicantEmail={person.email} />
+
+          <Panel title="Stage and outcome">
             <form className="form panel-body" action={updateApplication}>
               {hidden}
               <Field label="Stage">
@@ -269,8 +333,13 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
           </Panel>
 
           {hr && (
-            <Panel title="Safeguarding declaration" description="HR only. Keep details factual and brief.">
-              <form className="form panel-body" action={saveDeclaration}>
+            <Panel
+              title="Safeguarding declaration"
+              description={declaration ? `Recorded · declared ${formatDate(declaration.declared_on)}` : 'HR only. Not recorded yet.'}
+            >
+              <details className="inline-edit panel-body" open={!declaration}>
+              <summary>{declaration ? 'View or update' : 'Record the declaration'}</summary>
+              <form className="form" action={saveDeclaration}>
                 {hidden}
                 <Field label="Date declared">
                   <input name="declared_on" type="date" defaultValue={declaration?.declared_on ?? ''} required />
@@ -288,6 +357,7 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
                   {declaration ? 'Update declaration' : 'Save declaration'}
                 </button>
               </form>
+              </details>
             </Panel>
           )}
         </div>
@@ -299,39 +369,60 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
 function TaskRow({ task, hr, hidden }: { task: Task; hr: boolean; hidden: React.ReactNode }) {
   const hrOnly = task.queue === 'vetting' || task.queue === 'safeguarding';
   const canEdit = hr || !hrOnly;
+  const done = task.status === 'done' || task.status === 'not_applicable';
+  const state = done
+    ? task.decision && task.result !== 'pass' && task.status === 'done' ? 'is-bad' : 'is-done'
+    : task.status === 'in_progress' ? 'is-progress' : '';
   const statuses: TaskStatus[] = task.waivable
     ? ['todo', 'in_progress', 'done', 'not_applicable']
     : ['todo', 'in_progress', 'done'];
-  const tone = task.status === 'done' || task.status === 'not_applicable' ? 'good' : task.status === 'in_progress' ? 'info' : 'neutral';
+  const quick = (status: 'todo' | 'done', result?: 'pass' | 'hold' | 'decline') => (
+    <form action={quickTask}>
+      {hidden}
+      <input type="hidden" name="task_id" value={task.id} />
+      <input type="hidden" name="status" value={status} />
+      {result && <input type="hidden" name="result" value={result} />}
+      <button className={`button small ${status === 'todo' ? 'secondary' : result === 'decline' ? 'danger' : result === 'hold' ? 'secondary' : 'accent'}`} type="submit">
+        {status === 'todo' ? 'Reopen' : result ? taskResultLabels[result] : 'Done'}
+      </button>
+    </form>
+  );
 
   return (
-    <div className="task">
-      <div>
-        <div className="task-title">{task.title}</div>
+    <li className={`step ${state}`}>
+      <span className="step-dot" aria-hidden="true">{done ? <Check size={12} /> : null}</span>
+      <div className="step-body">
+        <div className="step-title">{task.title}</div>
         <div className="task-meta">
           <span>{queueLabels[task.queue] ?? task.queue}</span>
-          {task.required_before_start && <span>· Required before start</span>}
-          {task.due_on && <span>· Due {formatDate(task.due_on)}</span>}
-          {task.completed_at && <span>· Done {formatDate(task.completed_at)}</span>}
+          {task.status === 'in_progress' && <span>In progress</span>}
+          {task.status === 'not_applicable' && <span>Not applicable</span>}
+          {task.decision && task.result !== 'pending' && <span>{taskResultLabels[task.result]}</span>}
+          {task.due_on && !done && <span>Due {formatDate(task.due_on)}</span>}
+          {task.completed_at && <span>Done {formatDate(task.completed_at)}</span>}
+          {hrOnly && !hr && <span><Lock size={11} aria-hidden="true" /> HR completes this</span>}
         </div>
         {task.note && <p className="small muted">{task.note}</p>}
       </div>
-      <div className="button-row">
-        {task.decision && task.result !== 'pending' && (
-          <Pill tone={task.result === 'pass' ? 'good' : 'bad'}>{taskResultLabels[task.result]}</Pill>
-        )}
-        <Pill tone={tone}>{taskStatusLabels[task.status]}</Pill>
-      </div>
-      {canEdit ? (
-        <details className="inline-edit">
-          <summary>Update</summary>
+      {canEdit && (
+        <div className="step-actions">
+          {done
+            ? quick('todo')
+            : task.decision
+              ? <>{quick('done', 'pass')}{quick('done', 'hold')}{quick('done', 'decline')}</>
+              : quick('done')}
+        </div>
+      )}
+      {canEdit && (
+          <details className="step-more">
+          <summary aria-label={`More options for ${task.title}`}>More options</summary>
           <form className="form" action={updateTask}>
             {hidden}
             <input type="hidden" name="task_id" value={task.id} />
             <div className="form-row">
               <Field label="Status">
                 <select name="status" defaultValue={task.status}>
-                  {statuses.map((s) => <option key={s} value={s}>{taskStatusLabels[s]}</option>)}
+                  {statuses.map((st) => <option key={st} value={st}>{taskStatusLabels[st]}</option>)}
                 </select>
               </Field>
               {task.decision ? (
@@ -352,9 +443,7 @@ function TaskRow({ task, hr, hidden }: { task: Task; hr: boolean; hidden: React.
             <button className="button accent small" type="submit">Save step</button>
           </form>
         </details>
-      ) : (
-        <p className="small muted"><Lock size={12} aria-hidden="true" /> HR completes this step.</p>
       )}
-    </div>
+    </li>
   );
 }

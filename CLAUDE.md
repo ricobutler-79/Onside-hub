@@ -33,6 +33,8 @@ Read README.md (structure, conventions) and SECURITY.md (model, rules) before ch
   no new CSS files. Keep the Onside brand (charcoal, red rule, logo, Roboto). Module colours come from
   `src/lib/themes.ts` and the `.t-*` classes: use `var(--accent)` etc., never hard-code a module's colour.
 - Wording for enum values lives in `src/lib/labels.ts`. UK English, plain language.
+- Starting work needs only the checks in `app.start_check()` (ID, right to work, DBS; barred list counts once DBS is
+  verified) — the owner's decision. Recruitment steps, references and declarations are tracked, not blocking.
 - Keep `labels.ts` `mandatoryChecks` / `restrictedDocuments` in sync with
   `app.mandatory_check()` / `app.restricted_document()`.
 - Applicant portal (`src/app/apply`): use `requireApplicant()`; applicants are aal1 users with no

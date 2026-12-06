@@ -217,6 +217,11 @@ select tests.equals($$ select count(*) from storage.objects $$, 0, 'another club
 
 -- ------------------------------------------------------ approval end-to-end ----
 select tests.login(:hr);
+-- Only identity, right to work and DBS are needed; the barred list counts once the DBS is verified.
+update public.checks set status = 'verified', checked_on = current_date
+  where person_id = (select person from ids) and type in ('identity', 'right_to_work', 'dbs') and status <> 'verified';
+select tests.equals($$ select cardinality(public.start_blockers((select application from ids))) $$, 0,
+  'ID, right to work and DBS are enough to start, with steps and references still open');
 update public.referee_requests set status = 'verified', review_notes = 'Confirmed by phone';
 update public.application_tasks set status = 'done', result = case when decision then 'pass'::public.task_result else 'pending' end
   where application_id = (select application from ids);
@@ -227,6 +232,9 @@ select tests.equals($$ select cardinality(public.start_blockers((select applicat
 select public.approve_start((select application from ids));
 select tests.equals($$ select count(*) from public.people where status = 'active' $$, 1, 'approved person becomes active');
 
+update public.checks set status = 'needs_action' where type = 'first_aid' and person_id = (select person from ids);
+select tests.equals($$ select count(*) from public.applications where start_approved_at is not null $$,
+  1, 'clearance stays when a check that isn''t needed to start changes');
 update public.checks set status = 'needs_action' where type = 'dbs' and person_id = (select person from ids);
 select tests.equals($$ select count(*) from public.applications where start_approved_at is null and approval_revoked_reason like 'DBS check changed to "needs action"%' $$,
   1, 'clearance is withdrawn when the DBS check changes');
