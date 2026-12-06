@@ -20,7 +20,14 @@ const periodPath = (form: FormData) => {
   const value = String(form.get('period') ?? '');
   return pathFrom(form, (club) => `/${club}/payroll${PERIOD.test(value) ? `?period=${value}` : ''}`);
 };
-const setupPath = (form: FormData) => pathFrom(form, (club) => `/${club}/payroll/setup`);
+// Back to the pay rates page, keeping the name search and setting filter (encoded, never used as a path).
+const setupPath = (form: FormData) => pathFrom(form, (club) => {
+  const keep = ['q', 'setting']
+    .map((key) => [key, String(form.get(key) ?? '').slice(0, 80).trim()] as const)
+    .filter(([, value]) => value)
+    .map(([key, value]) => `${key}=${encodeURIComponent(value)}`);
+  return `/${club}/payroll/setup${keep.length ? `?${keep.join('&')}` : ''}`;
+});
 const minutes = z.coerce.number().int().min(0).max(1440);
 
 // ------------------------------------------------------------ decisions --
@@ -168,6 +175,22 @@ export async function saveHolidayMethod(form: FormData) {
   if (error) backWith(back, 'error', friendlyError(error));
   revalidatePath(back);
   backWith(back, 'notice', 'Holiday pay saved. It applies to shifts confirmed from now on.');
+}
+
+/** Set the holiday pay method for everyone listed (the hourly staff shown by the page's filters). */
+export async function saveHolidayMethodForAll(form: FormData) {
+  const back = setupPath(form);
+  const input = parseForm(z.object({ club: fields.slug, method: z.enum(['rolled_up', 'termly', 'none']) }), form);
+  if (typeof input === 'string') backWith(back, 'error', input);
+  const ids = z.array(fields.uuid).min(1).max(300).safeParse(form.getAll('person_ids').map(String));
+  if (!ids.success) backWith(back, 'error', 'Nobody to change. Adjust the filter and try again.');
+  const { supabase, club } = await requireFinance(input.club);
+  const people = [...new Set(ids.data)];
+  const { error } = await supabase.from('holiday_pay_settings')
+    .upsert(people.map((person_id) => ({ org_id: club.id, person_id, method: input.method })), { onConflict: 'person_id' });
+  if (error) backWith(back, 'error', friendlyError(error));
+  revalidatePath(back.split('?')[0]!);
+  backWith(back, 'notice', `Holiday pay saved for ${people.length} ${people.length === 1 ? 'person' : 'people'}.`);
 }
 
 export async function savePayrollEmail(form: FormData) {
