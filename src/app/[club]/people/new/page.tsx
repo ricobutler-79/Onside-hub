@@ -15,7 +15,7 @@ export default async function NewPersonPage({ params, searchParams }: PageProps<
     <HubShell club={club} role={role} email={email} finance={finance} operations={operations} section="people">
       <BackLink href={`/${club.slug}/people`}>All people</BackLink>
       <PageHeading
-        eyebrow="Recruitment & People"
+        eyebrow="Your team"
         title="Add a person"
         description="Their 12 safer-recruitment checks are created automatically."
       />
