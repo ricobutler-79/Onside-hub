@@ -616,7 +616,10 @@ tr.muted td:last-child { text-decoration: none; }
 }
 @media (max-width: 560px) {
   .attention-list { grid-template-columns: 1fr; }
-  .summary-tiles { grid-template-columns: 1fr; }
+  .summary-tiles { gap: 8px; }
+  .summary-tile { padding: 10px; border-left-width: 4px; }
+  .summary-tile span, .summary-tile a { font-size: 11px; }
+  .summary-tile strong { font-size: 17px; }
   .step { grid-template-columns: 22px minmax(0, 1fr); grid-template-areas: 'dot body' '. actions' '. more'; }
   .step-actions { justify-content: flex-start; }
   .overview-card { grid-template-columns: 1fr; }
