@@ -1067,6 +1067,19 @@ select tests.equals($$ select count(*) from public.central_record $$, 0, 'other 
 select tests.equals(format($$ select count(*) from (select app.checker_email(%L::uuid, %L::uuid) e) x where e is not null $$,
   :hr, (select org_a from ids)), 0, 'other clubs can''t look up a club''s checkers');
 
+
+-- ------------------------------------------- Central record reports ----
+select tests.login(:recr);
+select tests.fails($$ select public.log_central_record_export(org_a, 'ofsted', null, 'report', 1) from ids $$, 'Only an HR manager');
+select tests.login(:hr);
+select public.log_central_record_export(org_a, 'ofsted', null, 'report', 3) from ids;
+select tests.equals($$ select count(*) from public.central_record_exports where purpose = 'ofsted' and exported_by = auth.uid() $$, 1,
+  'HR producing the record is logged');
+select tests.fails($$ delete from public.central_record_exports $$, 'permission denied');
+select tests.fails($$ select public.log_central_record_export(org_a, 'the press', null, 'report', 1) from ids $$, 'check constraint');
+select tests.login(:outsider);
+select tests.equals($$ select count(*) from public.central_record_exports $$, 0, 'other clubs can''t see who shared the record');
+
 \o
 \echo 'All security tests passed.'
 rollback;

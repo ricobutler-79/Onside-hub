@@ -268,3 +268,12 @@ export const idCheckOutcomeLabels: Record<string, { label: string; tone: Tone }>
   bad_passcode: { label: 'Wrong passcode', tone: 'bad' },
   too_many: { label: 'Blocked: too many tries', tone: 'bad' },
 };
+
+/** Who a single central record report is produced for (central_record_exports.purpose). */
+export const scrPurposeLabels: Record<string, string> = {
+  ofsted: 'Ofsted inspection',
+  school: 'A school we work in',
+  local_authority: 'Local authority or LADO',
+  internal: 'Internal audit',
+  other: 'Other',
+};
