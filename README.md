@@ -207,6 +207,15 @@ Not carried over from v1: QuickBooks payroll comparison, rota emails to staff, a
 
 Code: `src/app/apply/id/`, `src/app/check/[club]/`, `src/app/[club]/people/school-checks/`, `src/lib/photos.ts`,
 `supabase/migrations/*_onside_id.sql`. Not carried over from v1: the Apple Wallet pass.
+## Central record
+
+`/[club]/central-record` (HR managers and owners) and its CSV follow the single central record in Keeping
+Children Safe in Education and the EYFS framework (September 2025): name, date of birth, address, role, start
+date, then for identity, right to work, enhanced DBS (certificate number), children's barred list, prohibition
+from teaching, overseas checks, qualifications, references and Childcare Act disqualification: whether done, the
+date, the evidence seen and who verified it. Safeguarding and paediatric first aid come from qualifications, like
+the staff passport. Rows flag missing details Ofsted look for. Built in `src/lib/central-record.ts` (tested) from
+the `central_record` view; who verified a check comes from `app.checker_email()`, HR only.
 
 ## Zinc background checks
 

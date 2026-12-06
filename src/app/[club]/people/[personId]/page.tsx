@@ -313,7 +313,7 @@ export default async function PersonPage({ params, searchParams }: PageProps<Par
                                   </Field>
                                 </div>
                                 <div className="form-row">
-                                  <Field label="How it was checked" hint="e.g. Passport seen in person">
+                                  <Field label="Evidence seen" hint="e.g. Passport seen in person. Shown on the central record.">
                                     <input name="method" defaultValue={check.method ?? ''} maxLength={200} />
                                   </Field>
                                   <Field label="Reference" hint="e.g. DBS certificate number">

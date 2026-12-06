@@ -1,9 +1,12 @@
 import Link from 'next/link';
-import { CalendarClock, Check, Clock, Download, Minus, Search, X } from 'lucide-react';
+import {
+  CalendarClock, Check, ChevronRight, Clock, Download, FileWarning, Minus, Search, X,
+} from 'lucide-react';
 import { HubShell } from '@/components/hub-shell';
-import { PageHeading, Panel, param, type PageProps } from '@/components/ui';
+import { PageHeading, param, type PageProps } from '@/components/ui';
 import { HR_ROLES, requireMember } from '@/lib/auth';
-import { checkStatusLabels, formatDate, formatShortDate, personStatusLabels } from '@/lib/labels';
+import { recordChecks, recordGaps, type RecordCheck } from '@/lib/central-record';
+import { checkStatusLabels, formatDate, formatShortDate, personStatusLabels, workAreaLabels } from '@/lib/labels';
 import type { CentralRecordRow, CheckStatus } from '@/lib/types';
 
 export const metadata = { title: 'Central record' };
@@ -16,74 +19,179 @@ const statusIcon: Record<CheckStatus, { icon: typeof Check; tone: 'is-good' | 'i
   pending: { icon: Clock, tone: 'is-na' },
 };
 
-/** The register's columns: short name for the grid, full name for screen readers. */
-const COLUMNS = [
-  { short: 'ID', full: 'Identity' },
-  { short: 'RTW', full: 'Right to work' },
-  { short: 'DBS', full: 'DBS' },
-  { short: 'Barred', full: 'Barred list' },
-  { short: 'Abroad', full: 'Overseas check' },
-  { short: 'Quals', full: 'Qualifications' },
-  { short: 'Safeg.', full: 'Safeguarding training' },
-  { short: 'First aid', full: 'First aid' },
-] as const;
-
-/**
- * One check: icon, short label (shown on phones, where there is no header row)
- * and, on wider screens, the date. Screen readers hear the full wording.
- */
-function Cell({ column, status, date }: { column: (typeof COLUMNS)[number]; status: CheckStatus; date?: string | null }) {
-  const { icon: Icon, tone } = statusIcon[status];
+/** One check in the grid: icon, short label on phones, date on wide screens. */
+function Cell({ check }: { check: RecordCheck }) {
+  const { icon: Icon, tone } = statusIcon[check.status];
+  const hover = [check.full, checkStatusLabels[check.status], check.date && formatDate(check.date), check.detail]
+    .filter(Boolean).join(' · ');
   return (
-    <span className={`reg-cell ${tone}`} title={`${column.full}: ${checkStatusLabels[status]}${date ? `, ${formatDate(date)}` : ''}`}>
+    <span className={`reg-cell ${tone}`} title={hover}>
       <span className="passport-mini">
         <Icon size={13} aria-hidden="true" />
       </span>
-      <span className="reg-label" aria-hidden="true">{column.short}</span>
-      <span className="visually-hidden">{column.full}: {checkStatusLabels[status]}</span>
-      {date && <small className="reg-date">{formatShortDate(date)}</small>}
+      <span className="reg-label" aria-hidden="true">{check.short}</span>
+      <span className="visually-hidden">{check.full}: {checkStatusLabels[check.status]}</span>
+      {check.date && <small className="reg-date">{formatShortDate(check.date)}</small>}
     </span>
   );
 }
 
-/** Training is recorded as a date: a date means done. */
-const trained = (date: string | null): CheckStatus => (date ? 'verified' : 'pending');
+/** Everything on the record for one person: what Ofsted ask to see. */
+function FullRecord({ row, checks, qualifications }: {
+  row: CentralRecordRow;
+  checks: RecordCheck[];
+  qualifications: { title: string; level: string | null; completed_on: string | null }[];
+}) {
+  const fact = (label: string, value: string | null | undefined) => (
+    <div>
+      <dt>{label}</dt>
+      <dd className={value ? undefined : 'is-missing'}>{value || 'Not recorded'}</dd>
+    </div>
+  );
+  return (
+    <details className="reg-more">
+      <summary>Full record</summary>
+      <div className="reg-more-body">
+        <dl className="reg-facts">
+          {fact('Full name', `${row.first_name} ${row.last_name}`)}
+          {fact('Date of birth', row.date_of_birth && formatDate(row.date_of_birth))}
+          {fact('Home address', row.home_address)}
+          {fact('Role', row.job_title ?? (row.work_area ? workAreaLabels[row.work_area] : null))}
+          {fact('Setting', row.setting)}
+          {fact('Start date', row.start_date && formatDate(row.start_date))}
+        </dl>
+        <ul className="reg-details">
+          {checks.map((c) => {
+            const { icon: Icon, tone } = statusIcon[c.status];
+            return (
+              <li key={c.key} className={tone}>
+                <span className="passport-mini"><Icon size={13} aria-hidden="true" /></span>
+                <div>
+                  <strong>{c.full}</strong>
+                  <span>
+                    {checkStatusLabels[c.status]}
+                    {c.date && ` · ${formatDate(c.date)}`}
+                  </span>
+                  {c.detail && <span>{c.detail}</span>}
+                  {c.by && <small>Verified by {c.by}</small>}
+                  {c.gap && <small className="is-missing">{c.gap}</small>}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+        {qualifications.length > 0 && (
+          <p className="small">
+            <strong>Qualifications held: </strong>
+            {qualifications.map((q) => [q.title, q.level, q.completed_on && formatShortDate(q.completed_on)].filter(Boolean).join(', ')).join(' · ')}
+          </p>
+        )}
+      </div>
+    </details>
+  );
+}
 
-const done = (status: CheckStatus) => status === 'verified' || status === 'not_required';
 /** The checks someone needs before they can start: ID, right to work and DBS. */
+const done = (status: CheckStatus) => status === 'verified' || status === 'not_required';
 const startChecksDone = (r: CentralRecordRow) => done(r.identity_status) && done(r.right_to_work_status) && done(r.dbs_status);
+const missingStartChecks = (r: CentralRecordRow) => [
+  !done(r.identity_status) && 'ID',
+  !done(r.right_to_work_status) && 'right to work',
+  !done(r.dbs_status) && 'DBS',
+].filter((v): v is string => Boolean(v));
 
 const FILTERS = [
-  { key: '', label: 'All' },
-  { key: 'sort', label: 'To sort' },
-  { key: 'clear', label: 'Can start' },
+  { key: '', label: 'Everyone' },
+  { key: 'sort', label: 'Needs start checks' },
+  { key: 'clear', label: 'Ready to work' },
   { key: 'review', label: 'Review due' },
+  { key: 'gaps', label: 'Details missing' },
 ] as const;
+
+const initials = (r: CentralRecordRow) => `${r.first_name.charAt(0)}${r.last_name.charAt(0)}`.toUpperCase();
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+type Qualification = {
+  person_id: string;
+  category: string | null;
+  title: string;
+  level: string | null;
+  completed_on: string | null;
+  expires_on: string | null;
+  no_expiry: boolean;
+};
 
 export default async function CentralRecordPage({ params, searchParams }: PageProps<{ club: string }>) {
   const { club: slug } = await params;
   const query = await searchParams;
   const { supabase, club, role, email, finance, operations } = await requireMember(slug, HR_ROLES);
 
-  const { data } = await supabase
-    .from('central_record')
-    .select('*')
-    .eq('org_id', club.id)
-    .neq('status', 'applicant')
-    .order('last_name');
-  const all = (data ?? []) as CentralRecordRow[];
+  const [recordResult, qualificationsResult, exemptionsResult] = await Promise.all([
+    supabase.from('central_record').select('*').eq('org_id', club.id).neq('status', 'applicant')
+      .order('first_name').order('last_name'),
+    supabase.from('qualifications').select('person_id, category, title, level, completed_on, expires_on, no_expiry')
+      .eq('org_id', club.id).order('completed_on', { ascending: false, nullsFirst: false }),
+    supabase.from('passport_exemptions').select('person_id, item').eq('org_id', club.id),
+  ]);
+  const qualificationsByPerson = new Map<string, Qualification[]>();
+  for (const q of (qualificationsResult.data ?? []) as Qualification[]) {
+    qualificationsByPerson.set(q.person_id, [...(qualificationsByPerson.get(q.person_id) ?? []), q]);
+  }
+  const exemptionsByPerson = new Map<string, string[]>();
+  for (const e of (exemptionsResult.data ?? []) as { person_id: string; item: string }[]) {
+    exemptionsByPerson.set(e.person_id, [...(exemptionsByPerson.get(e.person_id) ?? []), e.item]);
+  }
 
+  const today = new Date().toISOString().slice(0, 10);
   const inSixtyDays = new Date(Date.now() + 60 * 86_400_000).toISOString().slice(0, 10);
-  const reviewDue = (r: CentralRecordRow) => Boolean(r.next_review_on && r.next_review_on <= inSixtyDays);
-  const clear = all.filter(startChecksDone).length;
-  const toSort = all.length - clear;
-  const reviews = all.filter(reviewDue).length;
+  const all = ((recordResult.data ?? []) as CentralRecordRow[]).map((row) => {
+    const checks = recordChecks(
+      row, qualificationsByPerson.get(row.person_id) ?? [], exemptionsByPerson.get(row.person_id) ?? [], today, formatDate,
+    );
+    return {
+      row,
+      checks,
+      gaps: recordGaps(row, checks),
+      ready: startChecksDone(row),
+      due: Boolean(row.next_review_on && row.next_review_on <= inSixtyDays),
+    };
+  });
+  type Entry = (typeof all)[number];
+
+  const ready = all.filter((e) => e.ready).length;
+  const toSort = all.length - ready;
+  const reviews = all.filter((e) => e.due).length;
+  const incomplete = all.filter((e) => e.gaps.length > 0).length;
 
   const show = FILTERS.find((f) => f.key === param(query.show))?.key ?? '';
-  const search = (param(query.q) ?? '').slice(0, 80).trim().toLowerCase();
-  const rows = all.filter((r) =>
-    (show === '' || (show === 'sort' ? !startChecksDone(r) : show === 'clear' ? startChecksDone(r) : reviewDue(r)))
-    && (!search || `${r.first_name} ${r.last_name}`.toLowerCase().includes(search)));
+  const rawSearch = (param(query.q) ?? '').slice(0, 80).trim();
+  const search = rawSearch.toLowerCase();
+  const matches = (e: Entry) =>
+    show === '' ? true
+      : show === 'sort' ? !e.ready
+        : show === 'clear' ? e.ready
+          : show === 'review' ? e.due
+            : e.gaps.length > 0;
+  const rows = all.filter((e) => matches(e)
+    && (!search || `${e.row.first_name} ${e.row.last_name}`.toLowerCase().includes(search)));
+
+  // Everyone view: people who need something first, then everyone who is ready.
+  const attention = rows.filter((e) => !e.ready || e.due);
+  const groups = show === ''
+    ? [
+        { key: 'attention', title: 'Needs attention', rows: attention },
+        { key: 'ready', title: 'Ready to work', rows: rows.filter((e) => !attention.includes(e)) },
+      ].filter((g) => g.rows.length > 0)
+    : [{ key: show, title: FILTERS.find((f) => f.key === show)?.label ?? '', rows }];
+  const headings = all[0]?.checks ?? [];
+
+  const filterHref = (key: string) => {
+    const next = new URLSearchParams();
+    if (key) next.set('show', key);
+    if (rawSearch) next.set('q', rawSearch);
+    const qs = next.toString();
+    return qs ? `?${qs}` : '?';
+  };
 
   return (
     <HubShell club={club} role={role} email={email} finance={finance} operations={operations} section="central-record">
@@ -91,104 +199,133 @@ export default async function CentralRecordPage({ params, searchParams }: PagePr
         tone="neutral"
         eyebrow="Compliance"
         title="Central record"
-        description="Your own register of checks for staff. It does not replace a school’s single central record, but you can share it with schools."
+        description="Safer recruitment checks for every member of staff, as Ofsted and Keeping Children Safe in Education expect. Your own register; it doesn’t replace a school’s single central record."
       >
         <Link className="button secondary" href={`/${club.slug}/central-record/export`} prefetch={false}>
           <Download size={16} aria-hidden="true" />
-          Download CSV
+          Download for Ofsted (CSV)
         </Link>
       </PageHeading>
 
-      <div className="summary-tiles four">
-        <Link className="summary-tile" href="?">
-          <span>On the record</span>
-          <strong>{all.length}</strong>
-        </Link>
-        <Link className="summary-tile is-good" href="?show=clear">
-          <span>Can start</span>
-          <strong>{clear}</strong>
-        </Link>
-        <Link className={`summary-tile ${toSort > 0 ? 'is-bad' : 'is-good'}`} href="?show=sort">
-          <span>To sort</span>
-          <strong>{toSort}</strong>
-        </Link>
-        <Link className={`summary-tile ${reviews > 0 ? 'is-warn' : 'is-good'}`} href="?show=review">
-          <span>Review due (60 days)</span>
-          <strong>{reviews}</strong>
-        </Link>
-      </div>
+      <section className="cr-overview" aria-label="Summary">
+        <div className="cr-ready">
+          <span className="cr-ready-figure">{ready}</span>
+          <div>
+            <strong>ready to work</strong>
+            <span>
+              {toSort === 0 ? `All ${all.length} staff` : `Out of ${all.length} staff`} have ID, right to work and DBS checked
+            </span>
+          </div>
+          <meter className="progress" min={0} max={Math.max(all.length, 1)} value={ready}
+            aria-label={`${ready} of ${all.length} staff ready to work`} />
+        </div>
+        <div className="cr-actions">
+          {toSort > 0 ? (
+            <Link className="cr-action is-bad" href="?show=sort">
+              <X size={18} aria-hidden="true" />
+              <span><strong>{plural(toSort, 'person needs', 'people need')}</strong> start checks</span>
+              <ChevronRight size={18} aria-hidden="true" />
+            </Link>
+          ) : (
+            <span className="cr-action is-good">
+              <Check size={18} aria-hidden="true" />
+              <span><strong>Everyone</strong> has their start checks</span>
+            </span>
+          )}
+          {incomplete > 0 ? (
+            <Link className="cr-action is-warn" href="?show=gaps">
+              <FileWarning size={18} aria-hidden="true" />
+              <span><strong>{plural(incomplete, 'record', 'records')}</strong> missing details Ofsted look for</span>
+              <ChevronRight size={18} aria-hidden="true" />
+            </Link>
+          ) : (
+            <span className="cr-action is-good">
+              <Check size={18} aria-hidden="true" />
+              <span><strong>Every record</strong> has the details Ofsted look for</span>
+            </span>
+          )}
+          {reviews > 0 && (
+            <Link className="cr-action is-warn" href="?show=review">
+              <CalendarClock size={18} aria-hidden="true" />
+              <span><strong>{plural(reviews, 'review', 'reviews')}</strong> due in the next 60 days</span>
+              <ChevronRight size={18} aria-hidden="true" />
+            </Link>
+          )}
+        </div>
+      </section>
 
-      <Panel title="Register">
+      <section className="panel">
         <div className="filter-bar">
           <form className="search-box" role="search">
             <Search size={16} aria-hidden="true" />
             <label className="visually-hidden" htmlFor="q">Search by name</label>
-            <input id="q" name="q" type="search" defaultValue={param(query.q) ?? ''} placeholder="Search by name" maxLength={80} />
+            <input id="q" name="q" type="search" defaultValue={rawSearch} placeholder="Search by name" maxLength={80} />
             {show && <input type="hidden" name="show" value={show} />}
           </form>
-          <div className="chips" role="group" aria-label="Filter the register">
+          <div className="chips" role="group" aria-label="Show">
             {FILTERS.map((f) => (
-              <Link key={f.key} className="chip" href={f.key ? `?show=${f.key}` : '?'} aria-current={show === f.key ? 'true' : undefined}>
+              <Link key={f.key} className="chip" href={filterHref(f.key)} aria-current={show === f.key ? 'true' : undefined}>
                 {f.label}
               </Link>
             ))}
           </div>
         </div>
-        <div className="list-count reg-legend">
-          <span>{rows.length} of {all.length} staff</span>
-          <span><span className="passport-mini is-good"><Check size={11} aria-hidden="true" /></span> done</span>
-          <span><span className="passport-mini is-bad"><X size={11} aria-hidden="true" /></span> needs action</span>
-          <span><span className="passport-mini is-na"><Clock size={11} aria-hidden="true" /></span> not yet</span>
-          <span><span className="passport-mini is-na"><Minus size={11} aria-hidden="true" /></span> not required</span>
-        </div>
+
         {rows.length === 0 ? (
-          <p className="empty">{all.length === 0 ? 'No active staff yet.' : 'Nobody matches.'}</p>
+          <p className="empty">
+            {all.length === 0 ? 'No staff on the record yet.' : search ? `No one called “${rawSearch}”.` : 'No one here. Good news.'}
+          </p>
         ) : (
           <div className="register">
             <div className="reg-row reg-head" aria-hidden="true">
               <span>Name</span>
-              {COLUMNS.map((c) => <span key={c.short} title={c.full}>{c.short}</span>)}
+              {headings.map((c) => <span key={c.key} title={c.full}>{c.head}</span>)}
             </div>
-            <ul className="reg-list">
-            {rows.map((r) => {
-              const ready = startChecksDone(r);
-              const due = reviewDue(r);
-              return (
-                <li key={r.person_id} className="reg-row">
-                  <div className="reg-name">
-                    <Link href={`/${club.slug}/people/${r.person_id}`}>{r.first_name} {r.last_name}</Link>
-                    <small>
-                      {[r.status !== 'active' && personStatusLabels[r.status], r.setting].filter(Boolean).join(' · ')}
-                      {r.dbs_certificate && <span className="reg-dbs"> · DBS {r.dbs_certificate}</span>}
-                    </small>
-                    {(!ready || due) && (
-                      <span className="reg-flags">
-                        {!ready && <span className="pill bad">Start checks to sort</span>}
-                        {due && (
-                          <span className="pill warn">
-                            <CalendarClock size={12} aria-hidden="true" /> Review {formatShortDate(r.next_review_on)}
+            {groups.map((group) => (
+              <div key={group.key} className="reg-group">
+                <h2 className="reg-group-title">
+                  {group.title} <span>{group.rows.length}</span>
+                </h2>
+                <ul className="reg-list">
+                  {group.rows.map(({ row: r, checks, gaps, ready: isReady, due }) => (
+                    <li key={r.person_id} className={`reg-row ${isReady ? 'is-ready' : 'is-blocked'}`}>
+                      <Link className="reg-name" href={`/${club.slug}/people/${r.person_id}`}>
+                        <span className="avatar" aria-hidden="true">{initials(r)}</span>
+                        <span className="reg-who">
+                          <strong>{r.first_name} {r.last_name}</strong>
+                          <small>
+                            {[r.status !== 'active' && personStatusLabels[r.status], r.job_title, r.setting].filter(Boolean).join(' · ') || '—'}
+                          </small>
+                          <span className="reg-state">
+                            {!isReady && <span className="is-bad"><X size={13} aria-hidden="true" /> Needs {missingStartChecks(r).join(', ')}</span>}
+                            {isReady && group.key !== 'ready' && group.key !== 'clear' && (
+                              <span className="is-good"><Check size={13} aria-hidden="true" /> Ready to work</span>
+                            )}
+                            {due && (
+                              <span className="is-warn">
+                                <CalendarClock size={13} aria-hidden="true" /> Review by {formatShortDate(r.next_review_on)}
+                              </span>
+                            )}
+                            {gaps.length > 0 && (
+                              <span className="is-warn" title={gaps.join('; ')}>
+                                <FileWarning size={13} aria-hidden="true" /> {plural(gaps.length, 'detail', 'details')} missing
+                              </span>
+                            )}
                           </span>
-                        )}
-                      </span>
-                    )}
-                  </div>
-                  <div className="reg-checks">
-                    <Cell column={COLUMNS[0]} status={r.identity_status} date={r.identity_checked_on} />
-                    <Cell column={COLUMNS[1]} status={r.right_to_work_status} date={r.right_to_work_checked_on} />
-                    <Cell column={COLUMNS[2]} status={r.dbs_status} date={r.dbs_checked_on} />
-                    <Cell column={COLUMNS[3]} status={r.barred_list_status} date={r.barred_list_checked_on} />
-                    <Cell column={COLUMNS[4]} status={r.overseas_status} />
-                    <Cell column={COLUMNS[5]} status={r.qualifications_status} />
-                    <Cell column={COLUMNS[6]} status={trained(r.safeguarding_training_on)} date={r.safeguarding_training_on} />
-                    <Cell column={COLUMNS[7]} status={trained(r.first_aid_on)} date={r.first_aid_on} />
-                  </div>
-                </li>
-              );
-            })}
-            </ul>
+                        </span>
+                      </Link>
+                      <div className="reg-checks">
+                        {checks.map((c) => <Cell key={c.key} check={c} />)}
+                      </div>
+                      <FullRecord row={r} checks={checks} qualifications={qualificationsByPerson.get(r.person_id) ?? []} />
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
           </div>
         )}
-      </Panel>
+      </section>
     </HubShell>
   );
 }

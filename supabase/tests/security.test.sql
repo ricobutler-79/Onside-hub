@@ -90,8 +90,8 @@ insert into public.people (org_id, first_name, last_name, email, work_area)
 alter table ids add column person uuid;
 update ids set person = (select id from public.people where email = 'sam@example.test');
 
-select tests.equals($$ select count(*) from public.checks c join ids on c.person_id = ids.person $$, 12,
-  'a new person gets all 12 checks');
+select tests.equals($$ select count(*) from public.checks c join ids on c.person_id = ids.person $$, 13,
+  'a new person gets all 13 checks');
 
 select tests.login(:recr, 'aal1');
 select tests.equals($$ select count(*) from public.people $$, 0,
@@ -491,7 +491,7 @@ update public.people set user_id = :staff where id = (select person from ids);  
 set local role authenticated;
 select tests.login(:staff);
 select tests.equals($$ select count(*) from public.people $$, 1, 'staff can see their own record');
-select tests.equals($$ select count(*) from public.checks $$, 12, 'staff can see their own check statuses');
+select tests.equals($$ select count(*) from public.checks $$, 13, 'staff can see their own check statuses');
 select tests.equals($$ select count(*) from public.documents $$, 0, 'staff cannot see documents');
 
 
@@ -1007,6 +1007,27 @@ select tests.login(:recr);
 select tests.equals($$ select count(*) from public.id_checks $$, 0, 'recruiters can''t see the log');
 select tests.login(:outsider);
 select tests.equals($$ select count(*) from public.id_checks where org_id = (select org_a from ids) $$, 0, 'other clubs can''t see the log');
+
+-- ------------------------------------------------- Central record ----
+select tests.login(:hr);
+update public.checks set status = 'verified', checked_on = '2026-02-01', method = 'Passport'
+  where person_id = (select person from ids) and type = 'identity';
+insert into public.person_details (person_id, org_id, date_of_birth, home_address)
+  select person, org_a, '1990-05-01', '1 Test Street' from ids
+  on conflict (person_id) do update set date_of_birth = excluded.date_of_birth, home_address = excluded.home_address;
+select tests.equals($$ select count(*) from public.central_record
+  where person_id = (select person from ids) and identity_evidence = 'Passport'
+    and identity_checked_by = 'hr@club-a.test' and home_address = '1 Test Street'
+    and date_of_birth = '1990-05-01' and prohibition_status is not null $$, 1,
+  'HR see address, date of birth, evidence and who verified each check');
+select tests.login(:recr);
+select tests.equals($$ select count(*) from public.central_record $$, 0, 'recruiters can''t see the central record');
+select tests.equals($$ select count(*) from public.checks c join ids on c.person_id = ids.person
+  where app.checker_email(c.verified_by, c.org_id) is not null $$, 0, 'recruiters can''t look up who verified a check');
+select tests.login(:outsider);
+select tests.equals($$ select count(*) from public.central_record $$, 0, 'other clubs can''t see the central record');
+select tests.equals(format($$ select count(*) from (select app.checker_email(%L::uuid, %L::uuid) e) x where e is not null $$,
+  :hr, (select org_a from ids)), 0, 'other clubs can''t look up a club''s checkers');
 
 \o
 \echo 'All security tests passed.'
