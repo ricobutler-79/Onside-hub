@@ -9,7 +9,7 @@ export default async function ClubHomePage({ params }: PageProps<{ club: string 
   const { club: slug } = await params;
   const { supabase, club, role, email, finance, operations } = await requireMember(slug);
 
-  // Small "needs attention" counts for the tiles. Row level security limits
+  // "Needs action" counts for the strip and the badges. Row level security limits
   // these to what this user may see.
   const [checks, references, applications, countersign, leave] = await Promise.all([
     supabase.from('checks').select('id', { count: 'exact', head: true })
@@ -60,7 +60,7 @@ export default async function ClubHomePage({ params }: PageProps<{ club: string 
     },
   ].filter((alert) => alert.show && alert.count > 0);
 
-  const tiles = [
+  const areas = [
     {
       show: canRecruit(role),
       group: 'Your team',
@@ -181,10 +181,10 @@ export default async function ClubHomePage({ params }: PageProps<{ club: string 
       text: 'Invite colleagues and choose what each can do.',
       badge: 0,
     },
-  ].filter((tile) => tile.show);
+  ].filter((area) => area.show);
 
-  const groups = [...new Set(tiles.map((tile) => tile.group))];
-  const waiting = (items: typeof tiles) => items.reduce((sum, tile) => sum + tile.badge, 0);
+  const groups = [...new Set(areas.map((area) => area.group))];
+  const waiting = (items: typeof areas) => items.reduce((sum, area) => sum + area.badge, 0);
 
   return (
     <HubShell club={club} role={role} email={email} finance={finance} operations={operations} section="home">
@@ -221,12 +221,12 @@ export default async function ClubHomePage({ params }: PageProps<{ club: string 
         </section>
       )}
 
-      {tiles.length === 0 ? (
+      {areas.length === 0 ? (
         <p className="muted">There’s nothing here for your role yet.</p>
       ) : (
         <div className="overview">
           {groups.map((group) => {
-            const items = tiles.filter((tile) => tile.group === group);
+            const items = areas.filter((area) => area.group === group);
             return (
               <section key={group} className={`overview-card ${themeClass(items[0]?.theme ?? 'brand')}`} aria-label={group}>
                 <div className="overview-brand">
@@ -241,19 +241,19 @@ export default async function ClubHomePage({ params }: PageProps<{ club: string 
                   )}
                 </div>
                 <ul className="overview-list">
-                  {items.map((tile) => (
-                    <li key={tile.href}>
-                      <Link href={tile.href} className={`overview-link ${themeClass(tile.theme)}`}>
-                        <span className="tile-icon">
-                          <tile.icon size={18} aria-hidden="true" />
+                  {items.map((area) => (
+                    <li key={area.href}>
+                      <Link href={area.href} className={`overview-link ${themeClass(area.theme)}`}>
+                        <span className="overview-icon">
+                          <area.icon size={18} aria-hidden="true" />
                         </span>
                         <span className="overview-text">
-                          <strong>{tile.title}</strong>
-                          <small>{tile.text}</small>
+                          <strong>{area.title}</strong>
+                          <small>{area.text}</small>
                         </span>
-                        {tile.badge > 0 ? (
-                          <span className="tile-badge">
-                            {tile.badge}
+                        {area.badge > 0 ? (
+                          <span className="overview-badge">
+                            {area.badge}
                             <span className="visually-hidden"> waiting</span>
                           </span>
                         ) : (
