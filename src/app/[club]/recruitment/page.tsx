@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { ChevronRight } from 'lucide-react';
 import { HubShell } from '@/components/hub-shell';
 import { Field, Flash, PageHeading, Panel, Pill, param, type PageProps } from '@/components/ui';
 import { ADMIN_ROLES, requireMember } from '@/lib/auth';
@@ -43,78 +44,60 @@ export default async function RecruitmentPage({ params, searchParams }: PageProp
   return (
     <HubShell club={club} role={role} email={email} finance={finance} operations={operations} section="recruitment">
       <PageHeading
-        eyebrow="Recruitment & People"
+        eyebrow="Your team"
         title="Recruitment"
         description="Follow each applicant through the safer-recruitment process to clearance."
       />
       <Flash notice={param(query.notice)} error={param(query.error)} />
 
-      <Panel
-        title="Applications"
-        description="Start an application from a person’s record."
-        actions={
-          <nav className="button-row" aria-label="Filter applications">
-            {OUTCOME_FILTERS.map((value) => (
-              <Link
-                key={value}
-                className={`button small ${value === outcome ? 'accent' : 'secondary'}`}
-                href={`?outcome=${value}`}
-                aria-current={value === outcome ? 'page' : undefined}
-              >
-                {outcomeLabels[value]}
-              </Link>
-            ))}
-          </nav>
-        }
-      >
-        {applications.length === 0 ? (
-          <p className="empty">No applications here.</p>
-        ) : (
-          <div className="table-scroll">
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>Applicant</th>
-                  <th>Stage</th>
-                  <th>Main steps done</th>
-                  <th>Started</th>
-                  <th>Clearance</th>
-                </tr>
-              </thead>
-              <tbody>
-                {applications.map((app) => {
-                  const required = app.application_tasks.filter(isCoreStep);
-                  const done = required.filter((t) => t.status === 'done' || t.status === 'not_applicable').length;
-                  return (
-                    <tr key={app.id}>
-                      <td>
-                        <Link href={`/${club.slug}/recruitment/${app.id}`}>
-                          {app.people ? `${app.people.first_name} ${app.people.last_name}` : 'Unknown'}
-                        </Link>
-                        <small>{app.vacancies?.title ?? 'General application'}</small>
-                      </td>
-                      <td>{stageLabels[app.stage]}</td>
-                      <td>
-                        <meter className="progress" min={0} max={required.length} value={done} /> {done}/{required.length}
-                      </td>
-                      <td>{formatDate(app.created_at)}</td>
-                      <td>
-                        {app.start_approved_at ? (
-                          <Pill tone="good">Cleared {formatDate(app.start_approved_at)}</Pill>
-                        ) : app.approval_revoked_reason ? (
-                          <Pill tone="bad">Clearance withdrawn</Pill>
-                        ) : (
-                          <Pill>Not yet</Pill>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+      <div className="grid-sidebar">
+        <section className="panel">
+          <div className="filter-bar">
+            <nav className="chips" aria-label="Filter applications">
+              {OUTCOME_FILTERS.map((value) => (
+                <Link key={value} className="chip" href={`?outcome=${value}`} aria-current={value === outcome ? 'true' : undefined}>
+                  {outcomeLabels[value]}
+                </Link>
+              ))}
+            </nav>
           </div>
-        )}
-      </Panel>
+          <p className="list-count">
+            {applications.length} {applications.length === 1 ? 'application' : 'applications'} · start one from a person’s record
+          </p>
+          {applications.length === 0 ? (
+            <p className="empty">No applications here.</p>
+          ) : (
+            <ul className="person-list">
+              {applications.map((app) => {
+                const main = app.application_tasks.filter(isCoreStep);
+                const done = main.filter((t) => t.status === 'done' || t.status === 'not_applicable').length;
+                const cleared = Boolean(app.start_approved_at);
+                return (
+                  <li key={app.id}>
+                    <Link className={`person-row app-row ${cleared ? 'is-good' : app.approval_revoked_reason ? 'is-bad' : ''}`} href={`/${club.slug}/recruitment/${app.id}`}>
+                      <span className="avatar" aria-hidden="true">
+                        {app.people ? `${app.people.first_name.charAt(0)}${app.people.last_name.charAt(0)}` : '?'}
+                      </span>
+                      <span className="person-main">
+                        <strong>{app.people ? `${app.people.first_name} ${app.people.last_name}` : 'Unknown'}</strong>
+                        <small>{app.vacancies?.title ?? 'General application'} · started {formatDate(app.created_at)}</small>
+                      </span>
+                      <span className="app-progress">
+                        <span className="app-stage">{stageLabels[app.stage]}</span>
+                        <meter className="progress" min={0} max={main.length || 1} value={done} />
+                        <small>{done} of {main.length} main steps</small>
+                      </span>
+                      <span className="person-state">
+                        {cleared ? 'Cleared to start' : app.approval_revoked_reason ? 'Clearance withdrawn' : 'Not cleared yet'}
+                      </span>
+                      <ChevronRight className="person-arrow" size={18} aria-hidden="true" />
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
 
       <Panel title="Vacancies">
         {vacancies.length > 0 && (
@@ -144,7 +127,9 @@ export default async function RecruitmentPage({ params, searchParams }: PageProp
             </tbody>
           </table>
         )}
-        <form className="form panel-body" action={createVacancy}>
+        <details className="inline-edit panel-body" open={vacancies.length === 0}>
+        <summary>Add a vacancy</summary>
+        <form className="form" action={createVacancy}>
           <input type="hidden" name="club" value={club.slug} />
           <div className="form-row">
             <Field label="Job title">
@@ -166,7 +151,9 @@ export default async function RecruitmentPage({ params, searchParams }: PageProp
             <button className="button accent small" type="submit">Add vacancy</button>
           </div>
         </form>
+        </details>
       </Panel>
+      </div>
     </HubShell>
   );
 }
