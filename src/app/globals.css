@@ -574,14 +574,15 @@ a.summary-tile:hover { box-shadow: 0 6px 18px #22262f14; }
 
 /* Onside ID: the digital staff card (charcoal, red rule, white type) */
 .onside-id {
-  position: relative; isolation: isolate; overflow: hidden; display: grid; gap: 14px; max-width: 360px; padding: 16px 18px 14px;
+  position: relative; isolation: isolate; overflow: hidden; display: grid; gap: 14px; max-width: 360px; padding: 16px 18px 18px;
   border-radius: 14px; color: var(--white); box-shadow: 0 8px 22px #22262f26;
   background: repeating-linear-gradient(135deg, #ffffff07 0 2px, transparent 2px 14px), linear-gradient(150deg, #1c1d21, var(--charcoal) 60%, #33343a);
 }
 .onside-id::before {
-  content: ''; position: absolute; z-index: -1; top: -20%; right: 34px; width: 26px; height: 140%;
-  background: var(--red); transform: skewX(-22deg); box-shadow: 14px 0 0 -6px #d21e3366;
+  content: ''; position: absolute; z-index: -1; top: -70px; right: -70px; width: 140px; height: 140px;
+  background: var(--red); transform: rotate(45deg); box-shadow: -10px 10px 0 -4px #d21e3366;
 }
+.onside-id::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 5px; background: var(--red); }
 .onside-id-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .onside-id-top img { width: 92px; height: auto; }
 .onside-id-top span {
