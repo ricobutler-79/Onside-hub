@@ -1,24 +1,49 @@
 import Link from 'next/link';
-import { Download } from 'lucide-react';
+import { Check, Clock, Download, Minus, Search, X } from 'lucide-react';
 import { HubShell } from '@/components/hub-shell';
-import { PageHeading, Panel, Pill, type PageProps } from '@/components/ui';
+import { PageHeading, Panel, param, type PageProps } from '@/components/ui';
 import { HR_ROLES, requireMember } from '@/lib/auth';
-import { checkStatusLabels, checkTone, formatDate, personStatusLabels } from '@/lib/labels';
+import { checkStatusLabels, formatDate, personStatusLabels } from '@/lib/labels';
 import type { CentralRecordRow, CheckStatus } from '@/lib/types';
 
 export const metadata = { title: 'Central record' };
 
+const statusIcon: Record<CheckStatus, { icon: typeof Check; tone: 'is-good' | 'is-bad' | 'is-na' }> = {
+  verified: { icon: Check, tone: 'is-good' },
+  not_required: { icon: Minus, tone: 'is-na' },
+  needs_action: { icon: X, tone: 'is-bad' },
+  requested: { icon: Clock, tone: 'is-na' },
+  pending: { icon: Clock, tone: 'is-na' },
+};
+
+/** One check as an icon (with its wording for screen readers and on hover) and the date it was checked. */
 function Status({ status, date }: { status: CheckStatus; date?: string | null }) {
+  const { icon: Icon, tone } = statusIcon[status];
   return (
     <>
-      <Pill tone={checkTone(status)}>{checkStatusLabels[status]}</Pill>
+      <span className={`passport-mini ${tone}`} title={checkStatusLabels[status]}>
+        <Icon size={14} aria-hidden="true" />
+        <span className="visually-hidden">{checkStatusLabels[status]}</span>
+      </span>
       {date && <small>{formatDate(date)}</small>}
     </>
   );
 }
 
-export default async function CentralRecordPage({ params }: PageProps<{ club: string }>) {
+const done = (status: CheckStatus) => status === 'verified' || status === 'not_required';
+/** The checks someone needs before they can start: ID, right to work and DBS. */
+const startChecksDone = (r: CentralRecordRow) => done(r.identity_status) && done(r.right_to_work_status) && done(r.dbs_status);
+
+const FILTERS = [
+  { key: '', label: 'All' },
+  { key: 'sort', label: 'To sort' },
+  { key: 'clear', label: 'Start checks done' },
+  { key: 'review', label: 'Review due' },
+] as const;
+
+export default async function CentralRecordPage({ params, searchParams }: PageProps<{ club: string }>) {
   const { club: slug } = await params;
+  const query = await searchParams;
   const { supabase, club, role, email, finance, operations } = await requireMember(slug, HR_ROLES);
 
   const { data } = await supabase
@@ -27,7 +52,19 @@ export default async function CentralRecordPage({ params }: PageProps<{ club: st
     .eq('org_id', club.id)
     .neq('status', 'applicant')
     .order('last_name');
-  const rows = (data ?? []) as CentralRecordRow[];
+  const all = (data ?? []) as CentralRecordRow[];
+
+  const inSixtyDays = new Date(Date.now() + 60 * 86_400_000).toISOString().slice(0, 10);
+  const reviewDue = (r: CentralRecordRow) => Boolean(r.next_review_on && r.next_review_on <= inSixtyDays);
+  const clear = all.filter(startChecksDone).length;
+  const toSort = all.length - clear;
+  const reviews = all.filter(reviewDue).length;
+
+  const show = FILTERS.find((f) => f.key === param(query.show))?.key ?? '';
+  const search = (param(query.q) ?? '').slice(0, 80).trim().toLowerCase();
+  const rows = all.filter((r) =>
+    (show === '' || (show === 'sort' ? !startChecksDone(r) : show === 'clear' ? startChecksDone(r) : reviewDue(r)))
+    && (!search || `${r.first_name} ${r.last_name}`.toLowerCase().includes(search)));
 
   return (
     <HubShell club={club} role={role} email={email} finance={finance} operations={operations} section="central-record">
@@ -43,9 +80,46 @@ export default async function CentralRecordPage({ params }: PageProps<{ club: st
         </Link>
       </PageHeading>
 
-      <Panel title={`${rows.length} staff`}>
+      <div className="summary-tiles four">
+        <Link className="summary-tile" href="?">
+          <span>Staff on the record</span>
+          <strong>{all.length}</strong>
+        </Link>
+        <Link className="summary-tile is-good" href="?show=clear">
+          <span>Start checks done</span>
+          <strong>{clear}</strong>
+        </Link>
+        <Link className={`summary-tile ${toSort > 0 ? 'is-bad' : 'is-good'}`} href="?show=sort">
+          <span>To sort</span>
+          <strong>{toSort}</strong>
+        </Link>
+        <Link className={`summary-tile ${reviews > 0 ? 'is-warn' : 'is-good'}`} href="?show=review">
+          <span>Review due within 60 days</span>
+          <strong>{reviews}</strong>
+        </Link>
+      </div>
+
+      <Panel title="Register">
+        <div className="filter-bar">
+          <form className="search-box" role="search">
+            <Search size={16} aria-hidden="true" />
+            <label className="visually-hidden" htmlFor="q">Search by name</label>
+            <input id="q" name="q" type="search" defaultValue={param(query.q) ?? ''} placeholder="Search by name" maxLength={80} />
+            {show && <input type="hidden" name="show" value={show} />}
+          </form>
+          <div className="chips" role="group" aria-label="Filter the register">
+            {FILTERS.map((f) => (
+              <Link key={f.key} className="chip" href={f.key ? `?show=${f.key}` : '?'} aria-current={show === f.key ? 'true' : undefined}>
+                {f.label}
+              </Link>
+            ))}
+          </div>
+        </div>
+        <p className="list-count">
+          {rows.length} of {all.length} staff · tick = verified, cross = needs action, clock = not done yet, dash = not required
+        </p>
         {rows.length === 0 ? (
-          <p className="empty">No active staff yet.</p>
+          <p className="empty">{all.length === 0 ? 'No active staff yet.' : 'Nobody matches.'}</p>
         ) : (
           <div className="table-scroll">
             <table className="table">
@@ -58,7 +132,7 @@ export default async function CentralRecordPage({ params }: PageProps<{ club: st
                   <th>Barred list</th>
                   <th>Overseas</th>
                   <th>Qualifications</th>
-                  <th>Safeguarding training</th>
+                  <th>Safeguarding</th>
                   <th>First aid</th>
                   <th>Next review</th>
                 </tr>
