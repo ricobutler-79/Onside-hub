@@ -172,9 +172,9 @@ export default async function PersonPage({ params, searchParams }: PageProps<Par
           <div className="grid-even">
           <Panel title="Details">
             <div className="panel-body">
-              <dl className="facts">
-                <dt>Email</dt><dd>{person.email ? <a href={`mailto:${person.email}`}>{person.email}</a> : '—'}</dd>
-                <dt>Phone</dt><dd>{person.phone ? <a href={`tel:${person.phone.replace(/[^+\d]/g, '')}`}>{person.phone}</a> : '—'}</dd>
+              <dl className="facts facts-person">
+                <dt>Email</dt><dd>{person.email ? <EmailLink email={person.email} /> : '—'}</dd>
+                <dt>Phone</dt><dd>{person.phone ? <a className="no-break" href={`tel:${person.phone.replace(/[^+\d]/g, '')}`}>{person.phone}</a> : '—'}</dd>
                 <dt>Start date</dt><dd>{formatDate(person.start_date)}</dd>
               </dl>
               <details className="inline-edit">
@@ -197,7 +197,7 @@ export default async function PersonPage({ params, searchParams }: PageProps<Par
           {hr && (
             <Panel title="Personal details" description="HR managers and owners only.">
               <div className="panel-body">
-                <dl className="facts">
+                <dl className="facts facts-person">
                   <dt>Date of birth</dt><dd>{formatDate(details?.date_of_birth ?? null)}</dd>
                   <dt>Home address</dt><dd>{details?.home_address ?? '—'}</dd>
                   <dt>Emergency contact</dt><dd>{details?.emergency_contact ?? '—'}</dd>
@@ -542,5 +542,18 @@ function QualificationFields({ qualification: q }: { qualification?: Qualificati
       <p className="small muted no-expiry-note">This category doesn’t expire.</p>
       <Field label="Certificate reference"><input name="reference" defaultValue={q?.reference ?? ''} maxLength={120} /></Field>
     </>
+  );
+}
+
+/** An email address that never splits mid-way: if it can't fit, it breaks only after the @. */
+function EmailLink({ email }: { email: string }) {
+  const at = email.lastIndexOf('@');
+  if (at < 1) return <a className="no-break" href={`mailto:${email}`}>{email}</a>;
+  return (
+    <a href={`mailto:${email}`}>
+      <span className="no-break">{email.slice(0, at + 1)}</span>
+      <wbr />
+      <span className="no-break">{email.slice(at + 1)}</span>
+    </a>
   );
 }
