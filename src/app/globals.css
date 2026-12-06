@@ -545,6 +545,12 @@ a.summary-tile:hover { box-shadow: 0 6px 18px #22262f14; }
 .person-row.is-good .person-state { color: var(--good); }
 .person-row.is-bad .person-state { color: var(--bad); }
 .person-arrow { color: #9a9ca3; }
+.person-row.app-row { grid-template-columns: 40px minmax(0, 1fr) 170px 120px 18px; }
+.person-row.app-row:not(.is-good):not(.is-bad) .person-state { color: var(--muted); }
+.app-progress { display: grid; gap: 2px; min-width: 0; }
+.app-progress meter.progress { width: 100%; }
+.app-progress small { color: var(--muted); font-size: 12px; }
+.app-stage { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 700; color: var(--accent-deep); }
 
 /* Record tabs (person page) */
 .tabs { display: flex; gap: 4px; margin-bottom: 16px; padding: 4px; overflow-x: auto; scrollbar-width: none; border-radius: 12px; background: #e9eaed; }
@@ -838,6 +844,9 @@ details[open] > :not(summary) { animation: rise 0.18s ease-out both; }
   .person-row .passport-row { grid-area: icons; }
   .person-row .person-arrow { grid-area: arrow; }
   .person-row .person-state { display: none; }
+  .person-row.app-row { grid-template-columns: 36px minmax(0, 1fr) 18px; grid-template-areas: 'av main arrow' 'av icons arrow'; }
+  .person-row .app-progress { grid-area: icons; grid-template-columns: auto 1fr; align-items: center; column-gap: 8px; }
+  .person-row .app-progress small { display: none; }
   .person-row .passport-mini { width: 20px; height: 20px; }
   .passport-items { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .summary-tiles { gap: 8px; }
