@@ -16,8 +16,15 @@ export default async function MfaSetupPage({ searchParams }: PageProps<object>) 
   if (aal?.currentLevel === 'aal2') redirect('/');
   if (aal?.nextLevel === 'aal2') redirect('/mfa/verify');
 
+  // The session cookie can outlive the session itself (for example, setting up an
+  // authenticator app on one device signs out the others). Send them to sign in
+  // again rather than failing.
+  const { data: factors, error: factorsError } = await supabase.auth.mfa.listFactors();
+  if (factorsError) {
+    redirect(`/sign-in?notice=${encodeURIComponent('Your sign-in has ended. Please sign in again.')}`);
+  }
+
   // Clear any half-finished setups, then start a fresh one.
-  const { data: factors } = await supabase.auth.mfa.listFactors();
   for (const factor of factors?.all ?? []) {
     if (factor.status === 'unverified') await supabase.auth.mfa.unenroll({ factorId: factor.id });
   }
