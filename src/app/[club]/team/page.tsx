@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { HubShell } from '@/components/hub-shell';
 import { Field, Flash, PageHeading, Panel, Pill, param, type PageProps } from '@/components/ui';
 import { requireMember } from '@/lib/auth';
@@ -27,6 +28,14 @@ const roleHelp: Record<Role, string> = {
   staff: 'Can see their own record only.',
 };
 
+const TABS = [
+  { key: 'team', label: 'Team' },
+  { key: 'invite', label: 'Invite someone' },
+  { key: 'checks', label: 'Background checks' },
+  { key: 'roles', label: 'What each role can do' },
+] as const;
+type Tab = (typeof TABS)[number]['key'];
+
 export default async function TeamPage({ params, searchParams }: PageProps<{ club: string }>) {
   const { club: slug } = await params;
   const query = await searchParams;
@@ -43,7 +52,10 @@ export default async function TeamPage({ params, searchParams }: PageProps<{ clu
   const zinc = zincRow as { package_id: string | null; package_name: string | null; connected_at: string } | null;
   let packages: ZincPackage[] = [];
   let packageError: string | null = null;
-  if (zinc) {
+  const requestedTab = param(query.tab) as Tab | undefined;
+  const tab: Tab = TABS.some((t) => t.key === requestedTab) ? requestedTab! : 'team';
+  // Zinc's package list is only needed on the background checks tab.
+  if (zinc && tab === 'checks') {
     try {
       const credentials = await getZincCredentials(club.id);
       packages = credentials ? await listPackages(credentials.apiKey) : [];
@@ -51,7 +63,14 @@ export default async function TeamPage({ params, searchParams }: PageProps<{ clu
       packageError = 'Couldn’t load packages from Zinc. Check the API key is still valid.';
     }
   }
-  const hidden = <input type="hidden" name="club" value={club.slug} />;
+  const hidden = (
+    <>
+      <input type="hidden" name="club" value={club.slug} />
+      <input type="hidden" name="tab" value={tab} />
+    </>
+  );
+  const withFinance = members.filter((m) => m.role === 'owner' || m.can_finance).length;
+  const withOperations = members.filter((m) => m.role === 'owner' || m.can_operations).length;
 
   return (
     <HubShell club={club} role={role} email={email} finance={finance} operations={operations} section="team">
@@ -63,8 +82,37 @@ export default async function TeamPage({ params, searchParams }: PageProps<{ clu
       />
       <Flash notice={param(query.notice)} error={param(query.error)} />
 
-      <div className="grid-sidebar">
-        <Panel title={`${members.length} team member${members.length === 1 ? '' : 's'}`}>
+      <div className="summary-tiles four">
+        <div className="summary-tile is-ready">
+          <span>Team members</span>
+          <strong>{members.length}</strong>
+        </div>
+        <div className="summary-tile">
+          <span>With finance access</span>
+          <strong>{withFinance}</strong>
+        </div>
+        <div className="summary-tile">
+          <span>With operations access</span>
+          <strong>{withOperations}</strong>
+        </div>
+        <Link className={`summary-tile ${zinc ? 'is-good' : 'is-warn'}`} href="?tab=checks">
+          <span>Zinc background checks</span>
+          <strong>{zinc ? 'Connected' : 'Not connected'}</strong>
+        </Link>
+      </div>
+
+      <nav className="tabs" aria-label="Team and access sections">
+        {TABS.map((t) => (
+          <Link key={t.key} className="tab" href={t.key === 'team' ? '?' : `?tab=${t.key}`} aria-current={t.key === tab ? 'page' : undefined}>
+            {t.label}
+            {t.key === 'team' && <span className="tab-count">{members.length}</span>}
+          </Link>
+        ))}
+      </nav>
+
+      {tab === 'team' && (
+        <Panel title={`${members.length} team member${members.length === 1 ? '' : 's'}`}
+          actions={<Link className="button accent small" href="?tab=invite">Invite someone</Link>}>
           <div className="table-scroll">
             <table className="table">
               <thead>
@@ -140,88 +188,94 @@ export default async function TeamPage({ params, searchParams }: PageProps<{ clu
             </table>
           </div>
         </Panel>
+      )}
 
-        <div>
-          <Panel title="Invite someone">
-            <form className="form panel-body" action={inviteMember}>
-              {hidden}
-              <Field label="Email">
-                <input name="email" type="email" maxLength={254} required />
-              </Field>
-              <Field label="Role">
-                <select name="role" defaultValue="recruiter">
-                  {Object.entries(roleLabels).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-                </select>
-              </Field>
-              <button className="button accent" type="submit">Send invitation</button>
-            </form>
-          </Panel>
-          <Panel
-            title="Zinc background checks"
-            description={zinc ? `Connected ${formatDate(zinc.connected_at)}` : 'Send DBS, right to work and other checks through Zinc.'}
-          >
-            <div className="panel-body form">
-              {!zinc ? (
-                <form className="form" action={connectZinc}>
+      {tab === 'invite' && (
+        <Panel title="Invite someone">
+          <form className="form panel-body" action={inviteMember}>
+            {hidden}
+            <Field label="Email">
+              <input name="email" type="email" maxLength={254} required />
+            </Field>
+            <Field label="Role">
+              <select name="role" defaultValue="recruiter">
+                {Object.entries(roleLabels).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+              </select>
+            </Field>
+            <button className="button accent" type="submit">Send invitation</button>
+          </form>
+        </Panel>
+      )}
+
+      {tab === 'checks' && (
+        <Panel
+          title="Zinc background checks"
+          description={zinc ? `Connected ${formatDate(zinc.connected_at)}` : 'Send DBS, right to work and other checks through Zinc.'}
+        >
+          <div className="panel-body form">
+            {!zinc ? (
+              <form className="form" action={connectZinc}>
+                {hidden}
+                <Field label="Zinc API key" hint="In Zinc: Company settings → API keys">
+                  <input name="api_key" type="password" autoComplete="off" minLength={16} maxLength={500} required />
+                </Field>
+                <Field label="Webhook signing token" hint="Zinc supplies this. Ask integrations@zincwork.com if you don’t have one.">
+                  <input name="signing_secret" type="password" autoComplete="off" minLength={16} maxLength={500} required />
+                </Field>
+                <p className="small muted">Both are stored encrypted and are never shown again.</p>
+                <button className="button accent" type="submit">Connect Zinc</button>
+              </form>
+            ) : (
+              <>
+                {packageError && <p className="callout warn">{packageError}</p>}
+                <form className="form" action={chooseZincPackage}>
                   {hidden}
-                  <Field label="Zinc API key" hint="In Zinc: Company settings → API keys">
-                    <input name="api_key" type="password" autoComplete="off" minLength={16} maxLength={500} required />
+                  <Field label="Package for new background checks">
+                    <select name="package_id" defaultValue={zinc.package_id ?? ''} required>
+                      <option value="" disabled>Choose…</option>
+                      {packages.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                    </select>
                   </Field>
-                  <Field label="Webhook signing token" hint="Zinc supplies this. Ask integrations@zincwork.com if you don’t have one.">
-                    <input name="signing_secret" type="password" autoComplete="off" minLength={16} maxLength={500} required />
-                  </Field>
-                  <p className="small muted">Both are stored encrypted and are never shown again.</p>
-                  <button className="button accent" type="submit">Connect Zinc</button>
+                  <button className="button secondary small" type="submit">Save package</button>
                 </form>
-              ) : (
-                <>
-                  {packageError && <p className="callout warn">{packageError}</p>}
-                  <form className="form" action={chooseZincPackage}>
+                <p className="small muted">
+                  Zinc sends updates to {env.siteUrl}/api/zinc/webhook/… automatically.
+                </p>
+                <details className="inline-edit">
+                  <summary>Replace keys or disconnect</summary>
+                  <form className="form" action={connectZinc}>
                     {hidden}
-                    <Field label="Package for new background checks">
-                      <select name="package_id" defaultValue={zinc.package_id ?? ''} required>
-                        <option value="" disabled>Choose…</option>
-                        {packages.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-                      </select>
+                    <Field label="New API key">
+                      <input name="api_key" type="password" autoComplete="off" minLength={16} maxLength={500} required />
                     </Field>
-                    <button className="button secondary small" type="submit">Save package</button>
+                    <Field label="New webhook signing token">
+                      <input name="signing_secret" type="password" autoComplete="off" minLength={16} maxLength={500} required />
+                    </Field>
+                    <button className="button secondary small" type="submit">Replace keys</button>
                   </form>
-                  <p className="small muted">
-                    Zinc sends updates to {env.siteUrl}/api/zinc/webhook/… automatically.
-                  </p>
-                  <details className="inline-edit">
-                    <summary>Replace keys or disconnect</summary>
-                    <form className="form" action={connectZinc}>
-                      {hidden}
-                      <Field label="New API key">
-                        <input name="api_key" type="password" autoComplete="off" minLength={16} maxLength={500} required />
-                      </Field>
-                      <Field label="New webhook signing token">
-                        <input name="signing_secret" type="password" autoComplete="off" minLength={16} maxLength={500} required />
-                      </Field>
-                      <button className="button secondary small" type="submit">Replace keys</button>
-                    </form>
-                    <form className="spaced-top" action={disconnectZinc}>
-                      {hidden}
-                      <button className="button danger small" type="submit">Disconnect Zinc</button>
-                    </form>
-                  </details>
-                </>
-              )}
-            </div>
-          </Panel>
-          <Panel title="What each role can do" description="Extra access can be added to any role: Finance (franchises, profit share, payroll) and Operations (Pulse, rota).">
-            <dl className="facts panel-body">
-              {(Object.keys(roleHelp) as Role[]).map((r) => (
-                <div key={r} className="contents">
-                  <dt>{roleLabels[r]}</dt>
-                  <dd>{roleHelp[r]}</dd>
-                </div>
-              ))}
-            </dl>
-          </Panel>
-        </div>
-      </div>
+                  <form className="spaced-top" action={disconnectZinc}>
+                    {hidden}
+                    <button className="button danger small" type="submit">Disconnect Zinc</button>
+                  </form>
+                </details>
+              </>
+            )}
+          </div>
+        </Panel>
+      )}
+
+      {tab === 'roles' && (
+        <Panel title="What each role can do" description="Extra access can be added to any role: Finance (franchises, profit share, payroll) and Operations (Pulse, rota).">
+          <dl className="facts panel-body">
+            {(Object.keys(roleHelp) as Role[]).map((r) => (
+              <div key={r} className="contents">
+                <dt>{roleLabels[r]}</dt>
+                <dd>{roleHelp[r]}</dd>
+              </div>
+            ))}
+          </dl>
+        </Panel>
+      )}
     </HubShell>
   );
 }
