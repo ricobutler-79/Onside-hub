@@ -1,0 +1,58 @@
+# Local Supabase settings. Mirror the [auth] values in the hosted project's
+# dashboard (Authentication → Settings / Multi-factor / Email templates).
+project_id = "onside-hub"
+
+[api]
+schemas = ["public"]          # "app" and "audit" are deliberately not exposed
+extra_search_path = ["public", "extensions"]
+
+[db]
+major_version = 17
+
+[storage]
+file_size_limit = "10MiB"
+
+[auth]
+site_url = "http://localhost:3000"
+additional_redirect_urls = ["http://localhost:3000/auth/confirm"]
+enable_signup = false               # nobody can self-register; owners invite people
+jwt_expiry = 3600
+enable_refresh_token_rotation = true
+refresh_token_reuse_interval = 10
+minimum_password_length = 12
+password_requirements = "lower_upper_letters_digits"
+
+[auth.mfa]
+max_enrolled_factors = 5
+
+[auth.mfa.totp]
+enroll_enabled = true
+verify_enabled = true
+
+[auth.email]
+enable_signup = false
+double_confirm_changes = true
+enable_confirmations = true
+secure_password_change = true
+otp_expiry = 3600
+
+[auth.rate_limit]
+sign_in_sign_ups = 30          # per 5 minutes per IP
+token_verifications = 30
+email_sent = 10
+
+# Email templates must use the token_hash flow so links land on /auth/confirm:
+#   {{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=invite
+#   {{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=recovery
+#   {{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email      (applicants)
+[auth.email.template.invite]
+subject = "You've been invited to Onside Hub"
+content_path = "./supabase/templates/invite.html"
+
+[auth.email.template.magic_link]
+subject = "Your Onside portal"
+content_path = "./supabase/templates/magic-link.html"
+
+[auth.email.template.recovery]
+subject = "Reset your Onside Hub password"
+content_path = "./supabase/templates/recovery.html"

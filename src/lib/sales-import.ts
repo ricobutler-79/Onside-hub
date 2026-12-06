@@ -1,0 +1,243 @@
+// Reads the two monthly exports copied from the booking website (ported from
+// Onside Hub v1's monthly-sales-import, with the same rules and test cases):
+//
+//  1. Orders table   — "Booking ref  Name  Total  Discount  Payment type  Cancelled  refunded  Created"
+//     Sales are the displayed order Totals, which already reflect refunds.
+//  2. Transactions ledger — "Date  Order  Reference  Payment  Name  In  Out" with Sum/Total footer.
+//     Only refunds are kept, as evidence. Rows must add up to the footer.
+//
+// Both accept tab-separated rows (copied from a table) or space-separated text.
+
+export type SalesLine = {
+  kind: 'order' | 'refund';
+  entry_id: number | null;
+  order_no: number;
+  reference: string;
+  customer: string;
+  payment_method: string;
+  occurred_on: string; // YYYY-MM-DD
+  amount_pence: number; // refunds are positive
+};
+
+const HEADINGS = {
+  orders: 'booking ref name total discount payment type cancelled refunded created',
+  ledger: 'date order reference payment name in out',
+} as const;
+type Source = keyof typeof HEADINGS;
+
+export const PAYMENT_METHODS = ['Stripe', 'Admin order', 'Tax Free Childcare', 'Childcare vouchers', 'Not stated'] as const;
+
+const MONEY = '[-£]?[£-]?[\\d,]+(?:\\.\\d{1,2})?';
+const ORDER_LINE = new RegExp(
+  `^(\\d+)\\s+(\\S+)\\s+(.+?)\\s+(${MONEY})\\s+${MONEY}(?:\\s+(.*?))?\\s+(\\d{1,2}[-/]\\d{1,2}[-/]\\d{3,4})$`,
+);
+const LEDGER_LINE = new RegExp(
+  `^(\\d+)\\s+(\\S+)\\s+(\\d+)\\s+(?:(\\S+)\\s+)?(Refund|Stripe|Admin order|Tax Free Childcare|Childcare vouchers)\\s+(.+?)\\s+(${MONEY})$`,
+  'i',
+);
+
+function cleanLine(line: string): string {
+  return line.replace(/^(?:﻿|&#x20;|&nbsp;| +)+/i, '').replace(/ /g, ' ').replace(/\\\s*$/, '');
+}
+
+/** Which export a heading line belongs to, if either. */
+export function exportKind(line: string): Source | undefined {
+  const heading = cleanLine(line)
+    .trim()
+    .toLowerCase()
+    .replace(/^(?:#|id|order id|entry id|order number)\s+/, '')
+    .replace(/\s+/g, ' ');
+  if (heading === HEADINGS.orders) return 'orders';
+  if (heading === HEADINGS.ledger) return 'ledger';
+  return undefined;
+}
+
+function sourceRows(raw: string, month: string, source: Source): string[] {
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new Error('Choose a valid month.');
+  if (raw.length > 2_000_000) throw new Error('Copy one setting and one month at a time.');
+  const lines = raw
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .map(cleanLine)
+    .filter((line) => line.trim() && !/^(?:Check all|Export)$/i.test(line.trim()));
+  if (exportKind(lines[0] ?? '') !== source) {
+    throw new Error(
+      source === 'orders'
+        ? 'Copy the order sales table starting with Booking ref, Name and Total.'
+        : 'Copy the monthly transactions table starting with Date, Order and Reference.',
+    );
+  }
+  return lines.slice(1);
+}
+
+/** "£1,234.56", "-£5", "6.25" → pence. Null if it isn't a money amount. */
+export function parsePence(value: string): number | null {
+  const raw = value.trim().replace(/^£\s*-\s*/, '-£').replace(/£\s+/g, '£');
+  if (!/^-?£?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{0,2})?$/.test(raw)) return null;
+  const negative = raw.startsWith('-');
+  const [whole = '0', fraction = ''] = raw.replace(/^-/, '').replace(/^£/, '').replaceAll(',', '').split('.');
+  const pence = Number(whole) * 100 + Number(fraction.padEnd(2, '0'));
+  if (!Number.isSafeInteger(pence) || pence > 1_000_000_000) return null;
+  return negative ? -pence : pence;
+}
+
+function amount(value: string, label: string): number {
+  const pence = parsePence(value);
+  if (pence === null) throw new Error(`${label} must contain a valid amount in pounds and pence.`);
+  return pence;
+}
+
+function rowDate(value: string, month: string, label: string, corrections?: string[]): string {
+  const match = /^(\d{1,2})[-/](\d{1,2})[-/](\d{3,4})$/.exec(value);
+  if (!match) throw new Error(`Check the date on ${label}. Use DD-MM-YYYY.`);
+  const [, d = '', m = '', y = ''] = match;
+  const year = month.slice(0, 4);
+  const mm = m.padStart(2, '0');
+  // The website sometimes cuts the last digit off the year; accept it only when it
+  // clearly matches the chosen month, and report the correction.
+  if (y.length === 3 && !(corrections && year.startsWith(y) && mm === month.slice(5))) {
+    throw new Error(`The year is incomplete on ${label}. Check the original export.`);
+  }
+  const date = `${y.length === 3 ? year : y}-${mm}-${d.padStart(2, '0')}`;
+  const check = new Date(`${date}T12:00:00Z`);
+  if (!Number.isFinite(check.getTime()) || check.toISOString().slice(0, 10) !== date) {
+    throw new Error(`Check the date on ${label}.`);
+  }
+  if (date.slice(0, 7) !== month) {
+    throw new Error(`${label} is dated ${value}, outside the selected month. Check the month or the source rows.`);
+  }
+  if (y.length === 3) corrections!.push(`${label} shows “${value}”. The selected month gives ${date.split('-').reverse().join('-')}.`);
+  return date;
+}
+
+function uniqueId(id: string, seen: Set<string>, label: string, line: number): void {
+  if (!/^\d+$/.test(id) || !Number.isSafeInteger(Number(id))) throw new Error(`Check the ${label.toLowerCase()} number on line ${line}.`);
+  if (seen.has(id)) throw new Error(`${label} ${id} appears twice. Copy each row once.`);
+  seen.add(id);
+}
+
+/** Orders table → one line per order; sales are the order Totals. */
+export function readOrders(raw: string, month: string): { orders: SalesLine[]; corrections: string[] } {
+  const seen = new Set<string>();
+  const corrections: string[] = [];
+  const orders: SalesLine[] = [];
+  for (const [index, line] of sourceRows(raw, month, 'orders').entries()) {
+    const cells = line.trimStart().split('\t').map((cell) => cell.trim());
+    // The first data cell is an order number under a blank column heading.
+    const fields =
+      cells.length >= 9
+        ? [cells[0], cells[1], cells[2], cells[3], cells[5], cells[8]]
+        : cells.length === 1
+          ? ORDER_LINE.exec(line.trim())?.slice(1)
+          : null;
+    if (!fields || !fields[5]) {
+      throw new Error(`Check order sales line ${index + 2}. Include the order number, Total and Created date.`);
+    }
+    const [id = '', reference = '', name = '', total = '', method, created = ''] = fields;
+    uniqueId(id, seen, 'Order', index + 2);
+    const payment = PAYMENT_METHODS.find((p) => p.toLowerCase() === (method || 'Not stated').toLowerCase());
+    if (!payment) throw new Error(`Check the payment type on order ${id}. Copy the table with its original columns.`);
+    orders.push({
+      kind: 'order',
+      entry_id: null,
+      order_no: Number(id),
+      reference: reference.slice(0, 100),
+      customer: name.slice(0, 200),
+      payment_method: payment,
+      occurred_on: rowDate(created, month, `Order ${id}`, corrections),
+      amount_pence: amount(total, `Total for order ${id}`),
+    });
+  }
+  if (!orders.length) throw new Error('Include at least one order below the order sales headings.');
+  return { orders, corrections };
+}
+
+/** Transactions ledger → refund lines only, after checking the rows add up to the footer. */
+export function readLedger(raw: string, month: string): { refunds: SalesLine[]; transactionCount: number } {
+  const seen = new Set<string>();
+  const refunds: SalesLine[] = [];
+  let incoming = 0;
+  let outgoing = 0;
+  let expectedIn: number | undefined;
+  let expectedOut: number | undefined;
+  let expectedNet: number | undefined;
+
+  for (const [index, line] of sourceRows(raw, month, 'ledger').entries()) {
+    const text = line.trim();
+    if (/^(Sum|Total)\b/i.test(text)) {
+      const [label = '', ...values] = text.replace(/£\s+(?=[\d-])/g, '£').split(/\s+/);
+      if (label.toLowerCase() === 'sum' && values.length === 2 && expectedIn === undefined) {
+        expectedIn = amount(values[0]!, 'Sum In');
+        expectedOut = Math.abs(amount(values[1]!, 'Sum Out'));
+      } else if (label.toLowerCase() === 'total' && values.length === 1 && expectedNet === undefined) {
+        expectedNet = amount(values[0]!, 'Ledger total');
+      } else {
+        throw new Error('Check the Sum and Total lines in the monthly transactions table.');
+      }
+      continue;
+    }
+
+    const cells = line.trimStart().split('\t').map((cell) => cell.trim());
+    let entry: string, date: string, order: string, reference: string, payment: string, name: string;
+    let moneyIn: string, moneyOut: string;
+    if (cells.length >= 7) {
+      [entry = '', date = '', order = '', reference = '', payment = '', name = '', moneyIn = '', moneyOut = ''] = cells;
+    } else {
+      const match = cells.length === 1 ? LEDGER_LINE.exec(text) : null;
+      if (!match) throw new Error(`Check monthly transactions line ${index + 2}. Copy the row with its In and Out columns.`);
+      [, entry = '', date = '', order = '', reference = '', payment = '', name = ''] = match;
+      const isRefund = payment.toLowerCase() === 'refund';
+      moneyIn = isRefund ? '' : match[7]!;
+      moneyOut = isRefund ? match[7]! : '';
+    }
+    uniqueId(entry, seen, 'Transaction', index + 2);
+    const isoDate = rowDate(date, month, `Transaction ${entry}`);
+    const inPence = moneyIn ? amount(moneyIn, `In for transaction ${entry}`) : 0;
+    const outPence = moneyOut ? Math.abs(amount(moneyOut, `Out for transaction ${entry}`)) : 0;
+    if ((!moneyIn && !moneyOut) || inPence < 0) throw new Error(`Check the In and Out amounts on transaction ${entry}.`);
+    incoming += inPence;
+    outgoing += outPence;
+    if (payment.toLowerCase() === 'refund') {
+      if (!/^\d+$/.test(order) || !moneyOut || inPence !== 0 || outPence <= 0) {
+        throw new Error(`Refund ${entry} needs an order number and a refund amount in Out.`);
+      }
+      refunds.push({
+        kind: 'refund',
+        entry_id: Number(entry),
+        order_no: Number(order),
+        reference: (reference || '').slice(0, 100),
+        customer: name.slice(0, 200),
+        payment_method: 'Refund',
+        occurred_on: isoDate,
+        amount_pence: outPence,
+      });
+    }
+  }
+  if (!seen.size && (expectedIn !== 0 || expectedOut !== 0)) {
+    throw new Error('Include the transaction rows or the export’s zero Sum line.');
+  }
+  if (
+    (expectedIn !== undefined && (incoming !== expectedIn || outgoing !== expectedOut)) ||
+    (expectedNet !== undefined && incoming - outgoing !== expectedNet)
+  ) {
+    throw new Error('The transaction rows do not match the ledger footer. Copy all rows and check the Sum and Total lines.');
+  }
+  return { refunds, transactionCount: seen.size };
+}
+
+/** Both exports for one setting and month, ready for import_sales_month(). */
+export function readMonth(ordersRaw: string, ledgerRaw: string, month: string) {
+  const { orders, corrections } = readOrders(ordersRaw, month);
+  const { refunds, transactionCount } = readLedger(ledgerRaw, month);
+  return {
+    lines: [...orders, ...refunds],
+    corrections,
+    summary: {
+      orderCount: orders.length,
+      salesPence: orders.reduce((sum, o) => sum + o.amount_pence, 0),
+      refundCount: refunds.length,
+      refundPence: refunds.reduce((sum, r) => sum + r.amount_pence, 0),
+      transactionCount,
+    },
+  };
+}

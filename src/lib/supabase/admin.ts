@@ -1,0 +1,22 @@
+import 'server-only';
+import { createClient } from '@supabase/supabase-js';
+import { env } from '@/lib/env';
+
+/**
+ * Privileged client that BYPASSES row level security. Used only for:
+ *  - team invitations and two-step resets (src/app/[club]/team/actions.ts),
+ *    after requireMember() has proved the caller is the club owner;
+ *  - Zinc (src/lib/zinc.ts and the webhook): reading a club's Zinc keys from
+ *    Vault and recording Zinc's results through apply_zinc_update();
+ *  - applicant sign-in (src/lib/applicant-login.ts): finding or creating an
+ *    applicant's login and linking it to their person record.
+ * Do not use it to read or write any other data.
+ */
+export function createAdminClient() {
+  const secret = process.env.SUPABASE_SECRET_KEY;
+  if (!secret) throw new Error('Missing SUPABASE_SECRET_KEY. See .env.example.');
+
+  return createClient(env.supabaseUrl, secret, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
+}

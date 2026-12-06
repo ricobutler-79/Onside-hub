@@ -1,0 +1,189 @@
+'use server';
+
+// Every action re-checks membership from the URL's club and never trusts an
+// org id sent by the browser. The database's row level security and rules
+// (supabase/migrations) are the final word on what is allowed.
+
+import { revalidatePath } from 'next/cache';
+import { redirect } from 'next/navigation';
+import { z } from 'zod';
+import { ADMIN_ROLES, HR_ROLES, requireMember } from '@/lib/auth';
+import { backWith, fields, friendlyError, parseForm, pathFrom } from '@/lib/actions';
+import { MAX_UPLOAD_BYTES, cleanFileName, detectMimeType, sha256Hex } from '@/lib/files';
+
+const workArea = z.enum(['school_coaching', 'wraparound', 'non_teaching']);
+
+const personSchema = z.object({
+  club: fields.slug,
+  first_name: fields.name,
+  last_name: fields.name,
+  email: fields.email.optional(),
+  phone: z.string().max(30).optional(),
+  work_area: workArea.optional(),
+  setting: z.string().max(80).optional(),
+  start_date: fields.date.optional(),
+});
+
+export async function createPerson(form: FormData) {
+  const back = pathFrom(form, (club) => `/${club}/people/new`);
+  const input = parseForm(personSchema, form);
+  if (typeof input === 'string') backWith(back, 'error', input);
+
+  const { supabase, club: org } = await requireMember(input.club, ADMIN_ROLES);
+  const { club: _slug, ...person } = input;
+  const { data, error } = await supabase
+    .from('people')
+    .insert({ ...person, org_id: org.id })
+    .select('id')
+    .single();
+  if (error) backWith(`/${org.slug}/people/new`, 'error', friendlyError(error));
+
+  redirect(`/${org.slug}/people/${data.id}?notice=${encodeURIComponent('Person added.')}`);
+}
+
+export async function updatePerson(form: FormData) {
+  const schema = personSchema.extend({
+    person_id: fields.uuid,
+    status: z.enum(['applicant', 'active', 'left']),
+  });
+  const back = pathFrom(form, (club, id) => `/${club}/people/${id('person_id')}`);
+  const input = parseForm(schema, form);
+  if (typeof input === 'string') backWith(back, 'error', input);
+
+  const { supabase, club: org } = await requireMember(input.club, ADMIN_ROLES);
+  const { club: _slug, person_id, ...changes } = input;
+  const { error } = await supabase
+    .from('people')
+    .update({
+      ...changes,
+      // Clearing a field in the form should clear it in the database.
+      email: changes.email ?? null,
+      phone: changes.phone ?? null,
+      work_area: changes.work_area ?? null,
+      setting: changes.setting ?? null,
+      start_date: changes.start_date ?? null,
+    })
+    .eq('id', person_id)
+    .eq('org_id', org.id);
+  if (error) backWith(back, 'error', friendlyError(error));
+
+  revalidatePath(back);
+  backWith(back, 'notice', 'Details saved.');
+}
+
+export async function updateCheck(form: FormData) {
+  const schema = z.object({
+    club: fields.slug,
+    person_id: fields.uuid,
+    check_id: fields.uuid,
+    status: z.enum(['pending', 'requested', 'verified', 'needs_action', 'not_required']),
+    checked_on: fields.date.optional(),
+    method: fields.shortText.optional(),
+    reference: z.string().max(120).optional(),
+    review_on: fields.date.optional(),
+    notes: z.string().max(2000).optional(),
+  });
+  const back = pathFrom(form, (club, id) => `/${club}/people/${id('person_id')}`);
+  const input = parseForm(schema, form);
+  if (typeof input === 'string') backWith(back, 'error', input);
+
+  const { supabase, club: org } = await requireMember(input.club, ADMIN_ROLES);
+  const { error } = await supabase
+    .from('checks')
+    .update({
+      status: input.status,
+      checked_on: input.checked_on ?? null,
+      method: input.method ?? null,
+      reference: input.reference ?? null,
+      review_on: input.review_on ?? null,
+      notes: input.notes ?? null,
+    })
+    .eq('id', input.check_id)
+    .eq('org_id', org.id);
+  if (error) backWith(back, 'error', friendlyError(error));
+
+  revalidatePath(back);
+  backWith(back, 'notice', 'Check updated.');
+}
+
+export async function uploadDocument(form: FormData) {
+  const schema = z.object({
+    club: fields.slug,
+    person_id: fields.uuid,
+    kind: z.enum(['identity', 'right_to_work', 'dbs', 'qualification', 'reference', 'contract', 'training', 'screening_report', 'other']),
+    file: z.instanceof(File),
+  });
+  const back = pathFrom(form, (club, id) => `/${club}/people/${id('person_id')}`);
+  const input = parseForm(schema, form);
+  if (typeof input === 'string') backWith(back, 'error', 'Choose a file and what kind of document it is.');
+
+  const { supabase, club: org } = await requireMember(input.club, ADMIN_ROLES);
+  const { file } = input;
+  if (file.size === 0 || file.size > MAX_UPLOAD_BYTES) backWith(back, 'error', 'Files must be under 10 MB.');
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const mimeType = detectMimeType(bytes);
+  if (!mimeType) backWith(back, 'error', 'Upload a PDF, JPEG, PNG or HEIC file.');
+
+  // Random path: never built from the file name, so names can't be used to escape the folder.
+  const path = `${org.id}/${input.person_id}/${crypto.randomUUID()}`;
+  const storage = supabase.storage.from('people-documents');
+
+  const upload = await storage.upload(path, bytes, { contentType: mimeType, upsert: false });
+  if (upload.error) backWith(back, 'error', 'The upload failed. Please try again.');
+
+  const { error } = await supabase.from('documents').insert({
+    org_id: org.id,
+    person_id: input.person_id,
+    kind: input.kind,
+    storage_path: path,
+    file_name: cleanFileName(file.name),
+    mime_type: mimeType,
+    size_bytes: file.size,
+    sha256: await sha256Hex(bytes),
+  });
+  if (error) {
+    await storage.remove([path]); // don't leave an orphaned file behind
+    backWith(back, 'error', friendlyError(error));
+  }
+
+  revalidatePath(back);
+  backWith(back, 'notice', 'Document uploaded.');
+}
+
+export async function deleteDocument(form: FormData) {
+  const schema = z.object({ club: fields.slug, person_id: fields.uuid, document_id: fields.uuid });
+  const back = pathFrom(form, (club, id) => `/${club}/people/${id('person_id')}`);
+  const input = parseForm(schema, form);
+  if (typeof input === 'string') backWith(back, 'error', input);
+
+  const { supabase, club: org } = await requireMember(input.club, HR_ROLES);
+  const { data, error } = await supabase
+    .from('documents')
+    .delete()
+    .eq('id', input.document_id)
+    .eq('org_id', org.id)
+    .select('storage_path')
+    .single();
+  if (error) backWith(back, 'error', friendlyError(error));
+  await supabase.storage.from('people-documents').remove([data.storage_path as string]);
+
+  revalidatePath(back);
+  backWith(back, 'notice', 'Document deleted.');
+}
+
+export async function startApplication(form: FormData) {
+  const schema = z.object({ club: fields.slug, person_id: fields.uuid, vacancy_id: fields.uuid.optional() });
+  const back = pathFrom(form, (club, id) => `/${club}/people/${id('person_id')}`);
+  const input = parseForm(schema, form);
+  if (typeof input === 'string') backWith(back, 'error', input);
+
+  const { supabase, club: org } = await requireMember(input.club, ADMIN_ROLES);
+  const { data, error } = await supabase
+    .from('applications')
+    .insert({ org_id: org.id, person_id: input.person_id, vacancy_id: input.vacancy_id ?? null })
+    .select('id')
+    .single();
+  if (error) backWith(back, 'error', friendlyError(error));
+
+  redirect(`/${org.slug}/recruitment/${data.id}`);
+}

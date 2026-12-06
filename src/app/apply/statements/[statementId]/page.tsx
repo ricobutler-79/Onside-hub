@@ -1,0 +1,37 @@
+import { notFound } from 'next/navigation';
+import { ApplicantShell } from '@/components/applicant-shell';
+import { PrintButton } from '@/components/print-button';
+import { ProfitStatement } from '@/components/profit-statement';
+import { BackLink, PageHeading, Panel, type PageProps } from '@/components/ui';
+import { requireApplicant } from '@/lib/auth';
+import { formatMonth } from '@/lib/labels';
+import type { StatementSnapshot } from '@/lib/profit-share';
+import type { ProfitStatementRow } from '@/lib/types';
+
+export const metadata = { title: 'Profit share statement' };
+
+/** A school contact's view. Row level security only returns their site's published, unwithdrawn statements. */
+export default async function SchoolStatementPage({ params }: PageProps<{ statementId: string }>) {
+  const { statementId } = await params;
+  const { supabase, email } = await requireApplicant();
+  const { data } = await supabase.from('profit_statements')
+    .select('id, month, version, published_at, superseded_at, amendment_reason, snapshot')
+    .eq('id', statementId).maybeSingle();
+  const statement = data as (Pick<ProfitStatementRow, 'id' | 'month' | 'version' | 'published_at' | 'superseded_at' | 'amendment_reason'>
+    & { snapshot: StatementSnapshot }) | null;
+  if (!statement) notFound();
+
+  return (
+    <ApplicantShell email={email}>
+      <BackLink href="/apply">Onside portal</BackLink>
+      <PageHeading tone="neutral" eyebrow="Profit share statement" title={`${statement.snapshot.site} · ${formatMonth(statement.month)}`}>
+        <PrintButton />
+      </PageHeading>
+      {statement.superseded_at && <p className="callout warn">A revised version of this statement has been issued.</p>}
+      <Panel title={`Version ${statement.version}`}>
+        <ProfitStatement snapshot={statement.snapshot} clubName={statement.snapshot.club}
+          version={statement.version} publishedAt={statement.published_at} amendmentReason={statement.amendment_reason} />
+      </Panel>
+    </ApplicantShell>
+  );
+}

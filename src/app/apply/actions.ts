@@ -1,0 +1,184 @@
+'use server';
+
+// Applicant portal actions. The applicant's own session is used for all data,
+// so row level security limits every change to their own application.
+
+import { headers } from 'next/headers';
+import { redirect } from 'next/navigation';
+import { revalidatePath } from 'next/cache';
+import { z } from 'zod';
+import { requireApplicant } from '@/lib/auth';
+import { backWith, fields, friendlyError, parseForm } from '@/lib/actions';
+import { parseApplicationForm, submitProblems } from '@/lib/application-form';
+import { sendApplicantLink } from '@/lib/applicant-login';
+import { createClient } from '@/lib/supabase/server';
+
+export async function requestApplicantLink(form: FormData) {
+  const input = parseForm(z.object({ email: fields.email }), form);
+  if (typeof input === 'string') backWith('/apply/sign-in', 'error', 'Enter a valid email address.');
+  try {
+    await sendApplicantLink(input.email.toLowerCase());
+  } catch {
+    // Fall through to the same message, so the page never reveals who has applied.
+  }
+  backWith('/apply/sign-in', 'notice', 'If that email has an application with us, a sign-in link is on its way.');
+}
+
+export async function signOutApplicant() {
+  const supabase = await createClient();
+  await supabase.auth.signOut();
+  redirect('/apply/sign-in');
+}
+
+export async function saveApplication(form: FormData) {
+  const formId = z.uuid().safeParse(form.get('form_id'));
+  if (!formId.success) redirect('/apply');
+  const back = `/apply/${formId.data}`;
+  const submit = form.get('intent') === 'submit';
+
+  const { supabase } = await requireApplicant();
+  const answers = parseApplicationForm(form);
+  const problems = submit ? submitProblems(answers) : [];
+
+  const { data, error } = await supabase
+    .from('application_forms')
+    .update({ data: answers, ...(submit && problems.length === 0 ? { status: 'submitted' } : {}) })
+    .eq('id', formId.data)
+    .select('id');
+  if (error) backWith(back, 'error', friendlyError(error));
+  if (!data?.length) backWith(back, 'error', 'This application can’t be changed now.');
+
+  revalidatePath(back);
+  if (problems.length) {
+    backWith(back, 'error', `Saved, but not sent yet. Still needed: ${problems.join('; ')}.`);
+  }
+  backWith(back, 'notice', submit ? 'Thank you — your application has been sent.' : 'Your answers are saved.');
+}
+
+export async function submitDeclaration(form: FormData) {
+  const input = parseForm(
+    z.object({
+      form_id: fields.uuid,
+      has_disclosure: z.enum(['yes', 'no']),
+      commitments: z.literal('on'),
+    }),
+    form,
+  );
+  const back = `/apply/${z.uuid().safeParse(form.get('form_id')).success ? form.get('form_id') : ''}`;
+  if (typeof input === 'string') backWith(back, 'error', 'Please answer the question and confirm the commitments.');
+
+  const { supabase } = await requireApplicant();
+  const { data: row } = await supabase
+    .from('application_forms')
+    .select('org_id, application_id')
+    .eq('id', input.form_id)
+    .maybeSingle();
+  if (!row) redirect('/apply');
+
+  const { error } = await supabase.from('safeguarding_declarations').upsert(
+    {
+      org_id: row.org_id,
+      application_id: row.application_id,
+      has_disclosure: input.has_disclosure === 'yes',
+      declared_on: new Date().toISOString().slice(0, 10),
+    },
+    { onConflict: 'application_id' },
+  );
+  if (error) backWith(back, 'error', friendlyError(error));
+  revalidatePath(back);
+  backWith(back, 'notice', input.has_disclosure === 'yes'
+    ? 'Thank you. Someone from HR will contact you privately.'
+    : 'Thank you — your declaration has been recorded.');
+}
+
+// ------------------------------------------------------------- e-signatures --
+
+export async function signDocument(form: FormData) {
+  const id = z.uuid().safeParse(form.get('request_id'));
+  if (!id.success) redirect('/apply');
+  const back = `/apply/sign/${id.data}`;
+  const input = parseForm(
+    z.object({ request_id: fields.uuid, full_name: z.string().min(2).max(160), intent: z.literal('on') }),
+    form,
+  );
+  if (typeof input === 'string') backWith(back, 'error', 'Type your full name and tick the statement to sign.');
+
+  const { supabase } = await requireApplicant();
+  // Recorded as evidence of how the signature was made (as reported by the browser and network).
+  const requestHeaders = await headers();
+  const ip = (requestHeaders.get('x-forwarded-for') ?? requestHeaders.get('x-real-ip') ?? '').split(',')[0]?.trim() || null;
+  const { error } = await supabase.rpc('sign_document', {
+    p_request: input.request_id,
+    p_name: input.full_name,
+    p_intent_accepted: true,
+    p_ip: ip,
+    p_user_agent: requestHeaders.get('user-agent')?.slice(0, 300) ?? null,
+  });
+  if (error) backWith(back, 'error', friendlyError(error));
+  revalidatePath(back);
+  backWith(back, 'notice', 'Signed. Thank you — you can print or save a copy below.');
+}
+
+export async function declineDocument(form: FormData) {
+  const id = z.uuid().safeParse(form.get('request_id'));
+  if (!id.success) redirect('/apply');
+  const back = `/apply/sign/${id.data}`;
+  const reason = String(form.get('reason') ?? '').trim().slice(0, 500);
+  if (reason.length < 5) backWith(back, 'error', 'Tell us briefly what needs changing.');
+
+  const { supabase } = await requireApplicant();
+  const { error } = await supabase.rpc('decline_document', { p_request: id.data, p_reason: reason });
+  if (error) backWith(back, 'error', friendlyError(error));
+  revalidatePath(back);
+  backWith(back, 'notice', 'Thanks — we’ve let the club know. They’ll be in touch.');
+}
+
+// ------------------------------------------------------------ annual leave --
+
+export async function requestLeave(form: FormData) {
+  const input = parseForm(
+    z.object({
+      staff_year_id: fields.uuid,
+      starts_on: fields.date,
+      ends_on: fields.date,
+      reason: z.string().max(500).optional(),
+    }),
+    form,
+  );
+  if (typeof input === 'string') backWith('/apply/leave', 'error', 'Choose your first and last day.');
+
+  const { supabase } = await requireApplicant();
+  const { data: year } = await supabase
+    .from('staff_leave_years')
+    .select('org_id')
+    .eq('id', input.staff_year_id)
+    .maybeSingle();
+  if (!year) backWith('/apply/leave', 'error', 'Your leave allowance isn’t set up yet. Ask HR.');
+
+  const { data, error } = await supabase
+    .from('leave_requests')
+    .insert({
+      org_id: year.org_id,
+      staff_year_id: input.staff_year_id,
+      starts_on: input.starts_on,
+      ends_on: input.ends_on,
+      reason: input.reason ?? null,
+    })
+    .select('days, outside_school_holidays')
+    .single();
+  if (error) backWith('/apply/leave', 'error', friendlyError(error));
+  revalidatePath('/apply/leave');
+  backWith('/apply/leave', 'notice', data.outside_school_holidays
+    ? `Requested (${data.days} days). Some days are outside school holidays, so this needs exceptional approval.`
+    : `Requested (${data.days} days). You’ll see the decision here.`);
+}
+
+export async function withdrawLeave(form: FormData) {
+  const id = z.uuid().safeParse(form.get('request_id'));
+  if (!id.success) redirect('/apply/leave');
+  const { supabase } = await requireApplicant();
+  const { data, error } = await supabase.rpc('withdraw_leave', { p_request: id.data });
+  if (error) backWith('/apply/leave', 'error', friendlyError(error));
+  revalidatePath('/apply/leave');
+  backWith('/apply/leave', 'notice', data === 'withdrawn' ? 'Request withdrawn.' : 'Cancellation requested. HR will confirm.');
+}

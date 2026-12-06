@@ -1,0 +1,97 @@
+import Link from 'next/link';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { HubShell } from '@/components/hub-shell';
+import { Flash, PageHeading, Panel, Pill, param, type PageProps } from '@/components/ui';
+import { requireFinance } from '@/lib/auth';
+import { formatMonth, formatPounds } from '@/lib/labels';
+import { MONTH, formatBps, lastMonth, moveMonth, statusPill } from '@/lib/profit-share';
+import type { ProfitMonthTotals, Site } from '@/lib/types';
+import { openMonth } from './actions';
+
+export const metadata = { title: 'Profit share' };
+
+export default async function ProfitSharePage({ params, searchParams }: PageProps<{ club: string }>) {
+  const { club: slug } = await params;
+  const query = await searchParams;
+  const { supabase, club, role, email, finance, operations } = await requireFinance(slug);
+  const requested = param(query.month);
+  const month = requested && MONTH.test(requested) ? requested : lastMonth();
+
+  const [sitesResult, agreementsResult, monthsResult] = await Promise.all([
+    supabase.from('sites').select('id, name, kind, is_active').eq('org_id', club.id).order('name'),
+    supabase.from('profit_agreements').select('site_id'),
+    supabase.from('profit_month_totals').select('*').eq('org_id', club.id).eq('month', `${month}-01`),
+  ]);
+  const sites = (sitesResult.data ?? []) as Pick<Site, 'id' | 'name' | 'kind' | 'is_active'>[];
+  const withAgreement = new Set((agreementsResult.data ?? []).map((a: { site_id: string }) => a.site_id));
+  const months = new Map(((monthsResult.data ?? []) as ProfitMonthTotals[]).map((m) => [m.site_id, m]));
+  const partners = sites.filter((s) => withAgreement.has(s.id));
+  const others = sites.filter((s) => !withAgreement.has(s.id) && s.is_active);
+  const base = `/${club.slug}/profit-share`;
+
+  return (
+    <HubShell club={club} role={role} email={email} finance={finance} operations={operations} section="profit-share">
+      <PageHeading eyebrow="Finance" title={`Profit share · ${formatMonth(month)}`}
+        description="Each partner school’s share of the month’s profit, worked out from the income and costs you enter.">
+        <Link className="button secondary" href={`?month=${moveMonth(month, -1)}`} aria-label="Previous month"><ChevronLeft size={16} aria-hidden="true" /></Link>
+        <Link className="button secondary" href={`?month=${moveMonth(month, 1)}`} aria-label="Next month"><ChevronRight size={16} aria-hidden="true" /></Link>
+      </PageHeading>
+      <Flash notice={param(query.notice)} error={param(query.error)} />
+
+      <Panel title="Partner schools" description="Sites with a profit share agreement.">
+        {partners.length === 0 ? (
+          <p className="empty">No agreements yet. Choose a site below to set one up.</p>
+        ) : (
+          <div className="table-scroll">
+            <table className="table">
+              <thead><tr><th>Site</th><th>Status</th><th>Income</th><th>Costs</th><th>Rate</th><th>School share</th><th /></tr></thead>
+              <tbody>
+                {partners.map((site) => {
+                  const m = months.get(site.id);
+                  return (
+                    <tr key={site.id}>
+                      <td><Link href={`${base}/${site.id}`}>{site.name}</Link></td>
+                      <td>{m ? <Pill tone={statusPill[m.status].tone}>{statusPill[m.status].label}</Pill> : <span className="muted">Not started</span>}</td>
+                      <td>{m ? formatPounds(m.income_pence) : '—'}</td>
+                      <td>{m ? formatPounds(m.cost_pence) : '—'}</td>
+                      <td>{m ? formatBps(m.school_share_bps) : '—'}</td>
+                      <td>{m ? <strong>{formatPounds(m.school_share_pence)}</strong> : '—'}</td>
+                      <td>
+                        <form action={openMonth}>
+                          <input type="hidden" name="club" value={club.slug} />
+                          <input type="hidden" name="site_id" value={site.id} />
+                          <input type="hidden" name="month" value={month} />
+                          <button className="button secondary small" type="submit">{m ? 'Open' : 'Start month'}</button>
+                        </form>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Panel>
+
+      {others.length > 0 && (
+        <Panel title="Other sites" description="Set up an agreement to start sharing profit with the school.">
+          <table className="table">
+            <tbody>
+              {others.map((site) => (
+                <tr key={site.id}>
+                  <td>{site.name}</td>
+                  <td><Link className="button secondary small" href={`${base}/${site.id}`}>Set up agreement</Link></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Panel>
+      )}
+      {sites.length === 0 && (
+        <Panel title="No sites yet">
+          <p className="empty">Add your sites first, under <Link href={`/${club.slug}/sites`}>Sites</Link>.</p>
+        </Panel>
+      )}
+    </HubShell>
+  );
+}

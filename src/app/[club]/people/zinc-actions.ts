@@ -1,0 +1,224 @@
+'use server';
+
+// Zinc background checks for a person. HR managers and owners only — the
+// database enforces the same (screening_requests is HR-only).
+
+import { revalidatePath } from 'next/cache';
+import { z } from 'zod';
+import { HR_ROLES, requireMember } from '@/lib/auth';
+import { backWith, fields, friendlyError, parseForm, pathFrom } from '@/lib/actions';
+import { env } from '@/lib/env';
+import { sha256Hex } from '@/lib/files';
+import type { Person } from '@/lib/types';
+import {
+  ZincError,
+  cancelRequest,
+  createRequest,
+  fetchReportPdf,
+  getZincCredentials,
+  recordScreening,
+  syncScreening,
+} from '@/lib/zinc';
+import type { ScreeningRow } from '@/lib/zinc-labels';
+
+const personPath = (form: FormData) => pathFrom(form, (club, id) => `/${club}/people/${id('person_id')}`);
+const zincMessage = (error: unknown) =>
+  error instanceof ZincError ? error.message : 'Something went wrong talking to Zinc. Please try again.';
+
+async function loadScreening(form: FormData) {
+  const back = personPath(form);
+  const input = parseForm(z.object({ club: fields.slug, person_id: fields.uuid, screening_id: fields.uuid }), form);
+  if (typeof input === 'string') backWith(back, 'error', input);
+
+  const member = await requireMember(input.club, HR_ROLES);
+  const { data } = await member.supabase
+    .from('screening_requests')
+    .select('*')
+    .eq('id', input.screening_id)
+    .eq('org_id', member.club.id)
+    .eq('person_id', input.person_id)
+    .maybeSingle();
+  if (!data) backWith(back, 'error', 'Background check not found.');
+  return { ...member, back, input, screening: data as ScreeningRow };
+}
+
+export async function sendBackgroundCheck(form: FormData) {
+  const back = personPath(form);
+  const input = parseForm(z.object({ club: fields.slug, person_id: fields.uuid, confirm: z.literal('yes') }), form);
+  if (typeof input === 'string') backWith(back, 'error', 'Tick the box to confirm the candidate’s details are correct.');
+
+  const { supabase, club } = await requireMember(input.club, HR_ROLES);
+  const { data: personRow } = await supabase
+    .from('people')
+    .select('id, first_name, last_name, email, phone')
+    .eq('id', input.person_id)
+    .eq('org_id', club.id)
+    .maybeSingle();
+  const person = personRow as Pick<Person, 'id' | 'first_name' | 'last_name' | 'email' | 'phone'> | null;
+  if (!person) backWith(back, 'error', 'Person not found.');
+  if (!person.email) backWith(back, 'error', 'Add the candidate’s email address first. Zinc emails them a link.');
+
+  let credentials;
+  try {
+    credentials = await getZincCredentials(club.id);
+  } catch (error) {
+    backWith(back, 'error', zincMessage(error));
+  }
+  if (!credentials?.packageId || !credentials.packageName) {
+    backWith(back, 'error', 'Zinc isn’t set up yet. The club owner can connect it in Team & access.');
+  }
+
+  // Claim first, so two clicks (or two tabs) can't send two requests.
+  const { data: claim, error: claimError } = await supabase
+    .from('screening_requests')
+    .insert({
+      org_id: club.id,
+      person_id: person.id,
+      package_id: credentials.packageId,
+      package_name: credentials.packageName,
+    })
+    .select('id')
+    .single();
+  if (claimError) {
+    backWith(back, 'error', claimError.code === '23505'
+      ? 'There’s already a background check in progress for this person.'
+      : friendlyError(claimError));
+  }
+
+  let providerId: string;
+  try {
+    providerId = await createRequest(credentials.apiKey, {
+      packageId: credentials.packageId,
+      email: person.email,
+      firstName: person.first_name,
+      lastName: person.last_name,
+      phone: person.phone,
+      callbackUrl: `${env.siteUrl}/api/zinc/webhook/${claim.id}`,
+    });
+  } catch (error) {
+    // Only withdraw the claim when Zinc definitely didn't create anything.
+    if (error instanceof ZincError && error.definite) {
+      await supabase.from('screening_requests').delete().eq('id', claim.id);
+    }
+    backWith(back, 'error', zincMessage(error));
+  }
+
+  try {
+    await recordScreening(claim.id, providerId, { status: 'pending', statusV2: 'requested' });
+  } catch {
+    backWith(back, 'error', 'Zinc accepted the request but Onside Hub couldn’t link it. Press Refresh shortly.');
+  }
+
+  // Show the DBS and right-to-work checks as requested (only if nothing has happened yet).
+  await supabase
+    .from('checks')
+    .update({ status: 'requested', method: `Requested through Zinc (${credentials.packageName})`.slice(0, 200) })
+    .eq('person_id', person.id)
+    .in('type', ['dbs', 'barred_list', 'right_to_work'])
+    .eq('status', 'pending');
+
+  revalidatePath(back);
+  backWith(back, 'notice', `Zinc has emailed ${person.email} to start their checks.`);
+}
+
+export async function refreshBackgroundCheck(form: FormData) {
+  const { club, back, screening } = await loadScreening(form);
+  if (!screening.provider_request_id) backWith(back, 'error', 'Zinc never confirmed this request. Check in Zinc, then cancel it here.');
+  try {
+    await syncScreening(screening.id, club.id, screening.provider_request_id);
+  } catch (error) {
+    backWith(back, 'error', zincMessage(error));
+  }
+  revalidatePath(back);
+  backWith(back, 'notice', 'Updated from Zinc.');
+}
+
+export async function cancelBackgroundCheck(form: FormData) {
+  const { supabase, club, back, screening } = await loadScreening(form);
+
+  if (!screening.provider_request_id) {
+    // Zinc never confirmed it, so there's nothing to cancel there.
+    const { error } = await supabase.from('screening_requests').delete().eq('id', screening.id);
+    if (error) backWith(back, 'error', friendlyError(error));
+    revalidatePath(back);
+    backWith(back, 'notice', 'Request removed.');
+  }
+
+  try {
+    const credentials = await getZincCredentials(club.id);
+    if (!credentials) throw new ZincError('Zinc isn’t connected for this club.');
+    await cancelRequest(credentials.apiKey, screening.provider_request_id);
+    await recordScreening(screening.id, screening.provider_request_id, { status: 'cancelled', statusV2: 'cancelled' });
+  } catch (error) {
+    backWith(back, 'error', zincMessage(error));
+  }
+  revalidatePath(back);
+  backWith(back, 'notice', 'Background check cancelled in Zinc.');
+}
+
+/** Saves Zinc's PDF report to the person's documents (HR-only document type). */
+export async function saveZincReport(form: FormData) {
+  const { supabase, club, back, screening, input } = await loadScreening(form);
+  if (!screening.provider_request_id) backWith(back, 'error', 'There’s no Zinc report for this request.');
+
+  let pdf: Uint8Array<ArrayBuffer>;
+  try {
+    const credentials = await getZincCredentials(club.id);
+    if (!credentials) throw new ZincError('Zinc isn’t connected for this club.');
+    pdf = await fetchReportPdf(credentials.apiKey, screening.provider_request_id);
+  } catch (error) {
+    backWith(back, 'error', zincMessage(error));
+  }
+  if (pdf.byteLength > 10 * 1024 * 1024) backWith(back, 'error', 'The Zinc report is over 10 MB. Download it from Zinc instead.');
+
+  const path = `${club.id}/${input.person_id}/${crypto.randomUUID()}`;
+  const storage = supabase.storage.from('people-documents');
+  const upload = await storage.upload(path, pdf, { contentType: 'application/pdf', upsert: false });
+  if (upload.error) backWith(back, 'error', 'The report couldn’t be saved. Please try again.');
+
+  const { error } = await supabase.from('documents').insert({
+    org_id: club.id,
+    person_id: input.person_id,
+    kind: 'screening_report',
+    storage_path: path,
+    file_name: `Zinc report ${new Date().toISOString().slice(0, 10)}.pdf`,
+    mime_type: 'application/pdf',
+    size_bytes: pdf.byteLength,
+    sha256: await sha256Hex(pdf),
+  });
+  if (error) {
+    await storage.remove([path]);
+    backWith(back, 'error', friendlyError(error));
+  }
+  revalidatePath(back);
+  backWith(back, 'notice', 'Zinc report saved to documents.');
+}
+
+/**
+ * HR has reviewed Zinc's result and records the DBS check with the certificate
+ * details Zinc returned. This is a deliberate HR decision, not automatic.
+ */
+export async function recordDbsFromZinc(form: FormData) {
+  const { supabase, club, back, screening, input } = await loadScreening(form);
+  if (!screening.dbs_certificate_number || !screening.dbs_issued_on) {
+    backWith(back, 'error', 'Zinc hasn’t returned DBS certificate details for this request.');
+  }
+  if (screening.result === 'consider') {
+    backWith(back, 'error', 'Zinc flagged this result for consideration. Review the report and record the check yourself.');
+  }
+
+  const { error } = await supabase
+    .from('checks')
+    .update({
+      status: 'verified',
+      checked_on: screening.dbs_issued_on,
+      reference: screening.dbs_certificate_number,
+      method: `${screening.dbs_level ? `${screening.dbs_level[0]!.toUpperCase()}${screening.dbs_level.slice(1)} ` : ''}DBS returned through Zinc and reviewed by HR`,
+    })
+    .eq('person_id', input.person_id)
+    .eq('org_id', club.id)
+    .eq('type', 'dbs');
+  if (error) backWith(back, 'error', friendlyError(error));
+  revalidatePath(back);
+  backWith(back, 'notice', 'DBS check recorded from Zinc. Remember the children’s barred list check if it was part of the package.');
+}

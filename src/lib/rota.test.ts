@@ -1,0 +1,32 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { durationText, lastEndedPeriod, minutesBetween, payPeriod, payrollCsv, periodRange } from './rota.ts';
+
+test('pay periods run from the 26th to the 25th', () => {
+  assert.equal(payPeriod('2026-11-25'), '2026-11');
+  assert.equal(payPeriod('2026-11-26'), '2026-12');
+  assert.equal(payPeriod('2026-12-26'), '2027-01');
+  assert.deepEqual(periodRange('2027-01'), { start: '2026-12-26', end: '2027-01-25' });
+  assert.equal(lastEndedPeriod('2026-12-06'), '2026-11');
+});
+
+test('times', () => {
+  assert.equal(minutesBetween('07:30:00', '08:45:00'), 75);
+  assert.equal(durationText(165), '2h 45m');
+  assert.equal(durationText(60), '1h');
+  assert.equal(durationText(30), '30m');
+  assert.equal(durationText(0), '0m');
+});
+
+test('payroll CSV is sorted, protected against formulas and in pounds', () => {
+  const csv = payrollCsv('2026-11', [
+    { person_name: 'Sam Smith', shift_date: '2026-11-12', site_name: 'Brookhurst', label: 'Kids Club', basis: 'hourly',
+      hourly_pence: 1250, worked_minutes: 180, break_minutes: 15, amount_pence: 3438, reason: null },
+    { person_name: '=Alex', shift_date: '2026-11-10', site_name: 'Brookhurst', label: 'Kids Club', basis: 'hourly',
+      hourly_pence: 1250, worked_minutes: 120, break_minutes: 0, amount_pence: 2500, reason: 'Stayed late' },
+  ]);
+  const rows = csv.trim().split('\r\n');
+  assert.equal(rows.length, 3);
+  assert.match(rows[1]!, /^"2026-11","'=Alex"/);
+  assert.match(rows[2]!, /"2.75","34.38",""$/);
+});

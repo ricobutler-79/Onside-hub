@@ -1,0 +1,324 @@
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
+import { FileText, Lock, Upload } from 'lucide-react';
+import { HubShell } from '@/components/hub-shell';
+import { BackLink, Field, Flash, PageHeading, Panel, Pill, param, type PageProps } from '@/components/ui';
+import { ADMIN_ROLES, isHr, requireMember } from '@/lib/auth';
+import {
+  checkStatusLabels,
+  checkTone,
+  checkTypeLabels,
+  documentKindLabels,
+  formatDate,
+  mandatoryChecks,
+  outcomeLabels,
+  personStatusLabels,
+  restrictedDocuments,
+  stageLabels,
+  workAreaLabels,
+} from '@/lib/labels';
+import type { Application, Check, CheckStatus, DocumentRecord, Person, Vacancy } from '@/lib/types';
+import { deleteDocument, startApplication, updateCheck, updatePerson, uploadDocument } from '../actions';
+import { PersonFields } from '../person-fields';
+import type { ScreeningRow } from '@/lib/zinc-labels';
+import { BackgroundChecks } from './background-checks';
+import { AgreementsPanel } from './agreements-panel';
+import type { DocumentTemplate, SignatureRequest } from '@/lib/types';
+
+export const metadata = { title: 'Person' };
+
+type Params = { club: string; personId: string };
+
+export default async function PersonPage({ params, searchParams }: PageProps<Params>) {
+  const { club: slug, personId } = await params;
+  const query = await searchParams;
+  const { supabase, club, role, email, finance, operations } = await requireMember(slug, ADMIN_ROLES);
+  const hr = isHr(role);
+
+  const [
+    personResult, checksResult, documentsResult, applicationsResult, vacanciesResult, screeningResult, zincResult,
+    signaturesResult, templatesResult,
+  ] = await Promise.all([
+    supabase.from('people').select('*').eq('org_id', club.id).eq('id', personId).maybeSingle(),
+    supabase.from('checks').select('*').eq('person_id', personId).order('type'),
+    supabase.from('documents').select('*').eq('person_id', personId).order('uploaded_at', { ascending: false }),
+    supabase
+      .from('applications')
+      .select('id, stage, outcome, start_approved_at, created_at, vacancies ( title )')
+      .eq('person_id', personId)
+      .order('created_at', { ascending: false }),
+    supabase.from('vacancies').select('id, title').eq('org_id', club.id).eq('is_open', true).order('title'),
+    // Both return nothing for recruiters: row level security keeps them HR-only.
+    supabase.from('screening_requests').select('*').eq('person_id', personId).order('requested_at', { ascending: false }),
+    supabase.from('zinc_connections').select('package_name').eq('org_id', club.id).maybeSingle(),
+    supabase.from('signature_requests').select('id, title, version, status, sent_at')
+      .eq('person_id', personId).order('sent_at', { ascending: false }),
+    supabase.from('document_templates').select('id, title, kind, body, version')
+      .eq('org_id', club.id).eq('is_active', true).order('title'),
+  ]);
+
+  const person = personResult.data as Person | null;
+  if (!person) notFound();
+  const checks = (checksResult.data ?? []) as Check[];
+  const documents = (documentsResult.data ?? []) as DocumentRecord[];
+  const applications = (applicationsResult.data ?? []) as (Application & { vacancies: { title: string } | null })[];
+  const vacancies = (vacanciesResult.data ?? []) as Pick<Vacancy, 'id' | 'title'>[];
+  const screenings = (screeningResult.data ?? []) as ScreeningRow[];
+  const zincPackage = (zincResult.data as { package_name: string | null } | null)?.package_name ?? null;
+  type RequestRow = Pick<SignatureRequest, 'id' | 'title' | 'version' | 'status' | 'sent_at'>;
+  type TemplateRow = Pick<DocumentTemplate, 'id' | 'title' | 'kind' | 'body' | 'version'>;
+  const signatures = (signaturesResult.data ?? []) as RequestRow[];
+  const templates = (templatesResult.data ?? []) as TemplateRow[];
+  const chosenTemplate = templates.find((t) => t.id === param(query.send));
+  const base = `/${club.slug}/people/${person.id}`;
+
+  // Recruiters can move a check along; only HR can verify or waive one.
+  const statusOptions: CheckStatus[] = hr
+    ? ['pending', 'requested', 'needs_action', 'verified', 'not_required']
+    : ['pending', 'requested', 'needs_action'];
+
+  return (
+    <HubShell club={club} role={role} email={email} finance={finance} operations={operations} section="people">
+      <BackLink href={`/${club.slug}/people`}>All people</BackLink>
+      <PageHeading
+        eyebrow={personStatusLabels[person.status]}
+        title={`${person.first_name} ${person.last_name}`}
+        description={[person.work_area && workAreaLabels[person.work_area], person.setting].filter(Boolean).join(' · ')}
+      />
+      <Flash notice={param(query.notice)} error={param(query.error)} />
+
+      <div className="grid-sidebar">
+        <div>
+          <Panel
+            title="Safer-recruitment checks"
+            description={hr ? 'You can verify checks.' : 'An HR manager or owner verifies checks.'}
+          >
+            <div className="table-scroll">
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>Check</th>
+                    <th>Status</th>
+                    <th>Checked</th>
+                    <th>Review by</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {checks.map((check) => {
+                    const locked = !hr && (check.status === 'verified' || check.status === 'not_required');
+                    return (
+                      <tr key={check.id}>
+                        <td>
+                          {checkTypeLabels[check.type]}
+                          {mandatoryChecks.has(check.type) && <small>Always required</small>}
+                          {check.method && <small>{check.method}</small>}
+                          {check.reference && <small>Ref: {check.reference}</small>}
+                          {locked ? (
+                            <small><Lock size={12} aria-hidden="true" /> Only HR can change this</small>
+                          ) : (
+                            <details className="inline-edit">
+                              <summary>Update</summary>
+                              <form className="form" action={updateCheck}>
+                                <input type="hidden" name="club" value={club.slug} />
+                                <input type="hidden" name="person_id" value={person.id} />
+                                <input type="hidden" name="check_id" value={check.id} />
+                                <div className="form-row">
+                                  <Field label="Status">
+                                    <select name="status" defaultValue={check.status}>
+                                      {statusOptions
+                                        .filter((s) => s !== 'not_required' || !mandatoryChecks.has(check.type))
+                                        .map((s) => (
+                                          <option key={s} value={s}>{checkStatusLabels[s]}</option>
+                                        ))}
+                                    </select>
+                                  </Field>
+                                  <Field label="Date checked">
+                                    <input name="checked_on" type="date" defaultValue={check.checked_on ?? ''} />
+                                  </Field>
+                                </div>
+                                <div className="form-row">
+                                  <Field label="How it was checked" hint="e.g. Passport seen in person">
+                                    <input name="method" defaultValue={check.method ?? ''} maxLength={200} />
+                                  </Field>
+                                  <Field label="Reference" hint="e.g. DBS certificate number">
+                                    <input name="reference" defaultValue={check.reference ?? ''} maxLength={120} />
+                                  </Field>
+                                </div>
+                                <Field label="Review by">
+                                  <input name="review_on" type="date" defaultValue={check.review_on ?? ''} />
+                                </Field>
+                                <Field label="Notes" hint="Needed if you mark a check not required. Don’t record medical or criminal details here.">
+                                  <textarea name="notes" defaultValue={check.notes ?? ''} maxLength={2000} />
+                                </Field>
+                                <div className="button-row">
+                                  <button className="button accent small" type="submit">Save check</button>
+                                </div>
+                              </form>
+                            </details>
+                          )}
+                        </td>
+                        <td><Pill tone={checkTone(check.status)}>{checkStatusLabels[check.status]}</Pill></td>
+                        <td>{formatDate(check.checked_on)}</td>
+                        <td>{formatDate(check.review_on)}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </Panel>
+
+          {hr && (
+            <AgreementsPanel
+              clubSlug={club.slug}
+              personId={person.id}
+              requests={signatures}
+              templates={templates}
+              chosen={chosenTemplate}
+              applications={applications
+                .filter((a) => a.outcome === 'active' || a.outcome === 'hired')
+                .map((a) => ({ id: a.id, label: `${a.vacancies?.title ?? 'General application'} (${formatDate(a.created_at)})` }))}
+            />
+          )}
+
+          <Panel
+            title="Documents"
+            description={hr ? undefined : 'Identity, right-to-work and DBS documents are visible to HR only.'}
+          >
+            {documents.length === 0 ? (
+              <p className="empty">No documents yet.</p>
+            ) : (
+              <table className="table">
+                <tbody>
+                  {documents.map((doc) => (
+                    <tr key={doc.id}>
+                      <td>
+                        <a href={`${base}/documents/${doc.id}`}>
+                          <FileText size={14} aria-hidden="true" /> {doc.file_name}
+                        </a>
+                        <small>
+                          {documentKindLabels[doc.kind]} · {Math.ceil(doc.size_bytes / 1024)} KB · {formatDate(doc.uploaded_at)}
+                        </small>
+                      </td>
+                      <td>
+                        {hr && (
+                          <form action={deleteDocument}>
+                            <input type="hidden" name="club" value={club.slug} />
+                            <input type="hidden" name="person_id" value={person.id} />
+                            <input type="hidden" name="document_id" value={doc.id} />
+                            <button className="button secondary small" type="submit">Delete</button>
+                          </form>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+            <form className="form panel-body" action={uploadDocument}>
+              <input type="hidden" name="club" value={club.slug} />
+              <input type="hidden" name="person_id" value={person.id} />
+              <div className="form-row">
+                <Field label="Kind of document">
+                  <select name="kind" required defaultValue="">
+                    <option value="" disabled>Choose…</option>
+                    {Object.entries(documentKindLabels).map(([value, label]) => (
+                      <option key={value} value={value}>
+                        {label}
+                        {restrictedDocuments.has(value as DocumentRecord['kind']) ? ' (HR only)' : ''}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label="File" hint="PDF, JPEG, PNG or HEIC, up to 10 MB">
+                  <input name="file" type="file" accept=".pdf,.jpg,.jpeg,.png,.heic,application/pdf,image/*" required />
+                </Field>
+              </div>
+              <div className="button-row">
+                <button className="button secondary small" type="submit">
+                  <Upload size={14} aria-hidden="true" /> Upload
+                </button>
+              </div>
+            </form>
+          </Panel>
+        </div>
+
+        <div>
+          {hr && (
+            <BackgroundChecks
+              clubSlug={club.slug}
+              personId={person.id}
+              personName={person.first_name}
+              personEmail={person.email}
+              packageName={zincPackage}
+              requests={screenings}
+              dbsAlreadyVerified={checks.some((c) => c.type === 'dbs' && c.status === 'verified')}
+            />
+          )}
+          <Panel title="Details">
+            <div className="panel-body">
+              <dl className="facts">
+                <dt>Email</dt><dd>{person.email ?? '—'}</dd>
+                <dt>Phone</dt><dd>{person.phone ?? '—'}</dd>
+                <dt>Start date</dt><dd>{formatDate(person.start_date)}</dd>
+              </dl>
+              <details className="inline-edit">
+                <summary>Edit details</summary>
+                <form className="form" action={updatePerson}>
+                  <input type="hidden" name="club" value={club.slug} />
+                  <input type="hidden" name="person_id" value={person.id} />
+                  <PersonFields person={person} />
+                  <Field label="Status">
+                    <select name="status" defaultValue={person.status}>
+                      {Object.entries(personStatusLabels).map(([value, label]) => (
+                        <option key={value} value={value}>{label}</option>
+                      ))}
+                    </select>
+                  </Field>
+                  <button className="button accent small" type="submit">Save details</button>
+                </form>
+              </details>
+            </div>
+          </Panel>
+
+          <Panel title="Recruitment">
+            {applications.length > 0 && (
+              <table className="table">
+                <tbody>
+                  {applications.map((app) => (
+                    <tr key={app.id}>
+                      <td>
+                        <Link href={`/${club.slug}/recruitment/${app.id}`}>
+                          {app.vacancies?.title ?? 'General application'}
+                        </Link>
+                        <small>{stageLabels[app.stage]}</small>
+                      </td>
+                      <td>
+                        <Pill tone={app.start_approved_at ? 'good' : 'info'}>
+                          {app.start_approved_at ? 'Cleared to start' : outcomeLabels[app.outcome]}
+                        </Pill>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+            <form className="form panel-body" action={startApplication}>
+              <input type="hidden" name="club" value={club.slug} />
+              <input type="hidden" name="person_id" value={person.id} />
+              <Field label="Vacancy">
+                <select name="vacancy_id" defaultValue="">
+                  <option value="">General application</option>
+                  {vacancies.map((v) => (
+                    <option key={v.id} value={v.id}>{v.title}</option>
+                  ))}
+                </select>
+              </Field>
+              <button className="button accent small" type="submit">Start recruitment</button>
+            </form>
+          </Panel>
+        </div>
+      </div>
+    </HubShell>
+  );
+}

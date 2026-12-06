@@ -1,0 +1,227 @@
+import { HubShell } from '@/components/hub-shell';
+import { Field, Flash, PageHeading, Panel, Pill, param, type PageProps } from '@/components/ui';
+import { requireMember } from '@/lib/auth';
+import { formatDate, roleLabels } from '@/lib/labels';
+import type { Role } from '@/lib/types';
+import { getZincCredentials, listPackages, type ZincPackage } from '@/lib/zinc';
+import { env } from '@/lib/env';
+import {
+  changeRole,
+  chooseZincPackage,
+  connectZinc,
+  disconnectZinc,
+  inviteMember,
+  removeMember,
+  resetTwoStep,
+  setAccess,
+} from './actions';
+
+export const metadata = { title: 'Team & access' };
+
+type Member = { user_id: string; email: string; role: Role; can_finance: boolean; can_operations: boolean; added_at: string };
+
+const roleHelp: Record<Role, string> = {
+  owner: 'Everything, including team and access.',
+  hr_manager: 'Verifies checks, sees identity documents and safeguarding records, approves starts.',
+  recruiter: 'Manages applicants, references and recruitment steps. Can’t verify checks or see identity documents.',
+  staff: 'Can see their own record only.',
+};
+
+export default async function TeamPage({ params, searchParams }: PageProps<{ club: string }>) {
+  const { club: slug } = await params;
+  const query = await searchParams;
+  const { supabase, club, role, email, userId, finance, operations } = await requireMember(slug, ['owner']);
+
+  const { data } = await supabase.rpc('team_members', { p_org: club.id });
+  const members = (data ?? []) as Member[];
+
+  const { data: zincRow } = await supabase
+    .from('zinc_connections')
+    .select('package_id, package_name, connected_at')
+    .eq('org_id', club.id)
+    .maybeSingle();
+  const zinc = zincRow as { package_id: string | null; package_name: string | null; connected_at: string } | null;
+  let packages: ZincPackage[] = [];
+  let packageError: string | null = null;
+  if (zinc) {
+    try {
+      const credentials = await getZincCredentials(club.id);
+      packages = credentials ? await listPackages(credentials.apiKey) : [];
+    } catch {
+      packageError = 'Couldn’t load packages from Zinc. Check the API key is still valid.';
+    }
+  }
+  const hidden = <input type="hidden" name="club" value={club.slug} />;
+
+  return (
+    <HubShell club={club} role={role} email={email} finance={finance} operations={operations} section="team">
+      <PageHeading
+        tone="neutral"
+        eyebrow="Settings"
+        title="Team & access"
+        description="Everyone signs in with a password and an authenticator app."
+      />
+      <Flash notice={param(query.notice)} error={param(query.error)} />
+
+      <div className="grid-sidebar">
+        <Panel title={`${members.length} team member${members.length === 1 ? '' : 's'}`}>
+          <div className="table-scroll">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Person</th>
+                  <th>Role</th>
+                  <th>Extra access</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {members.map((m) => (
+                  <tr key={m.user_id}>
+                    <td>
+                      {m.email}
+                      <small>Added {formatDate(m.added_at)}</small>
+                    </td>
+                    <td>
+                      <form className="button-row" action={changeRole}>
+                        {hidden}
+                        <input type="hidden" name="user_id" value={m.user_id} />
+                        <label className="visually-hidden" htmlFor={`role-${m.user_id}`}>Role</label>
+                        <select id={`role-${m.user_id}`} name="role" defaultValue={m.role}>
+                          {Object.entries(roleLabels).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                        </select>
+                        <button className="button secondary small" type="submit">Save</button>
+                      </form>
+                    </td>
+                    <td>
+                      {m.role === 'owner' ? (
+                        <Pill tone="good">Everything</Pill>
+                      ) : (
+                        <div className="button-row">
+                          {(['finance', 'operations'] as const).map((area) => {
+                            const allowed = area === 'finance' ? m.can_finance : m.can_operations;
+                            return (
+                              <form key={area} action={setAccess}>
+                                {hidden}
+                                <input type="hidden" name="user_id" value={m.user_id} />
+                                <input type="hidden" name="area" value={area} />
+                                <input type="hidden" name="allowed" value={allowed ? 'false' : 'true'} />
+                                <button className={`button small ${allowed ? 'accent' : 'secondary'}`} type="submit"
+                                  title={area === 'finance' ? 'Franchises, profit share and payroll' : 'Pulse and the rota'}>
+                                  {area === 'finance' ? 'Finance' : 'Operations'}: {allowed ? 'on' : 'off'}
+                                </button>
+                              </form>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </td>
+                    <td>
+                      {m.user_id === userId ? (
+                        <Pill>You</Pill>
+                      ) : (
+                        <div className="button-row">
+                          <form action={resetTwoStep}>
+                            {hidden}
+                            <input type="hidden" name="user_id" value={m.user_id} />
+                            <button className="button secondary small" type="submit">Reset two-step</button>
+                          </form>
+                          <form action={removeMember}>
+                            {hidden}
+                            <input type="hidden" name="user_id" value={m.user_id} />
+                            <button className="button secondary small" type="submit">Remove</button>
+                          </form>
+                        </div>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Panel>
+
+        <div>
+          <Panel title="Invite someone">
+            <form className="form panel-body" action={inviteMember}>
+              {hidden}
+              <Field label="Email">
+                <input name="email" type="email" maxLength={254} required />
+              </Field>
+              <Field label="Role">
+                <select name="role" defaultValue="recruiter">
+                  {Object.entries(roleLabels).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                </select>
+              </Field>
+              <button className="button accent" type="submit">Send invitation</button>
+            </form>
+          </Panel>
+          <Panel
+            title="Zinc background checks"
+            description={zinc ? `Connected ${formatDate(zinc.connected_at)}` : 'Send DBS, right to work and other checks through Zinc.'}
+          >
+            <div className="panel-body form">
+              {!zinc ? (
+                <form className="form" action={connectZinc}>
+                  {hidden}
+                  <Field label="Zinc API key" hint="In Zinc: Company settings → API keys">
+                    <input name="api_key" type="password" autoComplete="off" minLength={16} maxLength={500} required />
+                  </Field>
+                  <Field label="Webhook signing token" hint="Zinc supplies this. Ask integrations@zincwork.com if you don’t have one.">
+                    <input name="signing_secret" type="password" autoComplete="off" minLength={16} maxLength={500} required />
+                  </Field>
+                  <p className="small muted">Both are stored encrypted and are never shown again.</p>
+                  <button className="button accent" type="submit">Connect Zinc</button>
+                </form>
+              ) : (
+                <>
+                  {packageError && <p className="callout warn">{packageError}</p>}
+                  <form className="form" action={chooseZincPackage}>
+                    {hidden}
+                    <Field label="Package for new background checks">
+                      <select name="package_id" defaultValue={zinc.package_id ?? ''} required>
+                        <option value="" disabled>Choose…</option>
+                        {packages.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                      </select>
+                    </Field>
+                    <button className="button secondary small" type="submit">Save package</button>
+                  </form>
+                  <p className="small muted">
+                    Zinc sends updates to {env.siteUrl}/api/zinc/webhook/… automatically.
+                  </p>
+                  <details className="inline-edit">
+                    <summary>Replace keys or disconnect</summary>
+                    <form className="form" action={connectZinc}>
+                      {hidden}
+                      <Field label="New API key">
+                        <input name="api_key" type="password" autoComplete="off" minLength={16} maxLength={500} required />
+                      </Field>
+                      <Field label="New webhook signing token">
+                        <input name="signing_secret" type="password" autoComplete="off" minLength={16} maxLength={500} required />
+                      </Field>
+                      <button className="button secondary small" type="submit">Replace keys</button>
+                    </form>
+                    <form className="spaced-top" action={disconnectZinc}>
+                      {hidden}
+                      <button className="button danger small" type="submit">Disconnect Zinc</button>
+                    </form>
+                  </details>
+                </>
+              )}
+            </div>
+          </Panel>
+          <Panel title="What each role can do" description="Extra access can be added to any role: Finance (franchises, profit share, payroll) and Operations (Pulse, rota).">
+            <dl className="facts panel-body">
+              {(Object.keys(roleHelp) as Role[]).map((r) => (
+                <div key={r} className="contents">
+                  <dt>{roleLabels[r]}</dt>
+                  <dd>{roleHelp[r]}</dd>
+                </div>
+              ))}
+            </dl>
+          </Panel>
+        </div>
+      </div>
+    </HubShell>
+  );
+}

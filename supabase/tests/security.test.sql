@@ -1,0 +1,865 @@
+-- Security tests for the database rules.
+-- Run against a disposable database:  npm run test:db
+-- Each block switches to a test user, tries something, and fails loudly if the
+-- outcome is not what the rules promise. Everything is rolled back at the end.
+
+\set ON_ERROR_STOP on
+\o /dev/null
+begin;
+
+create schema tests;
+grant usage on schema tests to anon, authenticated, service_role;
+
+-- Become a user. aal2 = passed two-step sign-in.
+create function tests.login(p_user uuid, p_aal text default 'aal2') returns void
+language plpgsql as $$
+begin
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', p_user, 'role', 'authenticated', 'aal', p_aal)::text, true);
+end $$;
+
+create function tests.fails(p_sql text, p_expected text) returns void
+language plpgsql as $$
+begin
+  begin
+    execute p_sql;
+  exception when others then
+    if sqlerrm ilike '%' || p_expected || '%' then return; end if;
+    raise exception 'Expected error containing "%" but got "%" from: %', p_expected, sqlerrm, p_sql;
+  end;
+  raise exception 'Expected an error containing "%" but it succeeded: %', p_expected, p_sql;
+end $$;
+
+create function tests.equals(p_sql text, p_expected bigint, p_label text) returns void
+language plpgsql as $$
+declare v bigint;
+begin
+  execute p_sql into v;
+  if v is distinct from p_expected then
+    raise exception 'FAIL %: expected %, got %', p_label, p_expected, v;
+  end if;
+  raise notice 'ok - %', p_label;
+end $$;
+
+grant execute on all functions in schema tests to anon, authenticated, service_role;
+
+-- Test users
+insert into auth.users (id, email) values
+  ('00000000-0000-0000-0000-00000000000a', 'owner@club-a.test'),
+  ('00000000-0000-0000-0000-00000000000b', 'hr@club-a.test'),
+  ('00000000-0000-0000-0000-00000000000c', 'recruiter@club-a.test'),
+  ('00000000-0000-0000-0000-00000000000d', 'staff@club-a.test'),
+  ('00000000-0000-0000-0000-00000000000e', 'owner@club-b.test'),
+  ('00000000-0000-0000-0000-00000000000f', 'alex@applicant.test');
+
+\set owner   '''00000000-0000-0000-0000-00000000000a''::uuid'
+\set hr      '''00000000-0000-0000-0000-00000000000b''::uuid'
+\set recr    '''00000000-0000-0000-0000-00000000000c''::uuid'
+\set staff   '''00000000-0000-0000-0000-00000000000d''::uuid'
+\set outsider '''00000000-0000-0000-0000-00000000000e''::uuid'
+\set applicant '''00000000-0000-0000-0000-00000000000f''::uuid'
+
+set local role authenticated;
+
+-- ---------------------------------------------------------------- clubs ----
+select tests.login(:owner, 'aal1');
+select tests.fails($$ select public.create_organisation('Club A', 'club-a') $$, 'two-step');
+
+select tests.login(:owner);
+create temp table ids as select public.create_organisation('Club A', 'club-a') as org_a;
+insert into public.memberships (org_id, user_id, role)
+  select org_a, :hr, 'hr_manager'::public.org_role from ids union all
+  select org_a, :recr, 'recruiter' from ids union all
+  select org_a, :staff, 'staff' from ids;
+
+select tests.login(:outsider);
+select public.create_organisation('Club B', 'club-b');
+select tests.equals($$ select count(*) from public.organisations $$, 1, 'outsider only sees their own club');
+
+select tests.login(:owner);
+select tests.fails(format($$ delete from public.memberships where user_id = %L $$, :owner), 'at least one owner');
+
+select tests.login(:recr);
+select tests.fails(format($$ insert into public.memberships (org_id, user_id, role)
+  select org_a, %L, 'owner' from ids $$, :outsider), 'row-level security');
+
+-- --------------------------------------------------------------- people ----
+select tests.login(:recr);
+insert into public.people (org_id, first_name, last_name, email, work_area)
+  select org_a, 'Sam', 'Example', 'sam@example.test', 'wraparound' from ids;
+alter table ids add column person uuid;
+update ids set person = (select id from public.people where email = 'sam@example.test');
+
+select tests.equals($$ select count(*) from public.checks c join ids on c.person_id = ids.person $$, 12,
+  'a new person gets all 12 checks');
+
+select tests.login(:recr, 'aal1');
+select tests.equals($$ select count(*) from public.people $$, 0,
+  'a recruiter without two-step sign-in sees nobody');
+
+select tests.login(:outsider);
+select tests.equals($$ select count(*) from public.people $$, 0, 'another club sees nobody');
+select tests.fails($$ insert into public.people (org_id, first_name, last_name)
+  select org_a, 'X', 'Y' from ids $$, 'row-level security');
+
+select tests.login(:staff);
+select tests.equals($$ select count(*) from public.people $$, 0, 'staff do not see other people');
+
+-- --------------------------------------------------------------- checks ----
+select tests.login(:recr);
+select tests.fails($$ update public.checks set status = 'verified', checked_on = current_date
+  where type = 'identity' and person_id = (select person from ids) $$, 'Only an HR manager');
+update public.checks set status = 'requested' where type = 'dbs' and person_id = (select person from ids);
+
+select tests.login(:hr);
+select tests.fails($$ update public.checks set status = 'verified'
+  where type = 'identity' and person_id = (select person from ids) $$, 'date the check');
+select tests.fails($$ update public.checks set status = 'not_required', notes = 'Not needed for this role'
+  where type = 'dbs' and person_id = (select person from ids) $$, 'always required');
+update public.checks set status = 'verified', checked_on = current_date, method = 'Passport seen in person'
+  where type = 'identity' and person_id = (select person from ids);
+select tests.equals(format($$ select count(*) from public.checks where type = 'identity'
+  and verified_by = %L and person_id = (select person from ids) $$, :hr), 1, 'verifier is recorded by the database');
+
+select tests.login(:recr);
+select tests.fails($$ update public.checks set status = 'pending'
+  where type = 'identity' and person_id = (select person from ids) $$, 'verified check');
+
+-- --------------------------------------------------------- applications ----
+select tests.login(:recr);
+insert into public.applications (org_id, person_id) select org_a, person from ids;
+alter table ids add column application uuid;
+update ids set application = (select id from public.applications limit 1);
+
+select tests.equals($$ select count(*) from public.application_tasks where application_id = (select application from ids) $$,
+  30, 'a new application gets the 30-step task list');
+select tests.fails($$ update public.applications set start_approved_at = now() where id = (select application from ids) $$,
+  'approve_start');
+select tests.fails($$ update public.application_tasks set status = 'done'
+  where key = 'vetting_review' and application_id = (select application from ids) $$, 'Only an HR manager');
+select tests.fails($$ update public.application_tasks set status = 'not_applicable'
+  where key = 'application_received' and application_id = (select application from ids) $$, 'cannot be marked not applicable');
+select tests.fails($$ update public.application_tasks set title = 'Skip me'
+  where key = 'application_received' and application_id = (select application from ids) $$, 'definition cannot be changed');
+select tests.fails($$ select public.approve_start((select application from ids)) $$, 'Only an HR manager');
+
+select tests.login(:hr);
+select tests.fails($$ select public.approve_start((select application from ids)) $$, 'Cannot approve yet');
+
+-- ----------------------------------------------------------- references ----
+select tests.login(:recr);
+insert into public.referee_requests (org_id, application_id, referee_name, referee_email)
+  select org_a, application, 'Ref ' || n, 'ref' || n || '@example.test' from ids, generate_series(1, 2) n;
+select tests.fails($$ update public.referee_requests set status = 'received', response = '{"x":1}' $$,
+  'referee link');
+
+create temp table tokens as
+  select r.id, public.issue_reference_link(r.id) as token from public.referee_requests r;
+grant select on tokens to anon;
+
+reset role;
+set local role anon;
+select set_config('request.jwt.claims', '{"role":"anon"}', true);
+select tests.fails($$ select * from public.referee_requests $$, 'permission denied');
+select tests.fails($$ select * from public.people $$, 'permission denied');
+select tests.equals($$ select count(*) from tokens where public.reference_form(token) ->> 'candidate' = 'Sam Example' $$,
+  2, 'referee link shows the candidate name');
+select tests.equals($$ select count(*) from public.reference_form(repeat('0', 64)) where reference_form is not null $$,
+  0, 'a made-up link shows nothing');
+select tests.equals($$ select count(*) from tokens where public.submit_reference(token, '{"suitable":"yes"}') $$,
+  2, 'referees can submit once');
+select tests.equals($$ select count(*) from tokens where public.submit_reference(token, '{"suitable":"no"}') $$,
+  0, 'a used link cannot be reused');
+reset role;
+set local role authenticated;
+
+select tests.login(:recr);
+select tests.fails($$ update public.referee_requests set status = 'verified' $$, 'Only an HR manager');
+
+-- ------------------------------------------- safeguarding and documents ----
+select tests.login(:hr);
+insert into public.safeguarding_declarations (org_id, application_id, has_disclosure, declared_on)
+  select org_a, application, false, current_date from ids;
+insert into public.documents (org_id, person_id, kind, storage_path, file_name, mime_type, size_bytes, sha256)
+  select org_a, person, 'identity'::public.document_kind, org_a || '/' || person || '/passport', 'passport.pdf', 'application/pdf', 1000, repeat('a', 64) from ids union all
+  select org_a, person, 'qualification', org_a || '/' || person || '/cert', 'cert.pdf', 'application/pdf', 1000, repeat('b', 64) from ids;
+select tests.fails($$ insert into public.documents (org_id, person_id, kind, storage_path, file_name, mime_type, size_bytes, sha256)
+  select org_a, person, 'other'::public.document_kind, 'elsewhere/file', 'x.pdf', 'application/pdf', 10, repeat('c', 64) from ids $$, 'check constraint');
+
+select tests.login(:recr);
+select tests.equals($$ select count(*) from public.safeguarding_declarations $$, 0, 'recruiters cannot read declarations');
+select tests.equals($$ select count(*) from public.documents $$, 1, 'recruiters cannot see identity documents');
+insert into storage.objects (bucket_id, name) select 'people-documents', org_a || '/' || person || '/passport' from ids;
+insert into storage.objects (bucket_id, name) select 'people-documents', org_a || '/' || person || '/cert' from ids;
+select tests.equals($$ select count(*) from storage.objects $$, 1, 'recruiters can only download unrestricted files');
+
+select tests.login(:outsider);
+select tests.fails($$ insert into storage.objects (bucket_id, name) select 'people-documents', org_a || '/x/y' from ids $$,
+  'row-level security');
+select tests.equals($$ select count(*) from storage.objects $$, 0, 'another club cannot download files');
+
+-- ------------------------------------------------------ approval end-to-end ----
+select tests.login(:hr);
+update public.referee_requests set status = 'verified', review_notes = 'Confirmed by phone';
+update public.application_tasks set status = 'done', result = case when decision then 'pass'::public.task_result else 'pending' end
+  where application_id = (select application from ids);
+update public.checks set status = 'verified', checked_on = current_date
+  where person_id = (select person from ids) and status <> 'verified';
+
+select tests.equals($$ select cardinality(public.start_blockers((select application from ids))) $$, 0, 'nothing blocks the start');
+select public.approve_start((select application from ids));
+select tests.equals($$ select count(*) from public.people where status = 'active' $$, 1, 'approved person becomes active');
+
+update public.checks set status = 'needs_action' where type = 'dbs' and person_id = (select person from ids);
+select tests.equals($$ select count(*) from public.applications where start_approved_at is null and approval_revoked_reason like 'DBS check changed to "needs action"%' $$,
+  1, 'clearance is withdrawn when the DBS check changes');
+
+-- ----------------------------------------------------------------- team ----
+select tests.login(:owner);
+select tests.equals($$ select count(*) from public.team_members((select org_a from ids)) $$, 4, 'owner sees the team');
+select tests.equals($$ select count(*) from ids where public.add_existing_member(org_a, 'nobody@example.test', 'recruiter') $$,
+  0, 'unknown emails are not added (an invitation is sent instead)');
+select tests.login(:hr);
+select tests.fails($$ select * from public.team_members((select org_a from ids)) $$, 'Only the club owner');
+select tests.fails(format($$ select public.add_existing_member(org_a, 'owner@club-b.test', 'owner') from ids $$), 'Only the club owner');
+
+
+-- ----------------------------------------------------------------- zinc ----
+select tests.login(:hr);
+select tests.fails($$ select public.connect_zinc(org_a, 'key-aaaaaaaaaaaaaaaaaaaa', 'sig-aaaaaaaaaaaaaaaaaaaa') from ids $$, 'Only the club owner');
+select tests.login(:owner);
+select public.connect_zinc(org_a, 'zinc-api-key-0123456789', 'zinc-signing-0123456789') from ids;
+select public.set_zinc_package(org_a, 'pkg_123', 'Enhanced DBS + Right to Work') from ids;
+select tests.fails($$ select * from public.zinc_credentials((select org_a from ids)) $$, 'permission denied');
+
+select tests.login(:hr);
+select tests.equals($$ select count(*) from public.zinc_connections where package_id = 'pkg_123' $$, 1, 'HR can see the Zinc package');
+select tests.fails($$ select * from public.zinc_credentials((select org_a from ids)) $$, 'permission denied');
+select tests.fails($$ select * from vault.decrypted_secrets $$, 'permission denied');
+select tests.fails($$ insert into public.screening_requests (org_id, person_id, package_id, package_name, status)
+  select org_a, person, 'pkg_123', 'Pkg', 'completed' from ids $$, 'only be recorded by Zinc');
+insert into public.screening_requests (org_id, person_id, package_id, package_name)
+  select org_a, person, 'pkg_123', 'Enhanced DBS + Right to Work' from ids;
+alter table ids add column screening uuid;
+update ids set screening = (select id from public.screening_requests limit 1);
+select tests.fails($$ insert into public.screening_requests (org_id, person_id, package_id, package_name)
+  select org_a, person, 'pkg_123', 'Again' from ids $$, 'duplicate key');
+select tests.fails($$ update public.screening_requests set status = 'completed', result = 'clear' $$, 'permission denied');
+select tests.equals($$ select count(*) from public.screening_requests where status is null $$, 1, 'HR cannot write Zinc results');
+select tests.fails($$ select public.apply_zinc_update(screening, repeat('a', 32), 'completed', 'all-clear', 'clear',
+  '[]', null, null, null, null) from ids $$, 'permission denied');
+
+select tests.login(:recr);
+select tests.equals($$ select count(*) from public.screening_requests $$, 0, 'recruiters cannot see background checks');
+select tests.equals($$ select count(*) from public.zinc_connections $$, 0, 'recruiters cannot see the Zinc connection');
+
+reset role;
+grant select on ids to service_role;
+set local role service_role;
+select set_config('request.jwt.claims', '{"role":"service_role"}', true);
+select tests.equals($$ select count(*) from public.zinc_credentials((select org_a from ids)) where api_key = 'zinc-api-key-0123456789' $$,
+  1, 'the server can read the club''s Zinc key');
+select public.apply_zinc_update(screening, 'AbCdEfGhIjKlMnOpQrStUvWxYz012345', 'completed', 'all-clear', 'clear',
+  '[{"type":"criminal-check","status":"clear"}]', null, '001234567890', '2026-11-30', 'enhanced') from ids;
+select tests.fails($$ select public.apply_zinc_update(screening, 'ZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ', 'completed', null, null,
+  null, null, null, null, null) from ids $$, 'does not match');
+reset role;
+set local role authenticated;
+
+select tests.login(:hr);
+select tests.equals($$ select count(*) from public.screening_requests where result = 'clear' and dbs_certificate_number = '001234567890' $$,
+  1, 'Zinc results recorded by the server are visible to HR');
+select tests.equals($$ select count(*) from public.checks c join ids on c.person_id = ids.person
+  where c.type = 'dbs' and c.status = 'verified' and c.verified_by is null $$, 0, 'Zinc never verifies a check by itself');
+insert into public.screening_requests (org_id, person_id, package_id, package_name)
+  select org_a, person, 'pkg_123', 'DBS renewal' from ids;
+select tests.equals($$ select count(*) from public.screening_requests $$, 2, 'a finished request does not block a renewal');
+delete from public.screening_requests where provider_request_id is not null;
+select tests.equals($$ select count(*) from public.screening_requests $$, 2, 'requests Zinc knows about cannot be deleted');
+
+
+-- ------------------------------------------------------ applicant portal ----
+select tests.login(:recr);
+insert into public.people (org_id, first_name, last_name, email)
+  select org_a, 'Alex', 'Applicant', 'alex@applicant.test' from ids;
+alter table ids add column alex uuid, add column alex_app uuid, add column alex_form uuid;
+update ids set alex = (select id from public.people where email = 'alex@applicant.test');
+select tests.fails(format($$ update public.people set user_id = %L where id = (select alex from ids) $$, :applicant),
+  'managed by Onside Hub');
+insert into public.applications (org_id, person_id) select org_a, alex from ids;
+update ids set alex_app = (select id from public.applications where person_id = (select alex from ids));
+insert into public.application_forms (org_id, application_id, person_id, role_title, club_name)
+  select org_a, alex_app, person, 'Playworker', 'Club A' from ids;   -- wrong person on purpose
+update ids set alex_form = (select id from public.application_forms where application_id = (select alex_app from ids));
+select tests.equals($$ select count(*) from public.application_forms where person_id = (select alex from ids) $$, 1,
+  'a form always belongs to the application''s own person');
+
+reset role;
+grant select on ids to service_role;
+set local role service_role;
+select set_config('request.jwt.claims', '{"role":"service_role"}', true);
+select public.link_person_login(alex, :applicant) from ids;
+select tests.equals($$ select count(*) from ids where public.is_team_email('hr@club-a.test') $$, 1, 'team emails are recognised');
+select tests.equals($$ select count(*) from ids where public.is_team_email('alex@applicant.test') $$, 0, 'applicant emails are not team emails');
+select tests.fails(format($$ select public.link_person_login(alex, %L) from ids $$, :staff), 'already linked');
+reset role;
+set local role authenticated;
+select tests.fails($$ select public.link_person_login((select alex from ids), auth.uid()) $$, 'permission denied');
+
+-- The applicant signs in by emailed link: no two-step, no club membership.
+select tests.login(:applicant, 'aal1');
+select tests.equals($$ select count(*) from public.people $$, 1, 'an applicant sees only their own person record');
+select tests.equals($$ select count(*) from public.application_forms $$, 1, 'an applicant sees only their own form');
+select tests.equals($$ select count(*) from public.applications $$, 1, 'an applicant sees their own application');
+select tests.equals($$ select count(*) from public.application_tasks $$, 0, 'an applicant cannot see recruitment steps');
+select tests.equals($$ select count(*) from public.referee_requests $$, 0, 'an applicant cannot see references');
+select tests.equals($$ select count(*) from public.documents $$, 0, 'an applicant cannot see documents');
+update public.application_forms set data = '{"statement":"I love sport"}';
+select tests.fails($$ update public.application_forms set status = 'accepted' $$, 'only submit');
+select tests.fails($$ update public.application_forms set role_title = 'Manager' $$, 'cannot be changed');
+select tests.fails($$ update public.application_forms set review_note = 'fine' $$, 'Only the club');
+update public.application_forms set status = 'submitted';
+select tests.equals($$ select count(*) from public.application_forms where submitted_at is not null $$, 1, 'submitting is time-stamped');
+select tests.fails($$ update public.application_forms set data = '{"statement":"changed"}' $$, 'can no longer be changed');
+select tests.fails($$ insert into public.safeguarding_declarations (org_id, application_id, has_disclosure, declared_on)
+  select org_a, alex_app, false, current_date from ids $$, 'row-level security');
+
+select tests.login(:recr);
+select tests.fails($$ update public.application_forms set data = '{}' where id = (select alex_form from ids) $$, 'Only the applicant');
+select tests.fails($$ update public.application_forms set status = 'changes_requested' where id = (select alex_form from ids) $$,
+  'what to change');
+update public.application_forms set status = 'changes_requested', review_note = 'Please explain the gap in 2024'
+  where id = (select alex_form from ids);
+
+select tests.login(:applicant, 'aal1');
+update public.application_forms set data = '{"statement":"I love sport","gaps":"Travelling"}', status = 'submitted';
+
+select tests.login(:recr);
+update public.application_forms set status = 'accepted' where id = (select alex_form from ids);
+update public.application_tasks set status = 'done', result = 'pass'
+  where application_id = (select alex_app from ids) and key = 'shortlist_decision';
+
+select tests.login(:applicant, 'aal1');
+select tests.fails($$ insert into public.safeguarding_declarations (org_id, application_id, has_disclosure, details, declared_on)
+  select org_a, alex_app, true, 'some details', current_date from ids $$, 'HR will contact you');
+insert into public.safeguarding_declarations (org_id, application_id, has_disclosure, declared_on)
+  select org_a, alex_app, true, current_date from ids;
+select tests.equals($$ select count(*) from public.safeguarding_declarations $$, 1, 'an applicant sees only their own declaration');
+
+select tests.login(:hr);
+select tests.equals($$ select count(*) from public.safeguarding_declarations where has_disclosure $$, 1, 'HR sees the applicant''s declaration');
+update public.application_tasks set status = 'done' where application_id = (select alex_app from ids) and key = 'safeguarding_declaration';
+select tests.login(:applicant, 'aal1');
+select tests.equals($$ select count(*) from ids where app.applicant_can_declare(alex_app) $$, 0,
+  'the declaration locks once HR has reviewed it');
+
+select tests.login(:outsider);
+select tests.equals($$ select count(*) from public.application_forms $$, 0, 'another club cannot see application forms');
+
+
+-- ------------------------------------------------- contracts & signatures ----
+select tests.login(:hr);
+insert into public.document_templates (org_id, kind, title, body, requires_countersign)
+  select org_a, 'contract', 'Employment contract', E'# Your details\n\nDear {{firstName}}, you join {{club}} as {{role}} at £{{pay}} an hour.', true from ids;
+alter table ids add column contract_t uuid, add column contract_r uuid, add column policy_t uuid, add column policy_r uuid;
+update ids set contract_t = (select id from public.document_templates where kind = 'contract');
+select tests.fails($$ update public.document_templates set body = 'changed' $$, 'new version');
+select tests.fails($$ select public.send_document(contract_t, alex, alex_app, '{"role":"Playworker"}') from ids $$, 'Fill in: pay');
+select tests.fails($$ select public.send_document(contract_t, alex, alex_app, '{"role":"{{pay}}","pay":"11.50"}') from ids $$, 'not allowed');
+update ids set contract_r = (select public.send_document(contract_t, alex, alex_app,
+  '{"role":"Playworker","pay":"11.50","firstName":"Someone else"}') from ids);
+select tests.equals($$ select count(*) from public.signature_requests
+  where body like '%Dear Alex, you join Club A as Playworker at £11.50 an hour.%'
+    and document_sha256 = encode(extensions.digest(convert_to(body, 'UTF8'), 'sha256'), 'hex') $$,
+  1, 'the document is filled in and fingerprinted by the database (record values win)');
+select tests.fails($$ select public.send_document(contract_t, alex, alex_app, '{"role":"Playworker","pay":"11.50"}') from ids $$,
+  'already waiting');
+
+select tests.login(:recr);
+select tests.equals($$ select count(*) from public.signature_requests $$, 0, 'recruiters cannot see contracts');
+select tests.equals($$ select count(*) from public.document_templates $$, 0, 'recruiters cannot see templates');
+select tests.fails($$ select public.send_document(contract_t, alex, alex_app, '{}') from ids $$, 'Only an HR manager');
+
+select tests.login(:applicant, 'aal1');
+select tests.equals($$ select count(*) from public.signature_requests $$, 1, 'the applicant sees the contract sent to them');
+select tests.fails($$ select public.sign_document(contract_r, 'Alex Applicant', false) from ids $$, 'Confirm the statement');
+select tests.fails($$ select public.sign_document(contract_r, 'A Applicant', true) from ids $$, 'exactly as it appears');
+select tests.fails($$ update public.signature_requests set status = 'completed' $$, 'permission denied');
+select public.sign_document(contract_r, '  alex   APPLICANT ', true, '203.0.113.9', 'Test browser') from ids;
+select tests.equals($$ select count(*) from public.signature_requests where status = 'awaiting_employer' and employee_ip = '203.0.113.9' $$,
+  1, 'employee signature recorded; contract waits for the employer');
+select tests.fails($$ select public.sign_document(contract_r, 'Alex Applicant', true) from ids $$, 'isn''t waiting');
+
+select tests.login(:recr);
+select tests.fails($$ select public.sign_document(contract_r, 'Rec Ruiter', true) from ids $$, 'Document not found');
+select tests.login(:hr);
+select public.sign_document(contract_r, 'Helen HR', true) from ids;
+select tests.equals($$ select count(*) from public.signature_requests where status = 'completed' and employer_name = 'Helen HR' $$,
+  1, 'HR countersigns the contract');
+select tests.equals($$ select count(*) from public.application_tasks
+  where application_id = (select alex_app from ids) and key = 'contract_complete' and status = 'done' $$,
+  1, 'a signed contract ticks the contract step');
+
+-- New version replaces the old one.
+insert into public.document_templates (org_id, family_id, kind, title, body, requires_countersign)
+  select org_a, (select family_id from public.document_templates where id = contract_t), 'contract', 'Employment contract',
+         'Dear {{firstName}}, version two.', true from ids;
+select tests.equals($$ select count(*) from public.document_templates where is_active and version = 2 $$, 1, 'a new version becomes the active one');
+select tests.fails($$ select public.send_document(contract_t, person, null, '{"role":"x","pay":"1"}') from ids $$, 'replaced by a newer version');
+
+-- A policy uploaded as a PDF, acknowledged without countersigning.
+insert into storage.objects (bucket_id, name) select 'club-documents', org_a || '/templates/policy.pdf' from ids;
+insert into public.document_templates (org_id, kind, title, file_path, file_sha256, requires_countersign)
+  select org_a, 'policy', 'Code of Conduct', org_a || '/templates/policy.pdf', repeat('d', 64), false from ids;
+update ids set policy_t = (select id from public.document_templates where kind = 'policy');
+update ids set policy_r = (select public.send_document(policy_t, alex, alex_app, null) from ids);
+
+select tests.login(:outsider);
+select tests.fails($$ insert into storage.objects (bucket_id, name) select 'club-documents', org_a || '/templates/x.pdf' from ids $$,
+  'row-level security');
+select tests.equals($$ select count(*) from storage.objects where bucket_id = 'club-documents' $$, 0, 'other clubs cannot open policy files');
+select tests.equals($$ select count(*) from public.signature_requests $$, 0, 'other clubs cannot see signatures');
+
+select tests.login(:applicant, 'aal1');
+select tests.equals($$ select count(*) from storage.objects where bucket_id = 'club-documents' $$, 1, 'the applicant can open a policy sent to them');
+select public.sign_document(policy_r, 'Alex Applicant', true) from ids;
+
+select tests.login(:hr);
+select tests.equals($$ select count(*) from public.application_tasks
+  where application_id = (select alex_app from ids) and key = 'employment_policies' and status = 'done' $$,
+  1, 'signing every policy sent ticks the policies step');
+select public.send_document((select id from public.document_templates where is_active and kind = 'contract'), person, null, null) from ids;
+select tests.login(:recr);
+select tests.fails($$ select public.void_document((select id from public.signature_requests where status = 'awaiting_employee'), 'Sent in error') $$,
+  'Only an HR manager');
+select tests.login(:hr);
+select tests.fails($$ select public.void_document((select id from public.signature_requests where status = 'awaiting_employee'), 'no') $$,
+  'Give a reason');
+select public.void_document((select id from public.signature_requests where status = 'awaiting_employee'), 'Sent in error');
+select tests.equals($$ select count(*) from public.signature_requests where status = 'voided' $$, 1, 'HR can withdraw a document');
+
+-- ---------------------------------------------------------- audit trail ----
+select tests.login(:recr);
+select tests.equals($$ select count(*) from public.audit_log $$, 0, 'recruiters cannot read the audit trail');
+select tests.login(:hr);
+select tests.equals($$ select (count(*) > 10)::int from public.audit_log $$, 1, 'HR can read the audit trail');
+select tests.fails($$ delete from audit.events $$, 'permission denied');
+reset role;
+select tests.fails($$ delete from audit.events $$, 'cannot be changed');
+
+reset role;
+update public.people set user_id = :staff where id = (select person from ids);   -- link Sam to the staff login
+set local role authenticated;
+select tests.login(:staff);
+select tests.equals($$ select count(*) from public.people $$, 1, 'staff can see their own record');
+select tests.equals($$ select count(*) from public.checks $$, 12, 'staff can see their own check statuses');
+select tests.equals($$ select count(*) from public.documents $$, 0, 'staff cannot see documents');
+
+
+-- ---------------------------------------------------------- annual leave ----
+-- Dates are far in the future so these tests don't depend on today's date.
+-- 2030-12-25 and 2031-01-01 are Wednesdays; 2031-02-17 is a Monday.
+set local role authenticated;
+select tests.login(:hr);
+insert into public.leave_years (org_id, starts_on, full_time_days, full_time_week)
+  select org_a, '2030-09-01', 28, 5 from ids;
+alter table ids add column ly uuid, add column sam_year uuid;
+update ids set ly = (select id from public.leave_years where starts_on = '2030-09-01');
+select tests.fails($$ insert into public.leave_years (org_id, starts_on) select org_a, '2031-03-01' from ids $$, 'overlaps');
+insert into public.bank_holidays (org_id, day, label) select org_a, d::date, 'Bank holiday' from ids,
+  unnest(array['2030-12-25', '2030-12-26', '2031-01-01']) d;
+insert into public.leave_closures (org_id, leave_year_id, starts_on, ends_on, label, charged)
+  select org_a, ly, '2030-12-23', '2031-01-01', 'Christmas closure', true from ids;
+insert into public.school_holidays (org_id, leave_year_id, starts_on, ends_on, label)
+  select org_a, ly, '2031-02-17', '2031-02-21', 'February half term' from ids;
+-- Sam works Monday to Wednesday: 28 × 3 ÷ 5 = 16.8 days.
+insert into public.staff_leave_years (org_id, person_id, leave_year_id, working_days, term_time_only)
+  select org_a, person, ly, '{1,2,3}', true from ids;
+update ids set sam_year = (select id from public.staff_leave_years where person_id = (select person from ids));
+select tests.equals($$ select (allowance_days * 10)::int from public.staff_leave_years where id = (select sam_year from ids) $$,
+  168, 'part-time allowance is pro rata (16.8 days)');
+select tests.equals($$ select closure_days from public.leave_balances where staff_year_id = (select sam_year from ids) $$,
+  4, 'charged closure days skip bank holidays and non-working days');
+
+select tests.login(:staff, 'aal1');
+insert into public.leave_requests (org_id, staff_year_id, starts_on, ends_on, reason)
+  select org_a, sam_year, '2031-02-17', '2031-02-21', 'Half term' from ids;
+select tests.equals($$ select days from public.leave_requests where starts_on = '2031-02-17' $$, 3,
+  'a request counts only the person''s working days');
+select tests.equals($$ select count(*) from public.leave_requests where outside_school_holidays $$, 0,
+  'half-term leave is inside school holidays');
+select tests.fails($$ insert into public.leave_requests (org_id, staff_year_id, starts_on, ends_on)
+  select org_a, sam_year, '2031-02-19', '2031-02-25' from ids $$, 'already have leave');
+select tests.fails($$ insert into public.leave_requests (org_id, staff_year_id, starts_on, ends_on)
+  select org_a, sam_year, '2031-02-20', '2031-02-21' from ids $$, 'don’t include any of your working days');
+select tests.fails($$ insert into public.leave_requests (org_id, staff_year_id, starts_on, ends_on)
+  select org_a, sam_year, '2031-09-01', '2031-09-02' from ids $$, 'Choose dates between');
+insert into public.leave_requests (org_id, staff_year_id, starts_on, ends_on)
+  select org_a, sam_year, '2031-03-03', '2031-03-05' from ids;
+select tests.equals($$ select count(*) from public.leave_requests where outside_school_holidays $$, 1,
+  'term-time leave outside school holidays is flagged');
+select tests.fails($$ update public.leave_requests set status = 'approved' $$, 'permission denied');
+select tests.fails($$ select public.decide_leave((select id from public.leave_requests limit 1), true) from ids $$, 'Only an HR manager');
+
+select tests.login(:applicant, 'aal1');
+select tests.fails($$ insert into public.leave_requests (org_id, staff_year_id, starts_on, ends_on)
+  select org_a, sam_year, '2031-04-07', '2031-04-08' from ids $$, 'row-level security');
+select tests.equals($$ select count(*) from public.leave_requests $$, 0, 'other people can''t see someone''s leave');
+
+select tests.login(:recr);
+select tests.equals($$ select count(*) from public.leave_requests $$, 0, 'recruiters can''t see leave');
+
+select tests.login(:hr);
+select public.decide_leave((select id from public.leave_requests where starts_on = '2031-02-17'), true, 'Enjoy');
+select tests.equals($$ select (remaining_days * 10)::int from public.leave_balances where staff_year_id = (select sam_year from ids) $$,
+  98, 'balance = 16.8 allowance − 4 closure − 3 approved');
+insert into public.leave_requests (org_id, staff_year_id, starts_on, ends_on)
+  select org_a, sam_year, '2031-03-10', '2031-06-30' from ids;
+select tests.fails($$ select public.decide_leave((select id from public.leave_requests where starts_on = '2031-03-10'), true) $$,
+  'Not enough leave left');
+select public.decide_leave((select id from public.leave_requests where starts_on = '2031-03-10'), false, 'Too long');
+
+select tests.login(:staff, 'aal1');
+select public.withdraw_leave((select id from public.leave_requests where starts_on = '2031-03-03'));
+select public.withdraw_leave((select id from public.leave_requests where starts_on = '2031-02-17'));
+select tests.equals($$ select count(*) from public.leave_requests where status = 'approved' and cancel_requested $$, 1,
+  'cancelling approved leave needs HR');
+select tests.login(:hr);
+select public.decide_leave((select id from public.leave_requests where starts_on = '2031-02-17'), true, 'Cancelled as asked');
+select tests.equals($$ select (remaining_days * 10)::int from public.leave_balances where staff_year_id = (select sam_year from ids) $$,
+  128, 'cancelled leave goes back into the balance');
+
+select tests.login(:outsider);
+select tests.equals($$ select count(*) from public.leave_years $$, 0, 'other clubs can''t see leave calendars');
+
+
+-- -------------------------------------------------------------- franchise ----
+select tests.login(:owner);
+insert into public.franchises (org_id, name) select org_a, 'East Warwickshire' from ids;
+alter table ids add column fr uuid, add column henry uuid, add column quinton uuid, add column nov uuid;
+update ids set fr = (select id from public.franchises where name = 'East Warwickshire');
+insert into public.franchise_rates (org_id, franchise_id, from_month, rate_percent) select org_a, fr, '2026-08-01', 8.5 from ids;
+insert into public.franchise_rates (org_id, franchise_id, from_month, rate_percent) select org_a, fr, '2026-12-01', 10 from ids;
+insert into public.franchise_settings (org_id, franchise_id, name, starts_on) select org_a, fr, 'Henry Hinde', '2026-11-05' from ids;
+select tests.fails($$ insert into public.franchise_settings (org_id, franchise_id, name, msf_exempt) select org_a, fr, 'Quinton', true from ids $$,
+  'check constraint');
+insert into public.franchise_settings (org_id, franchise_id, name, msf_exempt, exempt_reason)
+  select org_a, fr, 'Quinton', true, 'Owner agreement during handover' from ids;
+update ids set henry = (select id from public.franchise_settings where name = 'Henry Hinde'),
+               quinton = (select id from public.franchise_settings where name = 'Quinton');
+
+select tests.login(:hr);
+select tests.equals($$ select count(*) from public.franchises $$, 0, 'HR managers don''t see franchises without finance access');
+select tests.fails($$ select public.import_sales_month(henry, '2026-11-01', '[{"kind":"order"}]', '', '', false) from ids $$, 'Only the owner or finance');
+
+select tests.login(:owner);
+update public.memberships set can_finance = true where user_id = :hr;
+select tests.login(:hr);
+select tests.equals($$ select count(*) from public.franchises $$, 1, 'finance access is granted by the owner');
+update public.memberships set can_finance = true where user_id = :recr;   -- only owners can; silently nothing
+select tests.login(:recr);
+select tests.equals($$ select count(*) from public.franchises $$, 0, 'only owners can grant finance access');
+
+select tests.login(:hr);
+
+-- November 2026, Henry Hinde (from 5 Nov): an order on 2 Nov is before the handover.
+update ids set nov = (select public.import_sales_month(henry, '2026-11-01', '[
+  {"kind":"order","order_no":99,"customer":"Before Handover","payment_method":"Stripe","occurred_on":"2026-11-02","amount_pence":1000},
+  {"kind":"order","order_no":103,"reference":"cccc","customer":"Customer Three","payment_method":"Stripe","occurred_on":"2026-11-12","amount_pence":6875},
+  {"kind":"order","order_no":102,"reference":"bbbb","customer":"Customer Two","payment_method":"Not stated","occurred_on":"2026-11-11","amount_pence":625},
+  {"kind":"order","order_no":101,"reference":"aaaa","customer":"Customer One","payment_method":"Stripe","occurred_on":"2026-11-10","amount_pence":0},
+  {"kind":"refund","entry_id":39,"order_no":101,"reference":"aaaa","customer":"Customer One","payment_method":"Refund","occurred_on":"2026-11-11","amount_pence":625}
+]', 'orders paste', 'ledger paste', false) from ids);
+select tests.equals($$ select sales_pence from public.msf_lines where setting_id = (select henry from ids) $$, 7500,
+  'sales are order totals inside the setting''s dates');
+select tests.equals($$ select refund_pence from public.msf_lines where setting_id = (select henry from ids) $$, 625,
+  'refunds are recorded as evidence');
+select tests.equals($$ select fee_pence from public.msf_lines where setting_id = (select henry from ids) $$, 638,
+  'MSF = 8.5% of £75.00 = £6.38 (refunds not deducted again)');
+select tests.fails($$ select public.import_sales_month(henry, '2026-11-01',
+  '[{"kind":"order","order_no":1,"customer":"x","payment_method":"Stripe","occurred_on":"2026-11-03","amount_pence":1}]', '', '', false) from ids $$,
+  'already been imported');
+select tests.fails($$ select public.import_sales_month(henry, '2026-11-01',
+  '[{"kind":"order","order_no":1,"customer":"x","payment_method":"Stripe","occurred_on":"2026-12-03","amount_pence":1}]', '', '', true) from ids $$,
+  'outside the month');
+select tests.fails($$ insert into public.sales_lines (org_id, sales_month_id, kind, order_no, customer, payment_method, occurred_on, amount_pence)
+  select org_a, nov, 'order', 1, 'x', 'Stripe', '2026-11-03', 100000 from ids $$, 'permission denied');
+
+select tests.fails($$ select public.set_sales_line_excluded((select id from public.sales_lines where order_no = 103), true) $$, 'Give a reason');
+select public.set_sales_line_excluded((select id from public.sales_lines where order_no = 103), true, 'Duplicate booking');
+select tests.equals($$ select fee_pence from public.msf_lines where setting_id = (select henry from ids) $$, 53,
+  'excluding an entry recalculates the fee (8.5% of £6.25)');
+
+-- A December import uses the new 10% rate; an exempt setting pays nothing.
+select public.import_sales_month(henry, '2026-12-01',
+  '[{"kind":"order","order_no":200,"customer":"A","payment_method":"Stripe","occurred_on":"2026-12-01","amount_pence":10000}]', 'o', 'l', false) from ids;
+select tests.equals($$ select fee_pence from public.msf_lines where setting_id = (select henry from ids) and month = '2026-12-01' $$, 1000,
+  'the rate in force for the month is used');
+select public.import_sales_month(quinton, '2026-12-01',
+  '[{"kind":"order","order_no":300,"customer":"B","payment_method":"Stripe","occurred_on":"2026-12-02","amount_pence":50000}]', 'o', 'l', false) from ids;
+select tests.equals($$ select fee_pence from public.msf_lines where setting_id = (select quinton from ids) $$, 0, 'exempt settings pay no fee');
+
+select tests.login(:recr);
+select tests.equals($$ select count(*) from public.msf_lines $$, 0, 'recruiters can''t see franchise figures');
+select tests.login(:staff, 'aal1');
+select tests.equals($$ select count(*) from public.sales_lines $$, 0, 'staff can''t see franchise sales');
+select tests.login(:outsider);
+select tests.equals($$ select count(*) from public.msf_lines $$, 0, 'other clubs can''t see franchise figures');
+
+
+-- --------------------------------------------------- sites and Pulse ----
+select tests.login(:recr);
+select tests.fails($$ insert into public.sites (org_id, name) select org_a, 'Brookhurst' from ids $$, 'row-level security');
+select tests.login(:owner);
+insert into public.sites (org_id, name) select org_a, 'Brookhurst' from ids;
+alter table ids add column brookhurst uuid;
+update ids set brookhurst = (select id from public.sites where name = 'Brookhurst');
+update public.memberships set can_operations = true where user_id = :hr;
+
+select tests.login(:hr);
+-- Breakfast 10/30, 30/30 (full), closed, 5 (no capacity), 0; Kids Club 20/40 × 5. Gross £60.50 + £300.
+insert into public.weekly_reports (org_id, site_id, week_start, rows)
+  select org_a, brookhurst, '2026-11-02', '[
+    {"name":"Breakfast Club","group":"Breakfast","gross":60.5,"days":[
+      {"booked":10,"capacity":30},{"booked":30,"capacity":30},{"booked":0,"capacity":null,"closed":true},
+      {"booked":5,"capacity":null},{"booked":0,"capacity":null}]},
+    {"name":"Kids Club","group":"After school","gross":300,"days":[
+      {"booked":20,"capacity":40},{"booked":20,"capacity":40},{"booked":20,"capacity":40},
+      {"booked":20,"capacity":40},{"booked":20,"capacity":40}]}]' from ids;
+select tests.equals($$ select bookings from public.weekly_report_totals $$, 145, 'Pulse totals: bookings');
+select tests.equals($$ select capacity from public.weekly_report_totals $$, 260, 'Pulse totals: capacity only where given');
+select tests.equals($$ select booked_with_capacity from public.weekly_report_totals $$, 140, 'Pulse totals: bookings with a capacity');
+select tests.equals($$ select full_sessions from public.weekly_report_totals $$, 1, 'Pulse totals: full sessions');
+select tests.equals($$ select gross_pence from public.weekly_report_totals $$, 36050, 'Pulse totals: gross');
+select tests.fails($$ insert into public.weekly_reports (org_id, site_id, week_start, rows)
+  select org_a, brookhurst, '2026-11-03', '[{"name":"x"}]' from ids $$, 'check constraint');
+
+select tests.login(:recr);
+select tests.equals($$ select count(*) from public.weekly_reports $$, 0, 'Pulse needs operations access');
+select tests.login(:staff, 'aal1');
+select tests.equals($$ select count(*) from public.sites $$, 1, 'staff can see their club''s site names');
+select tests.equals($$ select count(*) from public.weekly_reports $$, 0, 'staff can''t see Pulse');
+select tests.login(:outsider);
+select tests.equals($$ select count(*) from public.sites $$, 0, 'other clubs can''t see sites');
+
+-- --------------------------------------------------- profit share ----
+select tests.equals($$ select public.profit_school_share(2, 2500) $$, 1, 'half a penny rounds up');
+select tests.equals($$ select public.profit_school_share(-2, 2500) $$, -1, 'half a penny of loss rounds away from zero');
+select tests.equals($$ select public.profit_school_share(1, 4999) $$, 0, 'under half a penny rounds down');
+
+select tests.login(:recr);
+select tests.fails($$ insert into public.profit_agreements (org_id, site_id, starts_month, income_basis, amount_basis, loss_rule)
+  select org_a, brookhurst, '2026-09-01', 'received', 'not_applicable', 'zero_school_share' from ids $$, 'row-level security');
+
+select tests.login(:owner);
+insert into public.profit_agreements (org_id, site_id, starts_month, income_basis, amount_basis, loss_rule)
+  select org_a, brookhurst, '2026-09-01', 'received', 'not_applicable', 'zero_school_share' from ids;
+insert into public.profit_rates (org_id, site_id, from_month, school_share_bps)
+  select org_a, brookhurst, m, bps from ids, (values ('2026-09-01'::date, 2500), ('2026-11-01'::date, 3333)) r(m, bps);
+select tests.fails($$ update public.profit_rates set school_share_bps = 10 $$, 'permission denied');
+select tests.fails($$ insert into public.profit_months (org_id, site_id, month, status)
+  select org_a, brookhurst, '2026-10-01', 'ready' from ids $$, 'start as a draft');
+insert into public.profit_months (org_id, site_id, month) select org_a, brookhurst, m from ids,
+  (values ('2026-10-01'::date), ('2026-11-01'::date)) v(m);
+alter table ids add column pm_oct uuid, add column pm_nov uuid;
+update ids set pm_oct = (select id from public.profit_months where month = '2026-10-01'),
+               pm_nov = (select id from public.profit_months where month = '2026-11-01');
+
+select tests.fails($$ select public.mark_profit_ready(pm_nov, true) from ids $$, 'Add the month''s income');
+-- November: £1,000.01 income, £500 costs (two categories) → £500.01 × 33.33% = £166.65
+insert into public.profit_lines (org_id, month_id, kind, category, description, amount_pence, recurring)
+  select org_a, pm_nov, k, c, d, a, r from ids, (values
+    ('income', 'Income', 'Bookings', 100001, false),
+    ('cost', 'Staffing', 'Wages', 40000, true),
+    ('cost', 'Staffing', 'Pension', 1000, false),
+    ('cost', 'Premises', 'Hall hire', 9000, true)) l(k, c, d, a, r);
+select tests.equals($$ select school_share_pence from public.profit_month_totals where month = '2026-11-01' $$, 16665,
+  'school share uses the rate for the month');
+-- October: a loss, so the school's share is £0 under the zero rule
+insert into public.profit_lines (org_id, month_id, kind, category, description, amount_pence)
+  select org_a, pm_oct, k, c, k, a from ids, (values ('income', 'Income', 10000), ('cost', 'Staffing', 25000)) l(k, c, a);
+select tests.equals($$ select school_share_pence from public.profit_month_totals where month = '2026-10-01' $$, 0,
+  'a loss gives the school nothing under the zero rule');
+update public.profit_agreements set loss_rule = 'share_loss';
+select tests.equals($$ select school_share_pence from public.profit_month_totals where month = '2026-10-01' $$, -3750,
+  'a loss is shared under the share-loss rule');
+update public.profit_agreements set loss_rule = 'zero_school_share';
+
+select tests.fails($$ update public.profit_months set status = 'ready' where month = '2026-11-01' $$, 'Use the buttons');
+select tests.fails($$ select public.mark_profit_ready(pm_nov, false) from ids $$, 'Confirm the income');
+select public.mark_profit_ready(pm_nov, true) from ids;
+select tests.fails($$ insert into public.profit_lines (org_id, month_id, kind, category, description, amount_pence)
+  select org_a, pm_nov, 'cost', 'Other', 'Late', 1 from ids $$, 'Reopen this month');
+select tests.fails($$ delete from public.profit_lines where description = 'Wages' $$, 'Reopen this month');
+select tests.fails($$ select public.publish_profit_month(pm_nov) from ids $$, 'Someone else with finance access');
+
+select tests.login(:recr);
+select tests.fails($$ select public.publish_profit_month(pm_nov) from ids $$, 'Month not found');
+select tests.equals($$ select count(*) from public.profit_month_totals $$, 0, 'no finance, no profit share');
+
+select tests.login(:hr);
+select public.publish_profit_month(pm_nov) from ids;
+select tests.equals($$ select school_share_pence from public.profit_statements $$, 16665, 'statement records the share');
+select tests.equals($$ select jsonb_array_length(snapshot -> 'costs') from public.profit_statements $$, 2,
+  'costs are grouped by category unless itemised');
+select tests.fails($$ update public.profit_statements set school_share_pence = 1 $$, 'permission denied');
+select tests.fails($$ delete from public.profit_statements $$, 'permission denied');
+select tests.fails($$ update public.profit_months set school_note = 'x' where month = '2026-11-01' $$, 'Reopen this month');
+
+-- an amendment needs a reason and becomes version 2
+select public.reopen_profit_month(pm_nov) from ids;
+insert into public.profit_lines (org_id, month_id, kind, category, description, amount_pence)
+  select org_a, pm_nov, 'income', 'Income', 'Late payment', 999 from ids;
+select public.mark_profit_ready(pm_nov, true) from ids;
+select tests.login(:owner);
+select tests.fails($$ select public.publish_profit_month(pm_nov) from ids $$, 'reason for the revised statement');
+select public.publish_profit_month(pm_nov, 'A late payment arrived after the first statement') from ids;
+select tests.equals($$ select max(version) from public.profit_statements $$, 2, 'amendments are new versions');
+select tests.equals($$ select count(*) from public.profit_statements where superseded_at is null $$, 1, 'one current version');
+select tests.equals($$ select school_share_pence from public.profit_statements where version = 2 $$, 16998, 'revised share');
+
+-- recurring costs carry into the next month once
+insert into public.profit_months (org_id, site_id, month) select org_a, brookhurst, '2026-12-01' from ids;
+select tests.equals($$ select public.copy_recurring_costs((select id from public.profit_months where month = '2026-12-01')) $$, 2,
+  'recurring costs copy forward');
+select tests.equals($$ select public.copy_recurring_costs((select id from public.profit_months where month = '2026-12-01')) $$, 0,
+  'and only once');
+
+-- the school contact
+insert into public.school_contacts (org_id, site_id, name, email)
+  select org_a, brookhurst, 'Head teacher', 'head@school.test' from ids;
+alter table ids add column contact uuid;
+update ids set contact = (select id from public.school_contacts);
+select tests.fails($$ insert into public.school_contacts (org_id, site_id, name, email, user_id)
+  select org_a, brookhurst, 'Sneaky', 'x@school.test', '00000000-0000-0000-0000-00000000000f'::uuid from ids $$, 'Remove the contact');
+select tests.fails($$ select public.link_school_login((select id from public.school_contacts), '00000000-0000-0000-0000-00000000000f'::uuid) $$, 'permission denied');
+
+select tests.login(:applicant, 'aal1');
+select tests.equals($$ select count(*) from public.profit_statements $$, 0, 'no statements before the school is linked');
+reset role;
+set local role service_role;
+select set_config('request.jwt.claims', '{"role":"service_role"}', true);
+select public.link_school_login(contact, :applicant) from ids;
+reset role;
+set local role authenticated;
+
+select tests.login(:applicant, 'aal1');
+select tests.equals($$ select count(*) from public.profit_statements $$, 2, 'the school sees its published statements');
+select tests.equals($$ select count(*) from public.profit_lines $$, 0, 'but not the working figures');
+select tests.equals($$ select count(*) from public.profit_months $$, 0, 'or the months');
+select tests.equals($$ select count(*) from public.profit_agreements $$, 0, 'or the agreement settings');
+
+select tests.login(:owner);
+select tests.fails($$ select public.withdraw_profit_statement((select id from public.profit_statements where version = 2), 'no') $$, 'Say why');
+select public.withdraw_profit_statement((select id from public.profit_statements where version = 2), 'Figures were for the wrong site');
+select tests.equals($$ select count(*) from public.profit_months where month = '2026-11-01' and status = 'draft' $$, 1,
+  'withdrawing the current statement reopens the month');
+select tests.login(:applicant, 'aal1');
+select tests.equals($$ select count(*) from public.profit_statements $$, 1, 'withdrawn statements disappear for the school');
+select tests.login(:outsider);
+select tests.equals($$ select count(*) from public.profit_statements $$, 0, 'other clubs see no statements');
+
+-- --------------------------------------------------- rota and payroll ----
+select tests.login(:recr);
+select tests.fails($$ insert into public.session_templates (org_id, site_id, name, weekday, starts_at, ends_at)
+  select org_a, brookhurst, 'Breakfast Club', 1, '07:30', '08:45' from ids $$, 'row-level security');
+
+select tests.login(:hr);   -- operations and finance
+insert into public.session_templates (org_id, site_id, name, weekday, starts_at, ends_at, staff_needed, runs)
+  select org_a, brookhurst, n, 1, s::time, e::time, k, r::public.session_runs from ids,
+  (values ('Breakfast Club', '07:30', '08:45', 2, 'term_time'), ('Holiday Club', '09:00', '15:00', 1, 'holidays')) t(n, s, e, k, r);
+alter table ids add column bfast uuid;
+update ids set bfast = (select id from public.session_templates where name = 'Breakfast Club');
+insert into public.session_staff (org_id, template_id, person_id) select org_a, bfast, person from ids;
+-- Mondays in February 2031: 3, 10 and 24 are term time (2 breakfast shifts each), 17 is half term (1 holiday shift)
+select tests.equals($$ select public.generate_shifts(brookhurst, '2031-02-01', '2031-02-28') from ids $$, 7,
+  'shifts are made from templates, following term dates');
+select tests.equals($$ select public.generate_shifts(brookhurst, '2031-02-01', '2031-02-28') from ids $$, 0,
+  'running it again adds nothing');
+select tests.equals($$ select count(*) from public.shifts where person_id = (select person from ids) $$, 3,
+  'regular staff are rostered');
+select tests.equals($$ select public.generate_shifts(brookhurst, '2030-12-23', '2030-12-31') from ids $$, 0,
+  'no shifts in a closure');
+select tests.fails($$ select public.generate_shifts(brookhurst, '2031-01-01', '2031-12-31') from ids $$, 'up to 120 days');
+select tests.equals($$ select count(*) from public.rota_cover $$, 4, 'open shifts need cover');
+select tests.fails($$ insert into public.shifts (org_id, site_id, shift_date, starts_at, ends_at, label, person_id)
+  select org_a, brookhurst, '2031-02-03', '08:00', '09:00', 'Extra', person from ids $$, 'already has a shift');
+select tests.fails($$ insert into public.shifts (org_id, site_id, shift_date, starts_at, ends_at, label, person_id)
+  select org_a, brookhurst, '2031-02-04', '08:00', '09:00', 'Extra', alex from ids $$, 'Only active staff');
+
+-- Sam books 24 February off; once approved, that shift needs cover
+select tests.login(:staff, 'aal1');
+insert into public.leave_requests (org_id, staff_year_id, starts_on, ends_on)
+  select org_a, sam_year, '2031-02-24', '2031-02-24' from ids;
+select tests.equals($$ select count(*) from public.shifts $$, 3, 'staff see their own shifts');
+select tests.equals($$ select count(*) from public.rota_cover where reason = 'on_leave' $$, 0, 'and nobody''s leave');
+select tests.login(:hr);
+select public.decide_leave((select id from public.leave_requests where starts_on = '2031-02-24'), true, 'Fine');
+select tests.equals($$ select count(*) from public.rota_cover where reason = 'on_leave' $$, 1, 'approved leave shows as cover needed');
+select tests.login(:recr);
+select tests.equals($$ select count(*) from public.shifts $$, 0, 'no operations access, no rota');
+
+-- Payroll: two November shifts for Sam (pay period 2026-11 runs 26 Oct – 25 Nov)
+select tests.login(:hr);
+insert into public.shifts (org_id, site_id, shift_date, starts_at, ends_at, label, person_id, break_minutes)
+  select org_a, brookhurst, d::date, s::time, e::time, 'Kids Club', person, b from ids,
+  (values ('2026-11-10', '16:00', '18:00', 0), ('2026-11-12', '15:00', '18:00', 15), ('2026-11-20', '15:00', '18:00', 0)) v(d, s, e, b);
+alter table ids add column sh1 uuid, add column sh2 uuid, add column sh3 uuid;
+update ids set sh1 = (select id from public.shifts where shift_date = '2026-11-10'),
+               sh2 = (select id from public.shifts where shift_date = '2026-11-12'),
+               sh3 = (select id from public.shifts where shift_date = '2026-11-20');
+
+select tests.login(:recr);
+select tests.fails($$ select public.confirm_shift_pay(sh1, 120, 0) from ids $$, 'Shift not found');
+select tests.login(:hr);
+select tests.fails($$ select public.confirm_shift_pay(sh1, 120, 0) from ids $$, 'pay rate first');
+select tests.fails($$ insert into public.pay_rates (org_id, person_id, from_date, basis, hourly_pence)
+  select org_a, person, '2026-01-01', 'salary', 1250 from ids $$, 'check constraint');
+insert into public.pay_rates (org_id, person_id, from_date, basis, hourly_pence)
+  select org_a, person, '2026-01-01', 'hourly', 1250 from ids;
+select tests.fails($$ update public.pay_rates set hourly_pence = 9999 $$, 'permission denied');
+select public.confirm_shift_pay(sh1, 120, 0) from ids;
+select tests.equals($$ select amount_pence from public.payroll_entries where shift_id = (select sh1 from ids) $$, 2500,
+  '2 hours at £12.50');
+select tests.fails($$ select public.confirm_shift_pay(sh2, 180, 0) from ids $$, 'Say why the time differs');
+select public.confirm_shift_pay(sh2, 180, 15) from ids;
+select tests.equals($$ select amount_pence from public.payroll_entries where shift_id = (select sh2 from ids) $$, 3438,
+  '2¾ hours at £12.50, to the nearest penny');
+select tests.fails($$ select public.confirm_shift_pay(id, 75, 0) from public.shifts where shift_date = '2031-02-03' and person_id is null limit 1 $$,
+  'Only worked shifts');
+select tests.fails($$ update public.shifts set ends_at = '19:00' where id = (select sh1 from ids) $$, 'Clear it in payroll');
+select tests.fails($$ insert into public.payroll_entries (org_id, shift_id, period, status, reason)
+  select org_a, sh3, '2026-11', 'excluded', 'x' from ids $$, 'permission denied');
+
+select tests.fails($$ select public.hand_over_payroll(org_a, '2026-11', repeat('a', 64)) from ids $$, '1 shift still need');
+select tests.fails($$ select public.hand_over_payroll(org_a, '2026-12', repeat('a', 64)) from ids $$, 'once it has ended');
+select tests.fails($$ select public.exclude_shift_pay(sh3, '') from ids $$, 'Say why');
+select public.exclude_shift_pay(sh3, 'Club closed early, paid separately') from ids;
+select public.hand_over_payroll(org_a, '2026-11', repeat('a', 64)) from ids;
+select tests.equals($$ select total_pence from public.payroll_handovers $$, 5938, 'handover totals confirmed pay');
+select tests.fails($$ select public.clear_shift_pay(sh1) from ids $$, 'handed over');
+select tests.fails($$ select public.hand_over_payroll(org_a, '2026-11', repeat('a', 64)) from ids $$, 'already been handed over');
+select tests.fails($$ select public.reopen_payroll((select id from public.payroll_handovers), 'Missed a shift') $$, 'Only the owner');
+select tests.login(:owner);
+select public.reopen_payroll((select id from public.payroll_handovers), 'Missed a shift');
+select public.clear_shift_pay(sh3) from ids;
+select tests.equals($$ select count(*) from public.payroll_lines where decision is null and period = '2026-11' $$, 1,
+  'reopened period can be changed');
+
+select tests.login(:staff, 'aal1');
+select tests.equals($$ select count(*) from public.pay_rates $$, 0, 'staff can''t see pay rates');
+select tests.equals($$ select count(*) from public.payroll_entries $$, 0, 'or payroll decisions');
+select tests.equals($$ select count(*) from public.payroll_lines where basis is not null or amount_pence is not null $$, 0,
+  'or pay through the payroll view');
+select tests.login(:recr);
+select tests.fails($$ insert into public.payroll_requests (org_id, person_id, sent_to)
+  select org_a, person, 'payroll@example.test' from ids $$, 'row-level security');
+select tests.login(:hr);
+insert into public.payroll_requests (org_id, person_id, sent_to) select org_a, person, 'payroll@example.test' from ids;
+select tests.fails($$ delete from public.payroll_requests $$, 'permission denied');
+select tests.login(:outsider);
+select tests.equals($$ select count(*) from public.payroll_lines $$, 0, 'other clubs see no payroll');
+
+\o
+\echo 'All security tests passed.'
+rollback;

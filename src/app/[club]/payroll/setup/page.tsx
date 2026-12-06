@@ -1,0 +1,123 @@
+import { HubShell } from '@/components/hub-shell';
+import { BackLink, Field, Flash, PageHeading, Panel, Pill, param, type PageProps } from '@/components/ui';
+import { requireFinance } from '@/lib/auth';
+import { formatDate, formatDateTime, formatPounds } from '@/lib/labels';
+import type { PayRate } from '@/lib/types';
+import { addPayRate, savePayrollEmail, sendPayrollRequest } from '../actions';
+
+export const metadata = { title: 'Pay rates and new starters' };
+
+type Person = { id: string; first_name: string; last_name: string; email: string | null; start_date: string | null };
+type Request = { person_id: string; sent_to: string; sent_at: string };
+
+export default async function PayrollSetupPage({ params, searchParams }: PageProps<{ club: string }>) {
+  const { club: slug } = await params;
+  const query = await searchParams;
+  const { supabase, club, role, email, finance, operations } = await requireFinance(slug);
+  const today = new Date().toISOString().slice(0, 10);
+
+  const [peopleResult, ratesResult, settingsResult, requestsResult] = await Promise.all([
+    supabase.from('people').select('id, first_name, last_name, email, start_date').eq('org_id', club.id).eq('status', 'active')
+      .order('first_name').order('last_name'),
+    supabase.from('pay_rates').select('id, person_id, from_date, basis, hourly_pence, reason').eq('org_id', club.id)
+      .order('from_date', { ascending: false }),
+    supabase.from('payroll_settings').select('payroll_email').eq('org_id', club.id).maybeSingle(),
+    supabase.from('payroll_requests').select('person_id, sent_to, sent_at').eq('org_id', club.id).order('sent_at', { ascending: false }),
+  ]);
+  const people = (peopleResult.data ?? []) as Person[];
+  const rates = (ratesResult.data ?? []) as PayRate[];
+  const payrollEmail = (settingsResult.data as { payroll_email: string | null } | null)?.payroll_email ?? '';
+  const requests = (requestsResult.data ?? []) as Request[];
+  const currentRate = (personId: string) => rates.find((r) => r.person_id === personId && r.from_date <= today)
+    ?? rates.filter((r) => r.person_id === personId).at(-1);
+  const lastRequest = (personId: string) => requests.find((r) => r.person_id === personId);
+  const hidden = <input type="hidden" name="club" value={club.slug} />;
+
+  return (
+    <HubShell club={club} role={role} email={email} finance={finance} operations={operations} section="payroll">
+      <BackLink href={`/${club.slug}/payroll`}>Payroll</BackLink>
+      <PageHeading eyebrow="Payroll" title="Pay rates and new starters" />
+      <Flash notice={param(query.notice)} error={param(query.error)} />
+
+      <div className="grid-sidebar">
+        <div>
+          <Panel title="Staff" description="The rate in force on the day of a shift is used. Rates are a history: add a new one from a date to change pay.">
+            {people.length === 0 ? (
+              <p className="empty">No active staff yet.</p>
+            ) : (
+              <div className="table-scroll">
+                <table className="table">
+                  <thead><tr><th>Name</th><th>Pay</th><th>Payroll set-up</th></tr></thead>
+                  <tbody>
+                    {people.map((p) => {
+                      const rate = currentRate(p.id);
+                      const request = lastRequest(p.id);
+                      return (
+                        <tr key={p.id}>
+                          <td>{p.first_name} {p.last_name}{p.start_date && <small>Started {formatDate(p.start_date)}</small>}</td>
+                          <td>
+                            {!rate ? <Pill tone="warn">No rate</Pill>
+                              : rate.basis === 'salary' ? 'Salaried'
+                              : `${formatPounds(rate.hourly_pence)} an hour`}
+                            {rate && <small>from {formatDate(rate.from_date)}</small>}
+                          </td>
+                          <td>
+                            {request ? (
+                              <small>Requested {formatDateTime(request.sent_at)}</small>
+                            ) : (
+                              <form className="button-row" action={sendPayrollRequest}>
+                                {hidden}
+                                <input type="hidden" name="person_id" value={p.id} />
+                                <button className="button secondary small" type="submit" disabled={!payrollEmail || !p.email}>
+                                  Ask payroll to invite
+                                </button>
+                                {!p.email && <small>No email on file</small>}
+                              </form>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Panel>
+        </div>
+
+        <div>
+          <Panel title="Set a pay rate">
+            <form className="form panel-body" action={addPayRate}>
+              {hidden}
+              <Field label="Who">
+                <select name="person_id" required>
+                  {people.map((p) => <option key={p.id} value={p.id}>{p.first_name} {p.last_name}</option>)}
+                </select>
+              </Field>
+              <div className="form-row">
+                <Field label="From"><input name="from_date" type="date" defaultValue={today} required /></Field>
+                <Field label="Basis">
+                  <select name="basis" defaultValue="hourly">
+                    <option value="hourly">Hourly</option>
+                    <option value="salary">Salaried</option>
+                  </select>
+                </Field>
+              </div>
+              <Field label="Hourly rate (£)" hint="Leave blank for salaried staff"><input name="hourly" inputMode="decimal" placeholder="12.60" maxLength={12} /></Field>
+              <Field label="Reason (optional)"><input name="reason" maxLength={300} placeholder="April pay rise" /></Field>
+              <button className="button primary" type="submit" disabled={people.length === 0}>Save rate</button>
+            </form>
+          </Panel>
+
+          <Panel title="Payroll provider" description="New-starter requests are emailed here.">
+            <form className="form panel-body" action={savePayrollEmail}>
+              {hidden}
+              <Field label="Email"><input name="payroll_email" type="email" maxLength={254} defaultValue={payrollEmail} /></Field>
+              <button className="button secondary small" type="submit">Save</button>
+            </form>
+          </Panel>
+        </div>
+      </div>
+    </HubShell>
+  );
+}

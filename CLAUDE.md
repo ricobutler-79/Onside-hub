@@ -1,0 +1,51 @@
+# Onside Hub — notes for Claude Code
+
+Safeguarding HR system for children’s coaching and wraparound clubs. Multi-club. Holds DBS,
+identity and right-to-work records, so security comes before convenience.
+Read README.md (structure, conventions) and SECURITY.md (model, rules) before changing anything.
+
+## Commands
+
+- `npm run dev` — run the app (needs `npm run db:start` first)
+- `npm run typecheck && npm run lint` — must pass
+- `npm run test:db` — database security tests; must pass after any migration change
+- `npm run test:unit` — unit tests (Node test runner, `*.test.ts` next to the code)
+- `npm run db:reset` — rebuild local DB from migrations
+
+## Non-negotiable rules
+
+- Access control is enforced by Postgres row level security and triggers in `supabase/migrations/`.
+  Never weaken a policy or trigger to make a feature work; add a new, tested rule instead.
+- Any schema change is a NEW migration file (`supabase/migrations/<timestamp>_<name>.sql`). Don’t edit
+  migrations that have been deployed.
+- Every new table: `org_id`, composite FK `(org_id, parent_id)`, `enable row level security`,
+  policies using `app.is_owner/is_hr/is_recruiter/has_role`, `audit.record()` trigger,
+  and assertions in `supabase/tests/security.test.sql`.
+- Data access only through `createClient()` from `src/lib/supabase/server.ts`.
+  `src/lib/supabase/admin.ts` bypasses RLS: invitations, two-step resets and Zinc only (see its comment).
+- Zinc: results are written only via `apply_zinc_update()` after re-fetching from Zinc; never set a
+  check to verified automatically from a Zinc result.
+- Server actions: `parseForm(zodSchema, form)` → `requireMember(slug, roles)` → query using
+  `club.id` from the membership → `backWith(...)`. Never take `org_id` from the form.
+  Redirect paths come from `pathFrom(form, …)`, never from raw form values.
+- Pages are server components; start with `requireMember`. No client data fetching.
+- One stylesheet: `src/app/globals.css`. Reuse its classes; no inline styles (strict CSP);
+  no new CSS files. Keep the Onside brand (charcoal, red rule, logo, Roboto). Module colours come from
+  `src/lib/themes.ts` and the `.t-*` classes: use `var(--accent)` etc., never hard-code a module's colour.
+- Wording for enum values lives in `src/lib/labels.ts`. UK English, plain language.
+- Keep `labels.ts` `mandatoryChecks` / `restrictedDocuments` in sync with
+  `app.mandatory_check()` / `app.restricted_document()`.
+- Applicant portal (`src/app/apply`): use `requireApplicant()`; applicants are aal1 users with no
+  membership, limited by `app.is_self()`. Never send emailed sign-in links to team members.
+- Contracts/e-signatures: never edit `document_templates` content or `signature_requests` rows; only the
+  database functions `send_document`, `sign_document`, `decline_document` and `void_document` change them.
+- Franchise: pages use `requireFinance()`. Fees are calculated only in the `msf_lines` view; never compute or
+  store a fee in the app. Keep `src/lib/sales-import.ts` covered by its tests when changing it.
+- Pulse and rota pages use `requireOperations()`; payroll and profit share use `requireFinance()`.
+- Money is whole pence (`bigint`/integers) everywhere. Pay, profit share and Pulse totals are worked out in the
+  database (`payroll_lines`, `confirm_shift_pay`, `profit_month_totals`, `weekly_report_totals`); never
+  calculate or store them in the app. `src/lib/rota.ts` `payPeriod` must match `public.pay_period`.
+- Profit share statements and payroll entries/handovers are written only by their database functions; don't
+  add table write grants for them.
+- School contacts use the Onside portal (`requireApplicant()`) and must only ever see published statements.
+- Never log or print personal data. Never commit `.env*` files.

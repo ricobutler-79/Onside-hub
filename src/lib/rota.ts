@@ -1,0 +1,85 @@
+// Rota and payroll: small pure helpers. Pay is worked out in the database
+// (payroll_lines, confirm_shift_pay); these only format and mirror its rules.
+
+import { csvFile, poundsCell } from './csv.ts';
+
+export const PERIOD = /^\d{4}-(0[1-9]|1[0-2])$/;
+
+/** "07:30:00" → "07:30". */
+export function timeText(value: string): string {
+  return value.slice(0, 5);
+}
+
+/** Minutes between two "HH:MM(:SS)" times on the same day. */
+export function minutesBetween(start: string, end: string): number {
+  const toMinutes = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+  return toMinutes(end) - toMinutes(start);
+}
+
+/** 165 → "2h 45m", 60 → "1h", 30 → "30m". */
+export function durationText(minutes: number | null | undefined): string {
+  if (minutes == null) return '—';
+  const h = Math.floor(Math.abs(minutes) / 60);
+  const m = Math.abs(minutes) % 60;
+  const text = [h ? `${h}h` : '', m || !h ? `${m}m` : ''].filter(Boolean).join(' ');
+  return minutes < 0 ? `−${text}` : text;
+}
+
+/** Same rule as public.pay_period: 26 Nov – 25 Dec is "2026-12". */
+export function payPeriod(day: string): string {
+  const [y, m, d] = day.split('-').map(Number) as [number, number, number];
+  return new Date(Date.UTC(y, m - 1 + (d >= 26 ? 1 : 0), 1)).toISOString().slice(0, 7);
+}
+
+/** "2026-12" → { start: "2026-11-26", end: "2026-12-25" }. */
+export function periodRange(period: string): { start: string; end: string } {
+  const [y, m] = period.split('-').map(Number) as [number, number];
+  return {
+    start: new Date(Date.UTC(y, m - 2, 26)).toISOString().slice(0, 10),
+    end: `${period}-25`,
+  };
+}
+
+export function movePeriod(period: string, by: number): string {
+  const [y, m] = period.split('-').map(Number) as [number, number];
+  return new Date(Date.UTC(y, m - 1 + by, 1)).toISOString().slice(0, 7);
+}
+
+/** The latest pay period that has ended — usually the one to work on. */
+export function lastEndedPeriod(today = new Date().toISOString().slice(0, 10)): string {
+  return movePeriod(payPeriod(today), -1);
+}
+
+export type PayrollCsvLine = {
+  person_name: string;
+  shift_date: string;
+  site_name: string;
+  label: string;
+  basis: 'hourly' | 'salary' | null;
+  hourly_pence: number | null;
+  worked_minutes: number | null;
+  break_minutes: number | null;
+  amount_pence: number | null;
+  reason: string | null;
+};
+
+/** The handover file for the payroll provider: one row per confirmed shift. */
+export function payrollCsv(period: string, lines: PayrollCsvLine[]): string {
+  return csvFile(
+    ['Pay period', 'Employee', 'Date', 'Site', 'Session', 'Basis', 'Hourly rate (£)', 'Worked (mins)', 'Unpaid break (mins)', 'Paid (hours)', 'Pay (£)', 'Note'],
+    [...lines]
+      .sort((a, b) => a.person_name.localeCompare(b.person_name) || a.shift_date.localeCompare(b.shift_date))
+      .map((l) => {
+        const paid = l.worked_minutes != null && l.break_minutes != null ? l.worked_minutes - l.break_minutes : null;
+        return [
+          period, l.person_name, l.shift_date, l.site_name, l.label,
+          l.basis === 'salary' ? 'Salaried' : 'Hourly',
+          poundsCell(l.hourly_pence),
+          l.worked_minutes ?? '', l.break_minutes ?? '',
+          paid == null ? '' : (paid / 60).toFixed(2),
+          poundsCell(l.amount_pence),
+          l.reason ?? '',
+        ];
+      }),
+  );
+}

@@ -1,0 +1,215 @@
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
+import { HubShell } from '@/components/hub-shell';
+import { BackLink, Field, Flash, PageHeading, Panel, Pill, param, type PageProps } from '@/components/ui';
+import { requireFinance } from '@/lib/auth';
+import { formatDate, formatMonth, formatPounds } from '@/lib/labels';
+import {
+  amountBasisLabels, costVisibilityLabels, formatBps, incomeBasisLabels, lastMonth, lossRuleLabels, statusPill,
+} from '@/lib/profit-share';
+import type { ProfitAgreement, ProfitMonthTotals, ProfitRate, ProfitStatementRow, SchoolContact, Site } from '@/lib/types';
+import { addContact, addRate, deleteRate, openMonth, removeContact, saveAgreement, sendContactLink } from '../actions';
+
+export const metadata = { title: 'Profit share agreement' };
+
+export default async function ProfitSitePage({ params, searchParams }: PageProps<{ club: string; siteId: string }>) {
+  const { club: slug, siteId } = await params;
+  const query = await searchParams;
+  const { supabase, club, role, email, finance, operations } = await requireFinance(slug);
+
+  const { data: siteRow } = await supabase.from('sites').select('id, name').eq('org_id', club.id).eq('id', siteId).maybeSingle();
+  const site = siteRow as Pick<Site, 'id' | 'name'> | null;
+  if (!site) notFound();
+
+  const [agreementResult, ratesResult, contactsResult, monthsResult, statementsResult] = await Promise.all([
+    supabase.from('profit_agreements').select('*').eq('site_id', site.id).maybeSingle(),
+    supabase.from('profit_rates').select('id, site_id, from_month, school_share_bps').eq('site_id', site.id).order('from_month', { ascending: false }),
+    supabase.from('school_contacts').select('id, site_id, name, email, user_id').eq('site_id', site.id).order('name'),
+    supabase.from('profit_month_totals').select('*').eq('site_id', site.id).order('month', { ascending: false }).limit(24),
+    supabase.from('profit_statements')
+      .select('id, site_id, month_id, month, version, school_share_pence, amendment_reason, published_at, superseded_at, withdrawn_at, withdrawn_reason')
+      .eq('site_id', site.id).order('published_at', { ascending: false }).limit(50),
+  ]);
+  const agreement = agreementResult.data as ProfitAgreement | null;
+  const rates = (ratesResult.data ?? []) as ProfitRate[];
+  const contacts = (contactsResult.data ?? []) as SchoolContact[];
+  const months = (monthsResult.data ?? []) as ProfitMonthTotals[];
+  const statements = (statementsResult.data ?? []) as ProfitStatementRow[];
+  const base = `/${club.slug}/profit-share`;
+  const hidden = (
+    <>
+      <input type="hidden" name="club" value={club.slug} />
+      <input type="hidden" name="site_id" value={site.id} />
+    </>
+  );
+
+  return (
+    <HubShell club={club} role={role} email={email} finance={finance} operations={operations} section="profit-share">
+      <BackLink href={base}>Profit share</BackLink>
+      <PageHeading eyebrow="Profit share" title={site.name}
+        description={agreement ? `Agreement from ${formatMonth(agreement.starts_month)} · school share ${formatBps(rates[0]?.school_share_bps)}` : 'No agreement yet.'}>
+        {agreement && (
+          <form action={openMonth} className="button-row">
+            {hidden}
+            <label className="visually-hidden" htmlFor="open-month">Month</label>
+            <input id="open-month" name="month" type="month" defaultValue={lastMonth()} required />
+            <button className="button primary" type="submit">Open month</button>
+          </form>
+        )}
+      </PageHeading>
+      <Flash notice={param(query.notice)} error={param(query.error)} />
+
+      <div className="grid-sidebar">
+        <div>
+          <Panel title="Months" description="Working figures. Only published statements are shared with the school.">
+            {months.length === 0 ? (
+              <p className="empty">No months yet.</p>
+            ) : (
+              <table className="table">
+                <thead><tr><th>Month</th><th>Status</th><th>Income</th><th>Costs</th><th>School share</th></tr></thead>
+                <tbody>
+                  {months.map((m) => (
+                    <tr key={m.id}>
+                      <td><Link href={`${base}/${site.id}/${m.month.slice(0, 7)}`}>{formatMonth(m.month)}</Link></td>
+                      <td><Pill tone={statusPill[m.status].tone}>{statusPill[m.status].label}</Pill></td>
+                      <td>{formatPounds(m.income_pence)}</td>
+                      <td>{formatPounds(m.cost_pence)}</td>
+                      <td>{formatPounds(m.school_share_pence)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </Panel>
+
+          <Panel title="Published statements" description="Every version is kept. Withdrawn statements are hidden from the school.">
+            {statements.length === 0 ? (
+              <p className="empty">Nothing published yet.</p>
+            ) : (
+              <table className="table">
+                <thead><tr><th>Month</th><th>Version</th><th>School share</th><th>Status</th></tr></thead>
+                <tbody>
+                  {statements.map((s) => (
+                    <tr key={s.id}>
+                      <td><Link href={`${base}/statements/${s.id}`}>{formatMonth(s.month)}</Link><small>Published {formatDate(s.published_at)}</small></td>
+                      <td>v{s.version}</td>
+                      <td>{formatPounds(s.school_share_pence)}</td>
+                      <td>
+                        {s.withdrawn_at ? <Pill tone="bad">Withdrawn</Pill>
+                          : s.superseded_at ? <Pill>Replaced</Pill>
+                          : <Pill tone="good">Current</Pill>}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </Panel>
+
+          <Panel title="Agreement" description="Changes apply to statements published from now on; earlier ones keep their terms.">
+            <form className="form panel-body" action={saveAgreement}>
+              {hidden}
+              <div className="form-row">
+                <Field label="Agreement starts">
+                  <input name="starts_month" type="month" defaultValue={agreement?.starts_month.slice(0, 7)} required />
+                </Field>
+                <Field label="Income basis">
+                  <select name="income_basis" defaultValue={agreement?.income_basis ?? 'received'}>
+                    {Object.entries(incomeBasisLabels).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                  </select>
+                </Field>
+              </div>
+              <div className="form-row">
+                <Field label="Figures are entered">
+                  <select name="amount_basis" defaultValue={agreement?.amount_basis ?? 'not_applicable'}>
+                    {Object.entries(amountBasisLabels).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                  </select>
+                </Field>
+                <Field label="Costs on the statement">
+                  <select name="cost_visibility" defaultValue={agreement?.cost_visibility ?? 'category'}>
+                    {Object.entries(costVisibilityLabels).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                  </select>
+                </Field>
+              </div>
+              <Field label="Loss-making months">
+                <select name="loss_rule" defaultValue={agreement?.loss_rule ?? 'zero_school_share'}>
+                  {Object.entries(lossRuleLabels).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                </select>
+              </Field>
+              <Field label="Agreed calculation (shown on statements)" hint="Optional, e.g. which costs are included">
+                <textarea name="agreement_note" maxLength={2000} defaultValue={agreement?.agreement_note} />
+              </Field>
+              <button className="button primary" type="submit">{agreement ? 'Save agreement' : 'Create agreement'}</button>
+            </form>
+          </Panel>
+        </div>
+
+        <div>
+          <Panel title="School share rate" description="The rate in force on a month is used for that month.">
+            {rates.length > 0 && (
+              <table className="table">
+                <tbody>
+                  {rates.map((r) => (
+                    <tr key={r.id}>
+                      <td>From {formatMonth(r.from_month)}</td>
+                      <td><strong>{formatBps(r.school_share_bps)}</strong></td>
+                      <td>
+                        <form action={deleteRate}>
+                          {hidden}
+                          <input type="hidden" name="rate_id" value={r.id} />
+                          <button className="button secondary small" type="submit">Remove</button>
+                        </form>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+            <form className="form panel-body" action={addRate}>
+              {hidden}
+              <div className="form-row">
+                <Field label="From"><input name="from_month" type="month" required /></Field>
+                <Field label="School share %"><input name="percent" inputMode="decimal" placeholder="25" maxLength={6} required /></Field>
+              </div>
+              <button className="button secondary small" type="submit">Add rate</button>
+            </form>
+          </Panel>
+
+          <Panel title="School contacts" description="They sign in to the Onside portal with an emailed link and see published statements only.">
+            {contacts.length > 0 && (
+              <table className="table">
+                <tbody>
+                  {contacts.map((c) => (
+                    <tr key={c.id}>
+                      <td>{c.name}<small>{c.email}</small></td>
+                      <td>
+                        <div className="button-row">
+                          <form action={sendContactLink}>
+                            {hidden}
+                            <input type="hidden" name="contact_id" value={c.id} />
+                            <button className="button secondary small" type="submit">Send sign-in link</button>
+                          </form>
+                          <form action={removeContact}>
+                            {hidden}
+                            <input type="hidden" name="contact_id" value={c.id} />
+                            <button className="button secondary small" type="submit">Remove</button>
+                          </form>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+            <form className="form panel-body" action={addContact}>
+              {hidden}
+              <Field label="Name"><input name="name" maxLength={120} placeholder="Head teacher" required /></Field>
+              <Field label="Email"><input name="email" type="email" maxLength={254} required /></Field>
+              <button className="button secondary small" type="submit">Add contact</button>
+            </form>
+          </Panel>
+        </div>
+      </div>
+    </HubShell>
+  );
+}
