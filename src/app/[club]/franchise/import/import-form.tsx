@@ -1,58 +1,40 @@
 'use client';
 
-// The import form keeps what was pasted if the exports need fixing, so nobody
-// has to copy two large tables again.
+// One paste: the monthly transactions table for one setting. The form keeps what
+// was pasted (and the setting) if the export needs fixing, so nobody copies it twice.
 import { useActionState } from 'react';
 import { importSales, type ImportState } from '../actions';
 
 type Option = { id: string; label: string };
 
-export function ImportForm({
-  club,
-  settings,
-  month,
-  settingId,
-}: {
-  club: string;
-  settings: Option[];
-  month: string;
-  settingId?: string;
-}) {
+export function ImportForm({ club, settings, settingId }: { club: string; settings: Option[]; settingId?: string }) {
   const [state, action, pending] = useActionState<ImportState, FormData>(importSales, {});
   const v = state.values;
 
   return (
-    <form className="form panel-body" action={action}>
+    // A new key after each try, so the setting and the paste come back as they were.
+    <form className="form panel-body" action={action} key={state.attempt ?? 0}>
       <input type="hidden" name="club" value={club} />
       {state.error && (
         <div className="flash error" role="alert">
           <span>{state.error}</span>
         </div>
       )}
-      <div className="form-row">
-        <label className="field">
-          <span>Setting</span>
-          <select name="setting_id" defaultValue={v?.setting_id ?? settingId ?? ''} required>
-            <option value="" disabled>Choose…</option>
-            {settings.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
-          </select>
-        </label>
-        <label className="field">
-          <span>Month</span>
-          <input name="month" type="month" defaultValue={v?.month ?? month} required />
-        </label>
-      </div>
       <label className="field">
-        <span>1. Orders table</span>
-        <textarea className="template-body" name="orders" defaultValue={v?.orders} required
-          placeholder={'Booking ref  Name  Total  Discount  Payment type  Cancelled  refunded  Created\n103  ...'} />
-        <small>On the booking website, open the setting’s orders for the month and copy the whole table, including the headings.</small>
+        <span>Setting</span>
+        <select name="setting_id" defaultValue={v?.setting_id ?? settingId ?? ''} required>
+          <option value="" disabled>Choose…</option>
+          {settings.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+        </select>
       </label>
       <label className="field">
-        <span>2. Monthly transactions</span>
-        <textarea className="template-body" name="ledger" defaultValue={v?.ledger} required
-          placeholder={'Date  Order  Reference  Payment  Name  In  Out\n...\nSum  £…  -£…\nTotal  £…'} />
-        <small>Copy every row and the Sum and Total lines. The rows are checked against those totals.</small>
+        <span>Monthly transactions</span>
+        <textarea className="template-body" name="transactions" defaultValue={v?.transactions} required
+          placeholder={'Date  Order  Order date  Reference  Payment  Name  In  Out\n623  01-11-2026  307  …  Stripe  …  83.5\n…\nSum  £…  -£…\nTotal  £…'} />
+        <small>
+          On the booking website, open the setting’s monthly transactions, select the whole table from the headings down to
+          the Total line, copy and paste it here. The month is read from the dates.
+        </small>
       </label>
       <label className="checkbox">
         <input type="checkbox" name="replace" />

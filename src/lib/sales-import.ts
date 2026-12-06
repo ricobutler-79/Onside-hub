@@ -241,3 +241,174 @@ export function readMonth(ordersRaw: string, ledgerRaw: string, month: string) {
     },
   };
 }
+
+// ---------------------------------------------------------------------------
+// One-export import: the monthly transactions table on its own.
+//
+//   "Date  Order  Order date  Reference  Payment  Name  In  Out" (current website), or the
+//   older "Date  Order  Reference  Payment  Name  In  Out", each row starting with its entry
+//   number, then "Sum £in -£out" and "Total £net" lines.
+//
+// Every row is kept as its own line, so finance can follow the money: payments (In,
+// including refund credit and account credit used to pay) are 'order' lines and
+// "Refund" rows (Out) are 'refund' lines, each with its entry number and order number.
+// MSF is charged on net income: payments in minus refunds out (worked out in msf_lines).
+// The rows must add up to the Sum and Total lines, and the month is read from the dates.
+// ---------------------------------------------------------------------------
+
+const LEDGER_HEADINGS = {
+  current: 'date order order date reference payment name in out',
+  older: 'date order reference payment name in out',
+} as const;
+
+const TX_DATE = '\\d{1,2}[-/]\\d{1,2}[-/]\\d{4}';
+const CURRENT_LINE = new RegExp(
+  `^(\\d+)\\s+(${TX_DATE})\\s+(\\d+)\\s+(${TX_DATE})\\s+(\\S+)\\s+(Refund credit|Account credit|Refund|Stripe|Admin order|Tax Free Childcare|Childcare vouchers)\\s+(.+?)\\s+(${MONEY})$`,
+  'i',
+);
+
+export type TransactionsMonth = {
+  month: string; // YYYY-MM
+  lines: SalesLine[];
+  summary: {
+    transactionCount: number;
+    orderCount: number;
+    paymentsPence: number;
+    refundCount: number;
+    refundPence: number;
+    netPence: number;
+  };
+};
+
+function headingOf(line: string): keyof typeof LEDGER_HEADINGS | 'orders' | undefined {
+  const heading = cleanLine(line).trim().toLowerCase().replace(/^(?:#|id|entry id)\s+/, '').replace(/\s+/g, ' ');
+  if (heading === LEDGER_HEADINGS.current) return 'current';
+  if (heading === LEDGER_HEADINGS.older) return 'older';
+  if (heading === HEADINGS.orders) return 'orders';
+  return undefined;
+}
+
+const isoFrom = (value: string, label: string): string => {
+  const match = /^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/.exec(value.trim());
+  if (!match) throw new Error(`Check the date on ${label}. Use DD-MM-YYYY.`);
+  const [, d = '', m = '', y = ''] = match;
+  const date = `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`;
+  const check = new Date(`${date}T12:00:00Z`);
+  if (!Number.isFinite(check.getTime()) || check.toISOString().slice(0, 10) !== date) throw new Error(`Check the date on ${label}.`);
+  return date;
+};
+
+/** The monthly transactions export on its own → sales lines for one month. */
+export function readTransactions(raw: string): TransactionsMonth {
+  if (raw.length > 2_000_000) throw new Error('Copy one setting and one month at a time.');
+  const lines = raw.replace(/\r\n?/g, '\n').split('\n').map(cleanLine)
+    .filter((line) => line.trim() && !/^(?:Check all|Export)$/i.test(line.trim()));
+
+  // Anything copied above the table (page titles, buttons) is skipped.
+  const start = lines.findIndex((line) => headingOf(line) !== undefined);
+  const format = start >= 0 ? headingOf(lines[start]!) : undefined;
+  if (format === 'orders') {
+    throw new Error('That’s the orders table. Paste the Monthly transactions export instead (Date, Order, Reference, Payment, Name, In, Out).');
+  }
+  if (!format) {
+    throw new Error('Copy the whole Monthly transactions table, starting with its headings: Date, Order, … In, Out.');
+  }
+
+  const seen = new Set<string>();
+  const payments: SalesLine[] = [];
+  const refunds: SalesLine[] = [];
+  let incoming = 0;
+  let outgoing = 0;
+  let expectedIn: number | undefined;
+  let expectedOut: number | undefined;
+  let expectedNet: number | undefined;
+  let month: string | undefined;
+
+  for (const [index, line] of lines.slice(start + 1).entries()) {
+    const lineNo = index + 2;
+    const text = line.trim();
+    if (/^(Sum|Total)\b/i.test(text)) {
+      const [label = '', ...values] = text.replace(/£\s+(?=[\d-])/g, '£').split(/\s+/);
+      if (label.toLowerCase() === 'sum' && values.length === 2 && expectedIn === undefined) {
+        expectedIn = amount(values[0]!, 'Sum In');
+        expectedOut = Math.abs(amount(values[1]!, 'Sum Out'));
+      } else if (label.toLowerCase() === 'total' && values.length === 1 && expectedNet === undefined) {
+        expectedNet = amount(values[0]!, 'Total');
+      } else {
+        throw new Error('Check the Sum and Total lines at the bottom of the table.');
+      }
+      continue;
+    }
+
+    const cells = line.trimStart().split('\t').map((cell) => cell.trim());
+    let entry = '', date = '', order = '', reference = '', payment = '', name = '', moneyIn = '', moneyOut = '';
+    if (format === 'current' && cells.length >= 8) {
+      [entry = '', date = '', order = '', , reference = '', payment = '', name = '', moneyIn = '', moneyOut = ''] = cells;
+    } else if (format === 'older' && cells.length >= 7) {
+      [entry = '', date = '', order = '', reference = '', payment = '', name = '', moneyIn = '', moneyOut = ''] = cells;
+    } else {
+      const match = format === 'current' ? CURRENT_LINE.exec(text) : LEDGER_LINE.exec(text);
+      if (!match) throw new Error(`Check line ${lineNo} of the transactions. Copy the row with its In and Out columns.`);
+      if (format === 'current') {
+        [, entry = '', date = '', order = '', , reference = '', payment = '', name = ''] = match;
+        [moneyIn, moneyOut] = payment.toLowerCase() === 'refund' ? ['', match[8]!] : [match[8]!, ''];
+      } else {
+        [, entry = '', date = '', order = '', reference = '', payment = '', name = ''] = match;
+        [moneyIn, moneyOut] = payment.toLowerCase() === 'refund' ? ['', match[7]!] : [match[7]!, ''];
+      }
+    }
+
+    if (!/^\d+$/.test(entry) || !/^\d+$/.test(order)) throw new Error(`Check line ${lineNo}: it needs its entry and order numbers.`);
+    // One payment can be split across methods under the same entry number.
+    const key = `${entry}|${payment.toLowerCase()}|${moneyIn}|${moneyOut}`;
+    if (seen.has(key)) throw new Error(`Entry ${entry} appears twice. Copy each row once.`);
+    seen.add(key);
+
+    const isoDate = isoFrom(date, `transaction ${entry}`);
+    if (!month) month = isoDate.slice(0, 7);
+    else if (isoDate.slice(0, 7) !== month) {
+      throw new Error(`Transaction ${entry} is in a different month. Export one month at a time.`);
+    }
+
+    const inPence = moneyIn ? amount(moneyIn, `In for transaction ${entry}`) : 0;
+    const outPence = moneyOut ? Math.abs(amount(moneyOut, `Out for transaction ${entry}`)) : 0;
+    if ((!moneyIn && !moneyOut) || inPence < 0) throw new Error(`Check the In and Out amounts on transaction ${entry}.`);
+    incoming += inPence;
+    outgoing += outPence;
+
+    if (outPence > 0 || payment.toLowerCase() === 'refund') {
+      if (inPence !== 0 || outPence <= 0) throw new Error(`Refund ${entry} needs its amount in Out.`);
+      refunds.push({
+        kind: 'refund', entry_id: Number(entry), order_no: Number(order), reference: reference.slice(0, 100),
+        customer: name.slice(0, 200), payment_method: 'Refund', occurred_on: isoDate, amount_pence: outPence,
+      });
+      continue;
+    }
+    payments.push({
+      kind: 'order', entry_id: Number(entry), order_no: Number(order), reference: reference.slice(0, 100),
+      customer: name.slice(0, 200), payment_method: (payment || 'Not stated').slice(0, 40), occurred_on: isoDate,
+      amount_pence: inPence,
+    });
+  }
+
+  if (!seen.size || !month) throw new Error('Include the transaction rows below the headings.');
+  if (expectedIn === undefined || expectedNet === undefined) {
+    throw new Error('Include the Sum and Total lines at the bottom of the table, so the rows can be checked.');
+  }
+  if (incoming !== expectedIn || outgoing !== expectedOut || incoming - outgoing !== expectedNet) {
+    throw new Error('The rows don’t add up to the Sum and Total lines. Copy every row, from the headings to Total.');
+  }
+
+  return {
+    month,
+    lines: [...payments, ...refunds],
+    summary: {
+      transactionCount: seen.size,
+      orderCount: new Set(payments.map((p) => p.order_no)).size,
+      paymentsPence: incoming,
+      refundCount: refunds.length,
+      refundPence: outgoing,
+      netPence: incoming - outgoing,
+    },
+  };
+}

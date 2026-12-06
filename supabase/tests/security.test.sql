@@ -686,6 +686,22 @@ select tests.equals($$ select fee_pence from public.msf_lines where setting_id =
   'earlier months keep the franchise rate');
 select tests.fails($$ update public.franchises set contact_email = 'not an email' $$, 'check constraint');
 
+-- One-export (ledger) months: MSF is on net income, payments in minus refunds out.
+select public.import_sales_month(henry, '2027-01-01', '[
+  {"kind":"order","entry_id":1,"order_no":400,"customer":"A","payment_method":"Stripe","occurred_on":"2027-01-04","amount_pence":10000},
+  {"kind":"order","entry_id":2,"order_no":401,"customer":"B","payment_method":"Tax Free Childcare","occurred_on":"2027-01-05","amount_pence":5000},
+  {"kind":"refund","entry_id":3,"order_no":400,"customer":"A","payment_method":"Refund","occurred_on":"2027-01-06","amount_pence":2000}
+]', '', 'ledger paste', false, 'ledger') from ids;
+select tests.equals($$ select sales_pence from public.msf_lines where setting_id = (select henry from ids) and month = '2027-01-01' $$, 13000,
+  'ledger months: sales are net of refunds (£150 in, £20 refunded)');
+select tests.equals($$ select fee_pence from public.msf_lines where setting_id = (select henry from ids) and month = '2027-01-01' $$, 650,
+  'MSF on net income (5% of £130)');
+select tests.equals($$ select sales_pence from public.msf_lines where setting_id = (select henry from ids) and month = '2026-11-01' $$, 625,
+  'two-export months are unchanged (refunds not deducted again)');
+select tests.fails($$ select public.import_sales_month(henry, '2027-02-01',
+  '[{"kind":"order","order_no":1,"customer":"x","payment_method":"Stripe","occurred_on":"2027-02-03","amount_pence":1}]', '', '', false, 'guess') from ids $$,
+  'Choose how the sales were exported');
+
 select tests.login(:recr);
 select tests.equals($$ select count(*) from public.msf_lines $$, 0, 'recruiters can''t see franchise figures');
 select tests.equals($$ select count(*) from public.setting_rates $$, 0, 'recruiters can''t see setting rates');

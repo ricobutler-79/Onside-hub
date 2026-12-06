@@ -25,12 +25,13 @@ export default async function ImportPage({ params, searchParams }: PageProps<{ c
   return (
     <HubShell club={club} role={role} email={email} finance={finance} operations={operations} section="franchise">
       <BackLink href={`/${club.slug}/franchise?month=${month}`}>Franchises</BackLink>
-      <PageHeading tone="neutral" eyebrow="Finance" title="Import a month" description="One setting and one month at a time." />
-      <Panel title="Paste the two exports">
+      <PageHeading tone="neutral" eyebrow="Finance" title="Import a month"
+        description="One setting and one month at a time. The management fee is charged on net income: payments in, minus refunds." />
+      <Panel title="Paste the monthly transactions">
         {settings.length === 0 ? (
           <p className="empty">Add franchises and settings first.</p>
         ) : (
-          <ImportForm club={club.slug} settings={settings} month={month} settingId={param(query.setting)} />
+          <ImportForm club={club.slug} settings={settings} settingId={param(query.setting)} />
         )}
       </Panel>
     </HubShell>

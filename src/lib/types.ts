@@ -325,6 +325,8 @@ export type MsfLine = {
   through: string | null;
   fee_pence: number | null;
   rate_source: 'setting' | 'franchise';
+  /** 'ledger': one-export month, sales = payments in minus refunds (net income). */
+  basis: 'orders' | 'ledger';
 };
 
 export type SalesLineRow = {
