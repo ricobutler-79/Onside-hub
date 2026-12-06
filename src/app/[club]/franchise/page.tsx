@@ -1,175 +1,201 @@
 import Link from 'next/link';
-import { ChevronLeft, ChevronRight, Download, Settings2, Upload } from 'lucide-react';
+import { ChevronRight, Download, FileText, Settings2, Upload } from 'lucide-react';
 import { HubShell } from '@/components/hub-shell';
-import { Flash, PageHeading, Panel, Pill, param, type PageProps } from '@/components/ui';
+import { Flash, PageHeading, Pill, param, type PageProps } from '@/components/ui';
 import { requireFinance } from '@/lib/auth';
-import { formatDate, formatMonth, formatPounds } from '@/lib/labels';
-import { moveMonth } from '@/lib/profit-share';
-import type { FranchiseSetting, MsfLine } from '@/lib/types';
+import { formatMonth, formatPounds } from '@/lib/labels';
+import type { Franchise, FranchiseSetting, MsfLine } from '@/lib/types';
 
 export const metadata = { title: 'Franchises' };
 
-function previousMonth(): string {
-  const d = new Date();
-  d.setUTCDate(1);
-  d.setUTCMonth(d.getUTCMonth() - 1);
-  return d.toISOString().slice(0, 7);
-}
+/** Income before refunds: for one-export months the database's sales are already net. */
+const incomeOf = (l: MsfLine) => Number(l.sales_pence) + (l.basis === 'ledger' ? Number(l.refund_pence) : 0);
+const refundsOf = (l: MsfLine) => (l.basis === 'ledger' ? Number(l.refund_pence) : 0);
+const sum = (lines: MsfLine[], f: (l: MsfLine) => number) => lines.reduce((n, l) => n + f(l), 0);
+const feeOf = (lines: MsfLine[]) => (lines.some((l) => l.fee_pence == null) ? null : sum(lines, (l) => Number(l.fee_pence)));
+const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
+const UUID = /^[0-9a-f-]{36}$/i;
 
+/**
+ * Franchise dashboard: income, refunds, net income and MSF for any franchise,
+ * setting and month (or all of them), and every setting's statement for the month.
+ * All money figures come from msf_lines.
+ */
 export default async function FranchisePage({ params, searchParams }: PageProps<{ club: string }>) {
   const { club: slug } = await params;
   const query = await searchParams;
   const { supabase, club, role, email, finance, operations } = await requireFinance(slug);
 
-  const requested = param(query.month);
-  const month = requested && /^\d{4}-(0[1-9]|1[0-2])$/.test(requested) ? requested : previousMonth();
-
-  const [linesResult, settingsResult] = await Promise.all([
-    supabase.from('msf_lines').select('*').eq('org_id', club.id).eq('month', `${month}-01`),
-    supabase.from('franchise_settings').select('id, franchise_id, name, is_active').eq('org_id', club.id).eq('is_active', true),
+  const [franchisesResult, settingsResult, monthsResult] = await Promise.all([
+    supabase.from('franchises').select('id, name').eq('org_id', club.id).order('name'),
+    supabase.from('franchise_settings').select('id, franchise_id, name, is_active').eq('org_id', club.id).order('name'),
+    supabase.from('sales_months').select('month').eq('org_id', club.id).order('month', { ascending: false }).limit(2000),
   ]);
-  const lines = (linesResult.data ?? []) as MsfLine[];
-  const settings = (settingsResult.data ?? []) as Pick<FranchiseSetting, 'id' | 'franchise_id' | 'name'>[];
-  const imported = new Set(lines.map((l) => l.setting_id));
-  const missing = settings.filter((s) => !imported.has(s.id));
+  const franchises = (franchisesResult.data ?? []) as Pick<Franchise, 'id' | 'name'>[];
+  const settings = (settingsResult.data ?? []) as Pick<FranchiseSetting, 'id' | 'franchise_id' | 'name' | 'is_active'>[];
+  const months = [...new Set(((monthsResult.data ?? []) as { month: string }[]).map((m) => m.month.slice(0, 7)))];
 
-  // Group the month's settings by franchise.
-  const byFranchise = new Map<string, { name: string; lines: MsfLine[] }>();
-  for (const line of lines) {
-    const group = byFranchise.get(line.franchise_id) ?? { name: line.franchise_name, lines: [] };
-    group.lines.push(line);
-    byFranchise.set(line.franchise_id, group);
-  }
-  const groups = [...byFranchise.entries()].sort((a, b) => a[1].name.localeCompare(b[1].name));
-  const totalSales = lines.reduce((n, l) => n + Number(l.sales_pence), 0);
-  const fees = lines.map((l) => l.fee_pence);
-  const totalFee = fees.some((f) => f == null) ? null : fees.reduce<number>((n, f) => n + Number(f), 0);
+  // Filters from the address bar; anything unrecognised falls back to "all".
+  const franchiseId = franchises.find((f) => f.id === param(query.franchise))?.id ?? '';
+  const settingParam = param(query.setting) ?? '';
+  const settingId = settings.find((s) => s.id === settingParam && (!franchiseId || s.franchise_id === franchiseId))?.id ?? '';
+  const monthParam = param(query.month) ?? '';
+  const month = monthParam === 'all' ? 'all' : MONTH.test(monthParam) ? monthParam : (months[0] ?? 'all');
+
+  let request = supabase.from('msf_lines').select('*').eq('org_id', club.id).order('month', { ascending: false }).limit(5000);
+  if (franchiseId) request = request.eq('franchise_id', franchiseId);
+  if (settingId) request = request.eq('setting_id', settingId);
+  if (month !== 'all') request = request.eq('month', `${month}-01`);
+  const { data } = await request;
+  const lines = ((data ?? []) as MsfLine[]).sort((a, b) =>
+    b.month.localeCompare(a.month) || a.franchise_name.localeCompare(b.franchise_name) || a.setting_name.localeCompare(b.setting_name));
+
+  const income = sum(lines, incomeOf);
+  const refunds = sum(lines, refundsOf);
+  const net = sum(lines, (l) => Number(l.sales_pence));
+  const fee = feeOf(lines);
+
+  // Month by month, when more than one month is shown.
+  const byMonth = [...lines.reduce((map, l) => map.set(l.month.slice(0, 7), [...(map.get(l.month.slice(0, 7)) ?? []), l]), new Map<string, MsfLine[]>())]
+    .map(([m, ls]) => ({ month: m, net: sum(ls, (l) => Number(l.sales_pence)), fee: feeOf(ls), settings: ls.length }));
+  const maxNet = Math.max(1, ...byMonth.map((m) => m.net));
+
+  // Settings still to import, for a single month.
+  const inScope = settings.filter((s) => s.is_active && (!franchiseId || s.franchise_id === franchiseId) && (!settingId || s.id === settingId));
+  const imported = new Set(lines.map((l) => l.setting_id));
+  const missing = month === 'all' ? [] : inScope.filter((s) => !imported.has(s.id));
+
   const base = `/${club.slug}/franchise`;
-  const tab = param(query.tab) === 'missing' && missing.length > 0 ? 'missing' : 'fees';
-  const only = groups.find(([id]) => id === param(query.franchise))?.[0];
-  const shownGroups = only ? groups.filter(([id]) => id === only) : groups;
+  const filterHref = (changes: Record<string, string>) => {
+    const next = new URLSearchParams({ month, ...(franchiseId ? { franchise: franchiseId } : {}), ...(settingId ? { setting: settingId } : {}), ...changes });
+    for (const [k, v] of [...next.entries()]) if (!v) next.delete(k);
+    return `?${next}`;
+  };
+  const scopeLabel = [
+    franchiseId ? franchises.find((f) => f.id === franchiseId)?.name : 'All franchises',
+    settingId ? settings.find((s) => s.id === settingId)?.name : null,
+    month === 'all' ? 'all months' : formatMonth(month),
+  ].filter(Boolean).join(' · ');
 
   return (
     <HubShell club={club} role={role} email={email} finance={finance} operations={operations} section="franchise">
-      <PageHeading
-        tone="neutral"
-        eyebrow="Finance"
-        title={`Franchises · ${formatMonth(month)}`}
-        description="Sales from the booking website and the management service fee (MSF) due for each setting."
-      >
-        <Link className="button secondary" href={`?month=${moveMonth(month, -1)}`} aria-label="Previous month"><ChevronLeft size={16} aria-hidden="true" /></Link>
-        <Link className="button secondary" href={`?month=${moveMonth(month, 1)}`} aria-label="Next month"><ChevronRight size={16} aria-hidden="true" /></Link>
-        <Link className="button secondary" href={`${base}/import?month=${month}`}><Upload size={16} aria-hidden="true" /> Import</Link>
-        <a className="button secondary" href={`${base}/export?month=${month}`}><Download size={16} aria-hidden="true" /> CSV</a>
+      <PageHeading tone="neutral" eyebrow="Finance" title="Franchises">
+        <Link className="button secondary" href={`${base}/import${month !== 'all' ? `?month=${month}` : ''}`}><Upload size={16} aria-hidden="true" /> Import</Link>
         <Link className="button secondary" href={`${base}/directory`}><Settings2 size={16} aria-hidden="true" /> Rates &amp; settings</Link>
       </PageHeading>
       <Flash notice={param(query.notice)} error={param(query.error)} />
 
-      <div className="stat-row spaced">
-        <div className="stat"><span>MSF due</span><strong>{formatPounds(totalFee)}</strong>{totalFee == null && <small>A rate is missing</small>}</div>
-        <div className="stat"><span>Sales</span><strong>{formatPounds(totalSales)}</strong></div>
-        <div className="stat"><span>Franchises with sales</span><strong>{groups.length}</strong></div>
-        <div className="stat">
-          <span>Settings imported</span>
-          <strong>{imported.size} of {settings.length}</strong>
-          {missing.length > 0 && <small><Link href={`?month=${month}&tab=missing`}>{missing.length} still to import</Link></small>}
-        </div>
-      </div>
+      <form className="fd-filters" method="get">
+        <label className="field">
+          <span>Franchise</span>
+          <select name="franchise" defaultValue={franchiseId}>
+            <option value="">All franchises</option>
+            {franchises.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
+          </select>
+        </label>
+        <label className="field">
+          <span>Setting</span>
+          <select name="setting" defaultValue={settingId}>
+            <option value="">All settings</option>
+            {settings.filter((s) => !franchiseId || s.franchise_id === franchiseId).map((s) => (
+              <option key={s.id} value={s.id}>{s.name}{franchiseId ? '' : ` (${franchises.find((f) => f.id === s.franchise_id)?.name ?? ''})`}</option>
+            ))}
+          </select>
+        </label>
+        <label className="field">
+          <span>Month</span>
+          <select name="month" defaultValue={month}>
+            <option value="all">All months</option>
+            {months.map((m) => <option key={m} value={m}>{formatMonth(m)}</option>)}
+            {month !== 'all' && !months.includes(month) && <option value={month}>{formatMonth(month)}</option>}
+          </select>
+        </label>
+        <button className="button accent" type="submit">Show</button>
+      </form>
 
-      {groups.length > 0 && (
-        <nav className="tabs" aria-label="Franchise sections">
-          <Link className="tab" href={`?month=${month}`} aria-current={tab === 'fees' ? 'page' : undefined}>
-            Fees by franchise <span className="tab-count">{groups.length}</span>
-          </Link>
-          {missing.length > 0 && (
-            <Link className="tab" href={`?month=${month}&tab=missing`} aria-current={tab === 'missing' ? 'page' : undefined}>
-              Not imported yet <span className="tab-count is-alert">{missing.length}</span>
-            </Link>
-          )}
-        </nav>
+      <p className="fd-scope">{scopeLabel}</p>
+      <section className="msf-sums fd-tiles" aria-label="Totals">
+        <div><span>Income</span><strong>{formatPounds(income)}</strong></div>
+        <div className="is-minus"><span>Refunds</span><strong>−{formatPounds(refunds)}</strong></div>
+        <div className="is-net"><span>Net income</span><strong>{formatPounds(net)}</strong></div>
+        <div className="is-fee"><span>MSF due</span><strong>{formatPounds(fee)}</strong>{fee == null && <small>A rate is missing</small>}</div>
+      </section>
+
+      {missing.length > 0 && (
+        <details className="fd-missing">
+          <summary>{missing.length} setting{missing.length === 1 ? '' : 's'} not imported for {formatMonth(month)}</summary>
+          <ul>
+            {missing.map((s) => (
+              <li key={s.id}>
+                <span>{s.name}</span>
+                <Link className="button secondary small" href={`${base}/import?month=${month}&setting=${s.id}`}>Import</Link>
+              </li>
+            ))}
+          </ul>
+        </details>
       )}
 
-      {tab === 'fees' && groups.length > 1 && (
-        <div className="chips scroll spaced" role="group" aria-label="Show one franchise">
-          <Link className="chip" href={`?month=${month}`} aria-current={!only ? 'true' : undefined}>All franchises</Link>
-          {groups.map(([id, group]) => (
-            <Link key={id} className="chip" href={`?month=${month}&franchise=${id}`} aria-current={only === id ? 'true' : undefined}>{group.name}</Link>
-          ))}
-        </div>
+      {byMonth.length > 1 && (
+        <section className="panel fd-trend" aria-label="Month by month">
+          <div className="panel-head"><div><h2>Month by month</h2><p>Net income and MSF. Tap a month to see it.</p></div></div>
+          <ul>
+            {byMonth.map((m) => (
+              <li key={m.month}>
+                <Link href={filterHref({ month: m.month })}>
+                  <span className="fd-trend-month">{formatMonth(m.month)}</span>
+                  <span className="fd-trend-bar" aria-hidden="true"><meter min={0} max={maxNet} value={m.net} /></span>
+                  <span className="fd-trend-net">{formatPounds(m.net)}</span>
+                  <span className="fd-trend-fee">{formatPounds(m.fee)}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
 
-      {groups.length === 0 && (
-        <Panel title="Nothing imported for this month">
-          <p className="empty">
-            Import each setting’s orders and transactions from the booking website.{' '}
-            <Link href={`${base}/import?month=${month}`}>Import a month</Link> ·{' '}
-            <Link href={`${base}/directory`}>Franchises and settings</Link>
-          </p>
-        </Panel>
-      )}
-
-      {tab === 'fees' && shownGroups.map(([franchiseId, group]) => {
-        const fee = group.lines.some((l) => l.fee_pence == null)
-          ? null
-          : group.lines.reduce((n, l) => n + Number(l.fee_pence), 0);
-        return (
-          <Panel
-            key={franchiseId}
-            title={group.name}
-            description={`MSF ${formatPounds(fee)}`}
-            actions={
+      <section className="panel">
+        <div className="panel-head">
+          <div>
+            <h2>Statements</h2>
+            <p>{lines.length === 0 ? 'Nothing imported for this choice yet.' : 'One per setting per month. Tap to open the statement.'}</p>
+          </div>
+          <div className="button-row">
+            {franchiseId && month !== 'all' && lines.length > 0 && (
               <Link className="button accent small" href={`${base}/statement/${franchiseId}?month=${month}`}>
-                Statement
+                <FileText size={14} aria-hidden="true" /> Franchise statement
               </Link>
-            }
-          >
-            <div className="table-scroll">
-              <table className="table">
-                <thead>
-                  <tr><th>Setting</th><th>Sales</th><th>Refunds (evidence)</th><th>Rate</th><th>MSF</th></tr>
-                </thead>
-                <tbody>
-                  {group.lines.sort((a, b) => a.setting_name.localeCompare(b.setting_name)).map((l) => (
-                    <tr key={l.sales_month_id}>
-                      <td>
-                        <Link href={`${base}/months/${l.sales_month_id}`}>{l.setting_name}</Link>
-                        <small>
-                          {l.order_count} orders{l.through && ` · to ${formatDate(l.through)}`}
-                          {l.excluded_count > 0 && ` · ${l.excluded_count} left out`}
-                        </small>
-                      </td>
-                      <td>{formatPounds(l.sales_pence)}</td>
-                      <td>{l.refund_count ? `${formatPounds(l.refund_pence)} (${l.refund_count})` : '—'}</td>
-                      <td>{l.msf_exempt ? <Pill>Exempt</Pill> : l.rate_percent == null ? <Pill tone="bad">No rate</Pill> : `${l.rate_percent}%${l.rate_source === 'setting' ? ' (own)' : ''}`}</td>
-                      <td><strong>{formatPounds(l.fee_pence)}</strong></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </Panel>
-        );
-      })}
-
-      {tab === 'missing' && groups.length > 0 && (
-        <Panel title="Not imported yet">
-          <table className="table">
-            <tbody>
-              {missing.map((s) => (
-                <tr key={s.id}>
-                  <td>{s.name}</td>
-                  <td><Link className="button secondary small" href={`${base}/import?month=${month}&setting=${s.id}`}>Import</Link></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </Panel>
-      )}
-
-      <p className="small muted">
-        Sales are the order totals shown on the booking website, which already reflect refunds. Refunds are listed as
-        evidence and are not taken off again. <Link href={`${base}/directory`}>Franchises, rates and settings</Link>
-      </p>
+            )}
+            {month !== 'all' && lines.length > 0 && (
+              <a className="button secondary small" href={`${base}/export?month=${month}`}><Download size={14} aria-hidden="true" /> CSV</a>
+            )}
+          </div>
+        </div>
+        {lines.length > 0 && (
+          <ul className="fd-list">
+            {lines.map((l) => (
+              <li key={l.sales_month_id}>
+                <Link href={`${base}/months/${l.sales_month_id}`}>
+                  <span className="fd-who">
+                    <strong>{l.setting_name}</strong>
+                    <small>
+                      {l.franchise_name}{month === 'all' ? ` · ${formatMonth(l.month.slice(0, 7))}` : ''} · {l.order_count} orders
+                      {l.excluded_count > 0 ? ` · ${l.excluded_count} left out` : ''}
+                    </small>
+                  </span>
+                  <span className="fd-fig"><small>Income</small>{formatPounds(incomeOf(l))}</span>
+                  <span className="fd-fig is-minus"><small>Refunds</small>{refundsOf(l) ? `−${formatPounds(refundsOf(l))}` : '—'}</span>
+                  <span className="fd-fig"><small>Net</small>{formatPounds(l.sales_pence)}</span>
+                  <span className="fd-fig is-fee">
+                    <small>MSF{l.msf_exempt ? '' : l.rate_percent == null ? '' : ` ${l.rate_percent}%`}</small>
+                    {l.msf_exempt ? <Pill>Exempt</Pill> : l.rate_percent == null ? <Pill tone="bad">No rate</Pill> : formatPounds(l.fee_pence)}
+                  </span>
+                  <ChevronRight className="fd-go" size={18} aria-hidden="true" />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
     </HubShell>
   );
 }
