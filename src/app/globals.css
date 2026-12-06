@@ -541,32 +541,95 @@ a.summary-tile:hover { box-shadow: 0 6px 18px #22262f14; }
 .list-count { padding: 8px 22px; color: var(--muted); font-size: 13px; }
 .list-count a { color: var(--accent-deep); font-weight: 500; }
 
-/* Franchise month: the money trail, grouped by order. */
-.trail { margin: 0; padding: 0; list-style: none; }
-.trail-order { padding: 10px 22px; border-top: 1px solid var(--line); }
-.trail-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
-.trail-head > span:first-of-type { color: var(--muted); }
-.trail-net { margin-left: auto; font-weight: 700; font-variant-numeric: tabular-nums; }
-.trail-net small { color: var(--muted); font-weight: 500; }
-.trail-moves { margin: 6px 0 0; padding: 0 0 0 12px; list-style: none; border-left: 2px solid var(--line); }
-.trail-moves li {
-  display: grid; grid-template-columns: 96px minmax(0, 1fr) auto auto; align-items: center; gap: 4px 12px;
-  min-height: 36px; font-size: 13px;
+/* MSF statement: a formal document, printed A4 portrait to save as a PDF and email. */
+.msf-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.msf-toolbar .back-link { margin: 0; }
+.msf-doc { page: msf; max-width: 860px; margin: 0 auto; padding: 28px; background: var(--white); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); }
+.msf-doc-head {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 18px; align-items: center;
+  padding-bottom: 16px; border-bottom: 3px solid var(--red);
 }
-.trail-date { color: var(--muted); }
-.trail-what small { color: var(--muted); }
-.trail-amount { font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; }
+.msf-doc-head img { width: auto; height: 46px; }
+.msf-doc-title h1 { margin: 0; font-family: var(--display); font-weight: 600; font-size: 24px; line-height: 1.15; }
+.msf-doc-title p { margin: 2px 0 0; color: var(--muted); font-size: 15px; }
+.msf-doc-meta { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 18px; margin: 10px 0 0; }
+.msf-doc-meta dt { color: var(--muted); font-size: 11px; letter-spacing: 0.6px; text-transform: uppercase; }
+.msf-doc-meta dd { margin: 2px 0 0; font-weight: 600; font-size: 14px; overflow-wrap: anywhere; }
+.msf-sums { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 20px 0 6px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.msf-sums > div { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; }
+.msf-sums > div + div { border-left: 1px solid var(--line); }
+.msf-sums span { color: var(--muted); font-size: 12px; font-weight: 600; letter-spacing: 0.4px; text-transform: uppercase; }
+.msf-sums strong { font-family: var(--display); font-weight: 600; font-size: 24px; font-variant-numeric: tabular-nums; }
+.msf-sums .is-minus strong { color: var(--bad); }
+.msf-sums .is-net { background: var(--canvas); }
+.msf-sums .is-fee { background: var(--charcoal); color: var(--white); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.msf-sums .is-fee span { color: #d7d7da; }
+.msf-table { width: 100%; margin-top: 16px; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.msf-table th { padding: 8px; border-bottom: 2px solid var(--ink); text-align: right; font-size: 12px; }
+.msf-table td { padding: 8px; border-bottom: 1px solid var(--line); text-align: right; vertical-align: top; }
+.msf-table th:first-child, .msf-table td:first-child { text-align: left; }
+.msf-table td:not(:first-child) { white-space: nowrap; }
+.msf-table td small { display: block; color: var(--muted); font-size: 11px; }
+.msf-table tfoot td { border-bottom: 0; border-top: 2px solid var(--ink); font-weight: 700; }
+.msf-doc-line { margin: 10px 0 0; color: var(--muted); font-size: 13px; }
+.msf-doc-foot { margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+.msf-doc-foot p { margin: 0 0 6px; }
+.msf-imported { max-width: 860px; margin: 8px auto 16px; }
+@page msf { size: A4 portrait; margin: 14mm; }
+@media print {
+  .msf-doc { max-width: none; padding: 0; border: 0; border-radius: 0; box-shadow: none; }
+  .msf-sums strong { font-size: 18pt; }
+  .trail-panel:not([open]) { display: none; }
+}
+@media (max-width: 700px) {
+  .msf-doc { padding: 16px; }
+  .msf-doc-meta, .msf-sums { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .msf-sums > div:nth-child(3) { border-left: 0; }
+  .msf-sums > div:nth-child(n + 3) { border-top: 1px solid var(--line); }
+  .msf-sums strong { font-size: 20px; }
+  .msf-table { font-size: 12px; }
+  .msf-table th:nth-child(5), .msf-table td:nth-child(5) { display: none; }
+  .msf-table td small { display: none; }
+  .msf-table th, .msf-table td { padding: 8px 4px; }
+}
+
+/* Franchise month: the money trail, compact, grouped by order. */
+.trail-panel { max-width: 860px; margin-left: auto; margin-right: auto; }
+.trail-summary {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 22px;
+  cursor: pointer; list-style: none;
+}
+.trail-summary::-webkit-details-marker { display: none; }
+.trail-summary > span:first-child { display: flex; flex-direction: column; gap: 2px; }
+.trail-summary strong { font-family: var(--display); font-weight: 600; font-size: 18px; }
+.trail-summary small { color: var(--muted); font-size: 13px; }
+.trail-toggle { color: var(--accent-deep); font-weight: 600; font-size: 14px; }
+.trail-panel[open] .trail-toggle { font-size: 0; }
+.trail-panel[open] .trail-toggle::after { content: 'Hide'; font-size: 14px; }
+.trail { margin: 0; padding: 0; list-style: none; }
+.trail-order { padding: 8px 22px; border-top: 1px solid var(--line); }
+.trail-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.trail-who { min-width: 0; overflow-wrap: anywhere; font-size: 14px; }
+.trail-who strong { margin-right: 4px; }
+.trail-net { flex: none; font-weight: 700; font-variant-numeric: tabular-nums; }
+.trail-moves { margin: 2px 0 0; padding: 0; list-style: none; }
+.trail-moves li {
+  display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; align-items: baseline; gap: 10px;
+  padding: 1px 0; color: var(--muted); font-size: 13px;
+}
+.trail-what { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trail-amount { font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
 .trail-moves .is-in .trail-amount { color: var(--good); }
 .trail-moves .is-credit .trail-amount { color: var(--info); }
 .trail-moves .is-out .trail-amount { color: var(--bad); }
 .trail-moves .is-excluded { opacity: 0.55; }
 .trail-moves .is-excluded .trail-amount { text-decoration: line-through; }
-.trail-action .inline-edit summary { font-size: 12px; }
+.trail-adjust > summary { display: inline-block; margin-top: 2px; color: var(--accent-deep); font-size: 12px; font-weight: 600; cursor: pointer; }
+.trail-adjust ul { margin: 6px 0; padding: 8px 10px; list-style: none; background: var(--canvas); border-radius: 8px; font-size: 13px; }
+.trail-adjust li { display: grid; gap: 4px; padding: 4px 0; }
+.trail-adjust li + li { border-top: 1px solid var(--line); }
 @media (max-width: 700px) {
-  .trail-order { padding: 10px 12px; }
-  .trail-net { margin-left: 0; flex-basis: 100%; }
-  .trail-moves li { grid-template-columns: 78px minmax(0, 1fr) auto; }
-  .trail-action { grid-column: 2 / -1; }
+  .trail-order, .trail-summary { padding-left: 12px; padding-right: 12px; }
 }
 
 /* Month inputs: iPad Safari draws them wider than their box. */
