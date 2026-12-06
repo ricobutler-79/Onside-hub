@@ -82,7 +82,7 @@ export function HubShell({
       <nav className="section-bar" aria-label="Hub sections">
         <Link className="section-link home" href={base} aria-current={section === 'home' ? 'page' : undefined}>
           <Grid2X2 size={18} aria-hidden="true" />
-          Home
+          <span className="section-label">Home</span>
         </Link>
         {groups.map(({ group, first }) => (
           <Link
@@ -92,7 +92,7 @@ export function HubShell({
             aria-current={group === currentGroup ? 'true' : undefined}
           >
             <first.icon size={18} aria-hidden="true" />
-            {group}
+            <span className="section-label">{group}</span>
           </Link>
         ))}
       </nav>
