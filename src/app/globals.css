@@ -447,6 +447,50 @@ details.inline-edit .form { padding: 16px; border: 1px solid var(--line); border
 .reference-response dt { font-weight: 500; }
 .reference-response dd { margin: 2px 0 10px; white-space: pre-wrap; }
 
+/* People list: filter chips and one compact row per person */
+.summary-tiles.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+a.summary-tile { color: inherit; text-decoration: none; }
+a.summary-tile:hover { box-shadow: 0 6px 18px #22262f14; }
+.summary-tile.is-bad { border-left-color: var(--red); }
+.filter-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 12px 22px; border-bottom: 1px solid var(--line); }
+.search-box {
+  display: flex; align-items: center; gap: 8px; flex: 1 1 220px; min-height: 40px; padding: 0 12px;
+  border: 1px solid var(--input-border); border-radius: 8px; background: var(--white); color: var(--muted);
+}
+.search-box:focus-within { outline: var(--focus); outline-offset: 2px; }
+.search-box input { flex: 1; min-width: 0; min-height: 38px; border: 0; outline: 0; background: none; color: var(--ink); }
+.chips { display: flex; gap: 4px; padding: 3px; border-radius: 9px; background: var(--neutral-bg); }
+.chips.scroll { flex: 1 1 100%; overflow-x: auto; scrollbar-width: none; }
+.chip {
+  display: inline-flex; align-items: center; min-height: 34px; padding: 4px 11px; border-radius: 7px; white-space: nowrap;
+  color: var(--muted); font-size: 13px; font-weight: 500; text-decoration: none; transition: background-color 0.15s, color 0.15s;
+}
+.chip:hover { color: var(--ink); }
+.chip[aria-current] { background: var(--white); color: var(--ink); font-weight: 700; box-shadow: 0 1px 3px #22262f1f; }
+.list-count { padding: 8px 22px; color: var(--muted); font-size: 13px; }
+.list-count a { color: var(--accent-deep); font-weight: 500; }
+.person-list { margin: 0; padding: 0; list-style: none; }
+.person-list li + li { border-top: 1px solid #eff0f3; }
+.person-row {
+  display: grid; grid-template-columns: 40px minmax(0, 1fr) auto 96px 18px; align-items: center; gap: 12px;
+  padding: 9px 22px; color: var(--ink); text-decoration: none; box-shadow: inset 4px 0 0 transparent;
+  transition: background-color 0.15s, box-shadow 0.15s;
+}
+.person-row:hover { background: var(--accent-soft); }
+.person-row.is-good:hover { box-shadow: inset 4px 0 0 var(--good); }
+.person-row.is-bad:hover { box-shadow: inset 4px 0 0 var(--red); }
+.avatar {
+  display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 50%;
+  background: var(--charcoal); color: var(--white); font-family: var(--display); font-size: 15px; font-weight: 600; text-transform: uppercase;
+}
+.person-main { display: grid; min-width: 0; }
+.person-main strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.person-main small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 13px; }
+.person-state { font-size: 13px; font-weight: 700; text-align: right; }
+.person-row.is-good .person-state { color: var(--good); }
+.person-row.is-bad .person-state { color: var(--bad); }
+.person-arrow { color: #9a9ca3; }
+
 /* Staff passport: green when achieved, red when not (always with words, never colour alone) */
 .passport {
   display: grid; grid-template-columns: minmax(200px, 240px) 1fr; overflow: hidden; margin-bottom: 22px;
@@ -705,6 +749,17 @@ details[open] > :not(summary) { animation: rise 0.18s ease-out both; }
 @media (max-width: 560px) {
   .attention-list { grid-template-columns: 1fr; }
   .passport { grid-template-columns: 1fr; }
+  .summary-tiles.four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .filter-bar { padding: 10px 12px; }
+  .chips { overflow-x: auto; scrollbar-width: none; max-width: 100%; }
+  .list-count { padding: 8px 12px; }
+  .person-row { grid-template-columns: 36px minmax(0, 1fr) 18px; grid-template-areas: 'av main arrow' 'av icons arrow'; gap: 2px 10px; padding: 9px 12px; }
+  .person-row .avatar { grid-area: av; width: 36px; height: 36px; font-size: 14px; }
+  .person-row .person-main { grid-area: main; }
+  .person-row .passport-row { grid-area: icons; }
+  .person-row .person-arrow { grid-area: arrow; }
+  .person-row .person-state { display: none; }
+  .person-row .passport-mini { width: 20px; height: 20px; }
   .passport-items { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .summary-tiles { gap: 8px; }
   .summary-tile { padding: 10px; border-left-width: 4px; }
