@@ -167,11 +167,21 @@ export async function importSales(previous: ImportState, form: FormData): Promis
   });
   if (error) return { error: friendlyError(error), attempt, values };
 
-  const pounds = (pence: number) => `£${(pence / 100).toFixed(2)}`;
-  const s = parsed.summary;
-  const note = `Imported ${s.transactionCount} transactions for ${s.orderCount} orders: ${pounds(s.paymentsPence)} in, `
-    + `${pounds(s.refundPence)} refunded, ${pounds(s.netPence)} net.`;
-  redirect(`/${club.slug}/franchise/months/${data as string}?notice=${encodeURIComponent(note)}`);
+  redirect(`/${club.slug}/franchise/months/${data as string}`);
+}
+
+/** Remove an imported month (and its lines). Owner or finance only; audited in the database. */
+export async function deleteSalesMonth(form: FormData) {
+  const input = parseForm(z.object({ club: fields.slug, sales_month_id: fields.uuid, confirm: z.literal('on') }), form);
+  const back = pathFrom(form, (club, id) => `/${club}/franchise/months/${id('sales_month_id')}`);
+  if (typeof input === 'string') backWith(back, 'error', 'Tick the box to confirm.');
+  const { supabase, club } = await requireFinance(input.club);
+  const { data: month } = await supabase.from('sales_months').select('month').eq('org_id', club.id).eq('id', input.sales_month_id).maybeSingle();
+  const { error } = await supabase.rpc('delete_sales_month', { p_sales_month: input.sales_month_id });
+  if (error) backWith(back, 'error', friendlyError(error));
+  revalidatePath(`/${club.slug}/franchise`);
+  const m = (month as { month: string } | null)?.month.slice(0, 7);
+  backWith(`/${club.slug}/franchise${m ? `?month=${m}` : ''}`, 'notice', 'Import removed.');
 }
 
 // ------------------------------------------------------------- exclusions --

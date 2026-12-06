@@ -698,6 +698,14 @@ select tests.equals($$ select fee_pence from public.msf_lines where setting_id =
   'MSF on net income (5% of £130)');
 select tests.equals($$ select sales_pence from public.msf_lines where setting_id = (select henry from ids) and month = '2026-11-01' $$, 625,
   'two-export months are unchanged (refunds not deducted again)');
+alter table ids add column jan uuid;
+update ids set jan = (select m.id from public.sales_months m where m.setting_id = ids.henry and m.month = '2027-01-01');
+select tests.login(:recr);
+select tests.fails($$ select public.delete_sales_month(jan) from ids $$, 'Only the owner or finance');
+select tests.login(:hr);
+select public.delete_sales_month(jan) from ids;
+select tests.equals($$ select count(*) from public.sales_months m, ids where m.setting_id = ids.henry and m.month = '2027-01-01' $$, 0,
+  'finance can remove an imported month');
 select tests.fails($$ select public.import_sales_month(henry, '2027-02-01',
   '[{"kind":"order","order_no":1,"customer":"x","payment_method":"Stripe","occurred_on":"2027-02-03","amount_pence":1}]', '', '', false, 'guess') from ids $$,
   'Choose how the sales were exported');

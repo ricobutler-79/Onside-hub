@@ -1,16 +1,32 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { FileText, Search, Upload } from 'lucide-react';
 import { HubShell } from '@/components/hub-shell';
-import { BackLink, Flash, Panel, Pill, param, type PageProps } from '@/components/ui';
-import { MsfStatement, type SettingWindow } from '@/components/msf-statement';
-import { PrintButton } from '@/components/print-button';
+import { OrderStory } from '@/components/msf-statement';
+import { BackLink, Flash, Pill, param, type PageProps } from '@/components/ui';
 import { requireFinance } from '@/lib/auth';
-import { formatDate, formatDateTime, formatMonth, formatPounds, formatShortDate } from '@/lib/labels';
+import { formatMonth, formatPounds, formatShortDate } from '@/lib/labels';
 import type { MsfLine, SalesLineRow } from '@/lib/types';
-import { setLineExcluded } from '../../actions';
+import { deleteSalesMonth, setLineExcluded } from '../../actions';
 
-export const metadata = { title: 'Setting month' };
+export const metadata = { title: 'Sales and refunds' };
 
+const VIEWS = [
+  { key: 'all', label: 'Everything' },
+  { key: 'in', label: 'Sales in' },
+  { key: 'out', label: 'Refunds' },
+  { key: 'credit', label: 'Credits used' },
+  { key: 'left', label: 'Left out' },
+] as const;
+type View = (typeof VIEWS)[number]['key'];
+
+const isCredit = (l: SalesLineRow) => l.kind === 'order' && /credit/i.test(l.payment_method);
+
+/**
+ * One setting's month for the finance team: the headline figures, a button to
+ * generate the statement, and every sale and refund to analyse. Totals and the
+ * fee are the database's (msf_lines); the breakdowns only add up the lines shown.
+ */
 export default async function SalesMonthPage({ params, searchParams }: PageProps<{ club: string; salesMonthId: string }>) {
   const { club: slug, salesMonthId } = await params;
   const query = await searchParams;
@@ -20,196 +36,184 @@ export default async function SalesMonthPage({ params, searchParams }: PageProps
     supabase.from('msf_lines').select('*').eq('org_id', club.id).eq('sales_month_id', salesMonthId).maybeSingle(),
     supabase.from('sales_lines').select('*').eq('sales_month_id', salesMonthId).order('occurred_on').order('order_no'),
   ]);
-  const settingResult = summaryResult.data
-    ? await supabase.from('franchise_settings').select('id, starts_on, ends_on').eq('id', (summaryResult.data as MsfLine).setting_id).maybeSingle()
-    : { data: null };
   const summary = summaryResult.data as MsfLine | null;
   if (!summary) notFound();
   const lines = (linesResult.data ?? []) as SalesLineRow[];
   const month = summary.month.slice(0, 7);
   const base = `/${club.slug}/franchise`;
-
-  const exclude = (l: SalesLineRow) => l.excluded ? (
-    <form action={setLineExcluded}>
-      <Hidden club={club.slug} month={salesMonthId} line={l.id} excluded="false" />
-      <Pill tone="warn">Left out</Pill>
-      <small>{l.excluded_reason}</small>
-      <button className="button secondary small" type="submit">Count it again</button>
-    </form>
-  ) : (
-    <details className="inline-edit">
-      <summary>Leave out</summary>
-      <form className="form" action={setLineExcluded}>
-        <Hidden club={club.slug} month={salesMonthId} line={l.id} excluded="true" />
-        <label className="field"><span>Reason</span><input name="reason" minLength={3} maxLength={300} required /></label>
-        <button className="button danger small" type="submit">Leave out</button>
-      </form>
-    </details>
-  );
-
-  // The money trail (one-export months): every movement, grouped by order.
+  const here = `${base}/months/${salesMonthId}`;
   const ledger = summary.basis === 'ledger';
-  const isCredit = (l: SalesLineRow) => /credit/i.test(l.payment_method);
-  const orders = [...lines.reduce((map, l) => map.set(l.order_no, [...(map.get(l.order_no) ?? []), l]), new Map<number, SalesLineRow[]>())]
-    .map(([orderNo, moves]) => {
-      const counted = moves.filter((m) => !m.excluded);
-      const inPence = counted.filter((m) => m.kind === 'order').reduce((n, m) => n + m.amount_pence, 0);
-      const outPence = counted.filter((m) => m.kind === 'refund').reduce((n, m) => n + m.amount_pence, 0);
-      return {
-        orderNo,
-        moves,
-        customer: moves[0]?.customer ?? '',
-        first: moves[0]?.occurred_on ?? '',
-        inPence,
-        outPence,
-        flagged: moves.some((m) => m.kind === 'refund' || isCredit(m) || m.excluded),
-      };
-    })
-    .sort((a, b) => a.first.localeCompare(b.first) || a.orderNo - b.orderNo);
-  const flaggedCount = orders.filter((o) => o.flagged).length;
-  const trailView = param(query.trail) === 'all' ? 'all' : flaggedCount > 0 ? 'flagged' : 'all';
+  const income = Number(summary.sales_pence) + (ledger ? Number(summary.refund_pence) : 0);
+
+  // Filters
+  const view: View = VIEWS.find((v) => v.key === param(query.view))?.key ?? 'all';
   const search = (param(query.q) ?? '').slice(0, 80).trim().toLowerCase();
-  const shown = orders.filter((o) => (trailView === 'all' || o.flagged)
-    && (!search || o.customer.toLowerCase().includes(search) || String(o.orderNo) === search));
-  const trailHref = (view: string) => {
-    const next = new URLSearchParams({ trail: view });
+  const matchesView = (l: SalesLineRow) =>
+    view === 'all' ? true
+      : view === 'in' ? l.kind === 'order' && !isCredit(l)
+        : view === 'out' ? l.kind === 'refund'
+          : view === 'credit' ? isCredit(l)
+            : l.excluded;
+  const shown = lines.filter((l) => matchesView(l)
+    && (!search || l.customer.toLowerCase().includes(search) || String(l.order_no) === search));
+  const shownIn = shown.filter((l) => l.kind === 'order' && !l.excluded).reduce((n, l) => n + l.amount_pence, 0);
+  const shownOut = shown.filter((l) => l.kind === 'refund' && !l.excluded).reduce((n, l) => n + l.amount_pence, 0);
+  const viewCount = (key: View) => lines.filter((l) =>
+    key === 'all' ? true : key === 'in' ? l.kind === 'order' && !isCredit(l) : key === 'out' ? l.kind === 'refund'
+      : key === 'credit' ? isCredit(l) : l.excluded).length;
+  const viewHref = (key: View) => {
+    const next = new URLSearchParams({ view: key });
     if (search) next.set('q', search);
     return `?${next}`;
   };
 
-  const table = (kind: 'order' | 'refund') => {
-    const rows = lines.filter((l) => l.kind === kind);
-    if (!rows.length) return <p className="empty">None.</p>;
-    return (
-      <div className="table-scroll">
-        <table className="table">
-          <thead>
-            <tr><th>Date</th><th>{kind === 'order' ? 'Order' : 'Entry / order'}</th><th>Name</th><th>Payment</th><th>Amount</th><th></th></tr>
-          </thead>
-          <tbody>
-            {rows.map((l) => (
-              <tr key={l.id} className={l.excluded ? 'muted' : undefined}>
-                <td>{formatDate(l.occurred_on)}</td>
-                <td>
-                  {kind === 'refund' && l.entry_id ? `${l.entry_id} / ` : ''}{l.order_no}
-                  {l.reference && <small>{l.reference}</small>}
-                </td>
-                <td>{l.customer}</td>
-                <td>{l.payment_method}</td>
-                <td>{formatPounds(l.amount_pence)}</td>
-                <td>{exclude(l)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    );
-  };
+  // By payment type
+  const byType = [...lines.filter((l) => !l.excluded).reduce((map, l) => {
+    const key = l.kind === 'refund' ? 'Refunds' : l.payment_method || 'Not stated';
+    const row = map.get(key) ?? { count: 0, pence: 0, out: l.kind === 'refund' };
+    row.count += 1;
+    row.pence += l.amount_pence;
+    return map.set(key, row);
+  }, new Map<string, { count: number; pence: number; out: boolean }>())]
+    .sort((a, b) => Number(a[1].out) - Number(b[1].out) || b[1].pence - a[1].pence);
+
+  // Every movement on an order, for the refund stories.
+  const byOrder = new Map<number, SalesLineRow[]>();
+  for (const l of lines) byOrder.set(l.order_no, [...(byOrder.get(l.order_no) ?? []), l]);
 
   return (
     <HubShell club={club} role={role} email={email} finance={finance} operations={operations} section="franchise">
-      <div className="msf-toolbar no-print">
+      <div className="msf-toolbar">
         <BackLink href={`${base}?month=${month}`}>Franchises · {formatMonth(month)}</BackLink>
         <div className="button-row">
-          <PrintButton label="Print or save as PDF" />
-          <Link className="button secondary small" href={`${base}/import?month=${month}&setting=${summary.setting_id}`}>Re-import</Link>
+          <Link className="button accent small" href={`${here}/statement`}><FileText size={14} aria-hidden="true" /> Statement</Link>
+          <Link className="button secondary small" href={`${base}/import?setting=${summary.setting_id}`}><Upload size={14} aria-hidden="true" /> Re-import</Link>
         </div>
       </div>
       <Flash notice={param(query.notice)} error={param(query.error)} />
 
-      <MsfStatement clubName={club.name} franchiseName={summary.franchise_name} month={month} lines={[summary]}
-        transactions={new Map([[summary.sales_month_id, lines]])}
-        windows={settingResult.data ? new Map([[summary.setting_id, settingResult.data as SettingWindow]]) : undefined}
-        trailHref={(_, orderNo) => `?trail=all&q=${orderNo}#order-${orderNo}`} />
-      <p className="small muted msf-imported no-print">
-        Imported {formatDateTime(summary.imported_at)}
-        {summary.excluded_count > 0 ? ` · ${summary.excluded_count} ${summary.excluded_count === 1 ? 'entry' : 'entries'} left out of the fee` : ''}
-      </p>
+      <header className="fm-head">
+        <h1>{summary.setting_name}</h1>
+        <p>{summary.franchise_name} · {formatMonth(month)} · {summary.order_count} orders · {summary.refund_count} refunds</p>
+      </header>
 
-      {ledger ? (
-        <details className="panel trail-panel" open={Boolean(search || param(query.trail))}>
-          <summary className="trail-summary">
-            <span>
-              <strong>Money trail</strong>
-              <small>{lines.length} transactions · {orders.length} orders · {flaggedCount} with refunds or credits</small>
-            </span>
-            <span className="trail-toggle" aria-hidden="true">Show</span>
-          </summary>
-          <div className="filter-bar">
-            <form className="search-box" role="search">
-              <label className="visually-hidden" htmlFor="q">Search by name or order number</label>
-              <input id="q" name="q" type="search" defaultValue={search} placeholder="Name or order number" maxLength={80} />
-              <input type="hidden" name="trail" value={trailView} />
-            </form>
-            <div className="chips" role="group" aria-label="Show">
-              <Link className="chip" href={trailHref('flagged')} aria-current={trailView === 'flagged' ? 'true' : undefined}>
-                Refunds and credits ({flaggedCount})
+      <section className="msf-sums fd-tiles" aria-label="Totals">
+        <div><span>Sales in</span><strong>{formatPounds(income)}</strong></div>
+        <div className="is-minus"><span>Refunds out</span><strong>−{formatPounds(ledger ? summary.refund_pence : 0)}</strong></div>
+        <div className="is-net"><span>Net sales</span><strong>{formatPounds(summary.sales_pence)}</strong></div>
+        <div className="is-fee">
+          <span>MSF{summary.msf_exempt ? ' (exempt)' : summary.rate_percent == null ? '' : ` at ${summary.rate_percent}%`}</span>
+          <strong>{formatPounds(summary.fee_pence)}</strong>
+        </div>
+      </section>
+
+      <section className="panel fm-types" aria-label="By payment type">
+        <ul>
+          {byType.map(([type, row]) => (
+            <li key={type} className={row.out ? 'is-out' : undefined}>
+              <span>{type}</span>
+              <small>{row.count}</small>
+              <strong>{row.out ? '−' : ''}{formatPounds(row.pence)}</strong>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section className="panel">
+        <div className="filter-bar">
+          <form className="search-box" role="search">
+            <Search size={16} aria-hidden="true" />
+            <label className="visually-hidden" htmlFor="q">Search by name or order number</label>
+            <input id="q" name="q" type="search" defaultValue={param(query.q) ?? ''} placeholder="Name or order number" maxLength={80} />
+            <input type="hidden" name="view" value={view} />
+          </form>
+          <div className="chips" role="group" aria-label="Show">
+            {VIEWS.map((v) => (
+              <Link key={v.key} className="chip" href={viewHref(v.key)} aria-current={view === v.key ? 'true' : undefined}>
+                {v.label} <span className="chip-count">{viewCount(v.key)}</span>
               </Link>
-              <Link className="chip" href={trailHref('all')} aria-current={trailView === 'all' ? 'true' : undefined}>
-                All orders ({orders.length})
-              </Link>
-            </div>
+            ))}
           </div>
-          {shown.length === 0 ? (
-            <p className="empty">{search ? 'No orders match.' : 'No refunds or credits this month.'}</p>
-          ) : (
-            <ul className="trail">
-              {shown.map((o) => (
-                <li key={o.orderNo} className="trail-order" id={`order-${o.orderNo}`}>
-                  <div className="trail-head">
-                    <span className="trail-who"><strong>#{o.orderNo}</strong> {o.customer}</span>
-                    <span className="trail-net">{formatPounds(o.inPence - o.outPence)}</span>
-                  </div>
-                  <ul className="trail-moves">
-                    {o.moves.map((m) => (
-                      <li key={m.id} className={`${m.kind === 'refund' ? 'is-out' : isCredit(m) ? 'is-credit' : 'is-in'}${m.excluded ? ' is-excluded' : ''}`}
-                        title={m.entry_id ? `Entry ${m.entry_id}` : undefined}>
-                        <span className="trail-date">{formatShortDate(m.occurred_on)}</span>
-                        <span className="trail-what">{m.kind === 'refund' ? 'Refund' : m.payment_method}{m.excluded ? ' · left out' : ''}</span>
-                        <span className="trail-amount">{m.kind === 'refund' ? '−' : '+'}{formatPounds(m.amount_pence)}</span>
-                      </li>
-                    ))}
-                  </ul>
-                  <details className="trail-adjust no-print">
-                    <summary>Adjust</summary>
-                    <ul>
-                      {o.moves.map((m) => (
-                        <li key={m.id}>
-                          <span>
-                            {formatShortDate(m.occurred_on)} · {m.kind === 'refund' ? 'Refund' : m.payment_method} · {formatPounds(m.amount_pence)}
-                            {m.entry_id ? ` · entry ${m.entry_id}` : ''}
-                          </span>
-                          {exclude(m)}
-                        </li>
-                      ))}
-                    </ul>
-                  </details>
-                </li>
-              ))}
-            </ul>
-          )}
-          <p className="small muted panel-body">
-            Refund credit and account credit are balances a family already held with you, used to pay for a booking. They’re
-            counted as income, as in the booking website’s own Sum and Total. The original export is kept with the import.
-          </p>
-        </details>
-      ) : (
-        <>
-          <Panel title="Orders" description="Sales are these order totals.">{table('order')}</Panel>
-          <Panel title="Refunds" description="Evidence only: already reflected in the order totals.">{table('refund')}</Panel>
-        </>
-      )}
-    </HubShell>
-  );
-}
+        </div>
 
-function Hidden({ club, month, line, excluded }: { club: string; month: string; line: string; excluded: string }) {
-  return (
-    <>
-      <input type="hidden" name="club" value={club} />
-      <input type="hidden" name="sales_month_id" value={month} />
-      <input type="hidden" name="line_id" value={line} />
-      <input type="hidden" name="excluded" value={excluded} />
-    </>
+        {shown.length === 0 ? (
+          <p className="empty">Nothing matches.</p>
+        ) : (
+          <div className="table-scroll">
+            <table className="fm-table">
+              <thead>
+                <tr><th>Date</th><th>Order</th><th>Name</th><th>Type</th><th>In</th><th>Out</th><th><span className="visually-hidden">Adjust</span></th></tr>
+              </thead>
+              <tbody>
+                {shown.map((l) => {
+                  const out = l.kind === 'refund';
+                  return (
+                    <tr key={l.id} className={`${out ? 'is-out' : isCredit(l) ? 'is-credit' : 'is-in'}${l.excluded ? ' is-excluded' : ''}`}>
+                      <td>{formatShortDate(l.occurred_on)}</td>
+                      <td>#{l.order_no}</td>
+                      <td>
+                        {out ? (
+                          <details className="msf-order">
+                            <summary>{l.customer}</summary>
+                            <OrderStory moves={byOrder.get(l.order_no) ?? [l]} ledger={ledger} counts={(m) => !m.excluded} />
+                          </details>
+                        ) : l.customer}
+                        <span className="fm-sm">#{l.order_no} · {out ? 'Refund' : l.payment_method}</span>
+                        {l.excluded && <small>Left out: {l.excluded_reason}</small>}
+                      </td>
+                      <td>{out ? 'Refund' : l.payment_method}</td>
+                      <td>{out ? '' : formatPounds(l.amount_pence)}</td>
+                      <td>{out ? formatPounds(l.amount_pence) : ''}</td>
+                      <td>
+                        <details className="fm-adjust">
+                          <summary aria-label={l.excluded ? 'Count it again' : 'Leave out of the fee'}>⋯</summary>
+                          <form className="form" action={setLineExcluded}>
+                            <input type="hidden" name="club" value={club.slug} />
+                            <input type="hidden" name="sales_month_id" value={salesMonthId} />
+                            <input type="hidden" name="line_id" value={l.id} />
+                            <input type="hidden" name="excluded" value={l.excluded ? 'false' : 'true'} />
+                            {!l.excluded && (
+                              <label className="field"><span>Reason for leaving out</span><input name="reason" minLength={3} maxLength={300} required /></label>
+                            )}
+                            <button className={`button ${l.excluded ? 'secondary' : 'danger'} small`} type="submit">
+                              {l.excluded ? 'Count it again' : 'Leave out of the fee'}
+                            </button>
+                          </form>
+                        </details>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+              <tfoot>
+                <tr>
+                  <td>{shown.length} shown</td>
+                  <td></td>
+                  <td>{search || view !== 'all' ? 'Filtered totals' : 'Totals'}</td>
+                  <td></td>
+                  <td>{formatPounds(shownIn)}</td>
+                  <td>{formatPounds(shownOut)}</td>
+                  <td></td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        )}
+      </section>
+
+      <details className="fm-danger">
+        <summary>Remove this import</summary>
+        <form className="form" action={deleteSalesMonth}>
+          <input type="hidden" name="club" value={club.slug} />
+          <input type="hidden" name="sales_month_id" value={salesMonthId} />
+          <label className="checkbox">
+            <input type="checkbox" name="confirm" required />
+            <span>Remove {summary.setting_name}’s {formatMonth(month)} sales from the hub. You can import them again.</span>
+          </label>
+          <button className="button danger small" type="submit">Remove import</button>
+        </form>
+      </details>
+      {!ledger && <p className="small muted"><Pill>Older import</Pill> Re-import this month from the monthly transactions to see refunds taken off.</p>}
+    </HubShell>
   );
 }
