@@ -7,7 +7,7 @@ import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { ADMIN_ROLES, requireMember } from '@/lib/auth';
 import { backWith, fields, friendlyError, parseForm, pathFrom } from '@/lib/actions';
-import { linkApplicantLogin, sendApplicantLink } from '@/lib/applicant-login';
+import { linkApplicantLogin, sendApplicantInvite, sendApplicantLink } from '@/lib/applicant-login';
 import type { ApplicationAnswers } from '@/lib/application-form';
 import { env } from '@/lib/env';
 
@@ -56,7 +56,11 @@ export async function inviteApplicant(form: FormData) {
 
   let result: 'sent' | 'team-member';
   try {
-    result = await sendApplicantLink(email);
+    result = await sendApplicantInvite(email, {
+      firstName: application.people.first_name,
+      clubName: club.name,
+      roleTitle: application.vacancies?.title ?? 'General application',
+    });
   } catch {
     backWith(back, 'error', 'The form is ready, but the email couldn’t be sent. Try “Resend link” in a minute.');
   }

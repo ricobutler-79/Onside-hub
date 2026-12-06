@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { ArrowRight, Check } from 'lucide-react';
 import { ApplicantShell } from '@/components/applicant-shell';
 import { PageHeading, Panel, Pill } from '@/components/ui';
 import { requireApplicant } from '@/lib/auth';
@@ -35,12 +36,51 @@ export default async function ApplicantHomePage() {
   const documents = (docsResult.data ?? []) as DocRow[];
   const toSign = documents.filter((d) => d.status === 'awaiting_employee').length;
 
+  // Candidates: where they are and the one thing to do next.
+  const openForm = forms.find((f) => f.status === 'draft' || f.status === 'changes_requested');
+  const firstToSign = documents.find((d) => d.status === 'awaiting_employee');
+  const journey = forms.length > 0 ? [
+    { label: 'Application', done: !openForm, current: Boolean(openForm) },
+    { label: 'Checks', done: documents.length > 0, current: !openForm && documents.length === 0 },
+    { label: 'Documents', done: documents.length > 0 && toSign === 0, current: toSign > 0 },
+  ] : [];
+  const next = openForm
+    ? { title: openForm.status === 'draft' ? 'Complete your application' : 'Update your application', text: `${openForm.role_title} · ${openForm.club_name}. You can save and come back at any time.`, href: `/apply/${openForm.id}`, label: 'Continue' }
+    : firstToSign
+      ? { title: 'Sign your documents', text: `${toSign} waiting for your signature.`, href: `/apply/sign/${firstToSign.id}`, label: 'Read and sign' }
+      : forms.length > 0
+        ? { title: 'Thank you, we have your application', text: 'We’ll be in touch about the next step. There’s nothing you need to do right now.', href: null, label: '' }
+        : null;
+
   return (
     <ApplicantShell email={email}>
       <PageHeading eyebrow="Onside portal" title={statements.length && !forms.length && !documents.length ? 'Your profit share statements' : 'Your applications and documents'}>
         {upcomingShifts > 0 && <Link className="button secondary" href="/apply/rota">Your shifts · {upcomingShifts} coming up</Link>}
         {leave && <Link className="button secondary" href="/apply/leave">Annual leave · {formatDays(leave.remaining_days)} left</Link>}
       </PageHeading>
+      {next && (
+        <section className="journey">
+          <ol className="journey-steps">
+            {journey.map((step, i) => (
+              <li key={step.label} className={step.done ? 'is-done' : step.current ? 'is-current' : ''}>
+                <span className="journey-dot">{step.done ? <Check size={13} aria-hidden="true" /> : i + 1}</span>
+                {step.label}
+              </li>
+            ))}
+          </ol>
+          <div className="journey-next">
+            <div>
+              <h2>{next.title}</h2>
+              <p>{next.text}</p>
+            </div>
+            {next.href && (
+              <Link className="button danger" href={next.href}>
+                {next.label} <ArrowRight size={16} aria-hidden="true" />
+              </Link>
+            )}
+          </div>
+        </section>
+      )}
       {documents.length > 0 && (
         <Panel title={toSign ? `${toSign} document${toSign === 1 ? '' : 's'} to sign` : 'Your documents'}>
           <table className="table">
