@@ -809,6 +809,8 @@ details[open] > :not(summary) { animation: rise 0.18s ease-out both; }
   .passport-icon { width: 36px; height: 36px; margin-bottom: 2px; }
   .passport-manage { margin: -6px 0 16px; }
   .facts { grid-template-columns: minmax(0, max-content) minmax(0, 1fr); gap: 8px 14px; }
+  /* Side-by-side panels stack, so each detail has room for one line. */
+  .grid-even { grid-template-columns: 1fr; gap: 0; }
   /* Home cards: a short brand band on top, pages side by side underneath. */
   .overview { gap: 14px; }
   .overview-card { grid-template-columns: 1fr; }
@@ -847,7 +849,6 @@ details[open] > :not(summary) { animation: rise 0.18s ease-out both; }
 }
 @media (max-width: 560px) {
   .attention-list { grid-template-columns: 1fr; }
-  .grid-even { grid-template-columns: 1fr; }
   .tab { flex: 0 0 auto; }
   .welcome { grid-template-columns: 1fr; }
   .welcome-brand { padding: 26px 22px 30px; justify-content: flex-start; }
