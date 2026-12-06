@@ -541,6 +541,37 @@ a.summary-tile:hover { box-shadow: 0 6px 18px #22262f14; }
 .list-count { padding: 8px 22px; color: var(--muted); font-size: 13px; }
 .list-count a { color: var(--accent-deep); font-weight: 500; }
 
+/* Franchise month: the money trail, grouped by order. */
+.trail { margin: 0; padding: 0; list-style: none; }
+.trail-order { padding: 10px 22px; border-top: 1px solid var(--line); }
+.trail-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.trail-head > span:first-of-type { color: var(--muted); }
+.trail-net { margin-left: auto; font-weight: 700; font-variant-numeric: tabular-nums; }
+.trail-net small { color: var(--muted); font-weight: 500; }
+.trail-moves { margin: 6px 0 0; padding: 0 0 0 12px; list-style: none; border-left: 2px solid var(--line); }
+.trail-moves li {
+  display: grid; grid-template-columns: 96px minmax(0, 1fr) auto auto; align-items: center; gap: 4px 12px;
+  min-height: 36px; font-size: 13px;
+}
+.trail-date { color: var(--muted); }
+.trail-what small { color: var(--muted); }
+.trail-amount { font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; }
+.trail-moves .is-in .trail-amount { color: var(--good); }
+.trail-moves .is-credit .trail-amount { color: var(--info); }
+.trail-moves .is-out .trail-amount { color: var(--bad); }
+.trail-moves .is-excluded { opacity: 0.55; }
+.trail-moves .is-excluded .trail-amount { text-decoration: line-through; }
+.trail-action .inline-edit summary { font-size: 12px; }
+@media (max-width: 700px) {
+  .trail-order { padding: 10px 12px; }
+  .trail-net { margin-left: 0; flex-basis: 100%; }
+  .trail-moves li { grid-template-columns: 78px minmax(0, 1fr) auto; }
+  .trail-action { grid-column: 2 / -1; }
+}
+
+/* Month inputs: iPad Safari draws them wider than their box. */
+.field input[type="month"], .field input[type="date"] { min-width: 0; max-width: 100%; text-align: left; }
+
 /* Franchises and settings: one compact card per franchise, a line per setting. */
 .fr-list { display: grid; gap: 14px; }
 .fr-card { padding: 14px 18px 10px; background: var(--white); border: 1px solid var(--line); border-left: 5px solid var(--accent); border-radius: var(--radius); box-shadow: var(--shadow); }

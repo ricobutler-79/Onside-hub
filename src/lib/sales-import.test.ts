@@ -79,3 +79,76 @@ test('money amounts are read exactly in pence', () => {
   assert.equal(parsePence('12.345'), null);
   assert.equal(parsePence('abc'), null);
 });
+
+// ------------------------------------------------ one-export (transactions) ----
+import { readTransactions } from './sales-import.ts';
+
+const T = (...cells: string[]) => cells.join('\t');
+const currentExport = [
+  '',
+  'Check all',
+  'Export',
+  T('Date', 'Order', 'Order date', 'Reference', 'Payment', 'Name', 'In', 'Out'),
+  ' ' + T('623', '01-11-2026', '307', '01-11-2026', 'ref-a', 'Stripe', 'Parent One', '83.5', ''),
+  ' ' + T('642', '01-11-2026', '316', '01-11-2026', 'ref-b', 'Stripe', 'Parent Two', '26', ''),
+  ' ' + T('643', '01-11-2026', '316', '01-11-2026', 'ref-b', 'Refund credit', 'Parent Two', '11.5', ''),
+  ' ' + T('657', '02-11-2026', '323', '02-11-2026', 'ref-c', 'Refund', 'Parent Three', '', '13'),
+  ' ' + T('682', '03-11-2026', '305', '30-10-2026', 'ref-d', 'Refund', 'Parent Four', '', '6.5'),
+  ' ' + T('816', '12-11-2026', '397', '11-11-2026', 'ref-e', 'Admin order', 'Parent Five', '0', ''),
+  ' ' + T('959', '26-11-2026', '480', '26-11-2026', 'ref-f', 'Tax Free Childcare', 'Parent Six', '2', ''),
+  ' ' + T('959', '26-11-2026', '480', '26-11-2026', 'ref-f', 'Refund credit', 'Parent Six', '6.5', ''),
+  ' ' + T('967', '27-11-2026', '484', '27-11-2026', 'ref-g', 'Account credit', 'Parent Seven', '6.5', ''),
+  T('Sum', '£136.00', '-£19.50'),
+  T('Total', '£116.50'),
+  '',
+].join('\n');
+
+test('reads the current transactions export on its own, every row kept', () => {
+  const result = readTransactions(currentExport);
+  assert.equal(result.month, '2026-11');
+  assert.equal(result.summary.paymentsPence, 13600);
+  assert.equal(result.summary.refundPence, 1950);
+  assert.equal(result.summary.netPence, 11650);
+  assert.equal(result.summary.refundCount, 2);
+  assert.equal(result.summary.orderCount, 5); // 307, 316, 397, 480, 484
+  assert.equal(result.lines.filter((l) => l.kind === 'order').length, 7);
+  const credit = result.lines.find((l) => l.entry_id === 643);
+  assert.equal(credit?.payment_method, 'Refund credit');
+  assert.equal(credit?.order_no, 316);
+  // A refund this month for an order placed last month is still this month's refund.
+  assert.ok(result.lines.some((l) => l.kind === 'refund' && l.order_no === 305 && l.occurred_on === '2026-11-03'));
+});
+
+test('a split payment under one entry number is fine; the same row twice is not', () => {
+  const twice = currentExport.replace(
+    T('Sum', '£136.00', '-£19.50'),
+    ' ' + T('967', '27-11-2026', '484', '27-11-2026', 'ref-g', 'Account credit', 'Parent Seven', '6.5', '') + '\n' + T('Sum', '£142.50', '-£19.50'),
+  ).replace(T('Total', '£116.50'), T('Total', '£123.00'));
+  assert.throws(() => readTransactions(twice), /appears twice/);
+});
+
+test('rows must add up to the Sum and Total lines', () => {
+  assert.throws(() => readTransactions(currentExport.replace('£116.50', '£116.00')), /don’t add up/);
+  assert.throws(() => readTransactions(currentExport.replace(/Sum.*\n/, '').replace(/Total.*\n/, '')), /Sum and Total/);
+});
+
+test('says which export it is when the wrong one is pasted', () => {
+  assert.throws(() => readTransactions('Booking ref\tName\tTotal\tDiscount\tPayment type\tCancelled\trefunded\tCreated\n1\ta\tb\t1\t0\t\t\t\t01-11-2026'), /orders table/);
+  assert.throws(() => readTransactions('just some text'), /starting with its headings/);
+});
+
+test('one month at a time', () => {
+  const mixed = currentExport.replace(' ' + T('967', '27-11-2026'), ' ' + T('967', '01-12-2026'));
+  assert.throws(() => readTransactions(mixed), /different month/);
+});
+
+test('the older transactions layout still works', () => {
+  const older = [
+    T('Date', 'Order', 'Reference', 'Payment', 'Name', 'In', 'Out'),
+    T('10', '05-11-2026', '200', 'r1', 'Stripe', 'Parent', '20', ''),
+    T('11', '06-11-2026', '200', 'r1', 'Refund', 'Parent', '', '5'),
+    T('Sum', '£20.00', '-£5.00'),
+    T('Total', '£15.00'),
+  ].join('\n');
+  assert.equal(readTransactions(older).summary.netPence, 1500);
+});

@@ -8,7 +8,7 @@ import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import { requireFinance } from '@/lib/auth';
 import { backWith, fields, friendlyError, parseForm, pathFrom } from '@/lib/actions';
-import { readMonth } from '@/lib/sales-import';
+import { readTransactions } from '@/lib/sales-import';
 
 const month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'choose a month');
 const directoryPath = (form: FormData) => pathFrom(form, (club) => `/${club}/franchise/directory`);
@@ -123,49 +123,55 @@ export async function addSettingRate(form: FormData) {
 
 // ----------------------------------------------------------------- import --
 
-export type ImportState = { error?: string; values?: Record<string, string> };
+export type ImportState = { error?: string; attempt?: number; values?: Record<string, string> };
 
-/** Used with useActionState so a failed import keeps what was pasted. */
-export async function importSales(_previous: ImportState, form: FormData): Promise<ImportState> {
-  const values = Object.fromEntries(
-    ['club', 'setting_id', 'month', 'orders', 'ledger'].map((k) => [k, String(form.get(k) ?? '')]),
-  );
+/**
+ * One export: the booking website's monthly transactions table for one setting.
+ * The month is read from the rows, the rows are checked against the Sum and Total
+ * lines, and every transaction is kept so finance can follow the money. MSF is
+ * worked out by the database on net income (payments in minus refunds out).
+ * Used with useActionState so a failed import keeps what was pasted.
+ */
+export async function importSales(previous: ImportState, form: FormData): Promise<ImportState> {
+  const attempt = (previous.attempt ?? 0) + 1;
+  const values = Object.fromEntries(['club', 'setting_id', 'transactions'].map((k) => [k, String(form.get(k) ?? '')]));
   const input = parseForm(
     z.object({
       club: fields.slug,
       setting_id: fields.uuid,
-      month,
-      orders: z.string().min(1, 'paste the orders table').max(2_000_000),
-      ledger: z.string().min(1, 'paste the transactions table').max(2_000_000),
+      transactions: z.string().min(1, 'paste the monthly transactions').max(2_000_000),
       replace: z.literal('on').optional(),
     }),
     form,
   );
-  if (typeof input === 'string') return { error: input, values };
+  if (typeof input === 'string') {
+    return { error: values.setting_id ? 'Paste the monthly transactions table.' : 'Choose the setting first.', attempt, values };
+  }
 
   let parsed;
   try {
-    parsed = readMonth(input.orders, input.ledger, input.month);
+    parsed = readTransactions(input.transactions);
   } catch (error) {
-    return { error: error instanceof Error ? error.message : 'The exports couldn’t be read.', values };
+    return { error: error instanceof Error ? error.message : 'The export couldn’t be read.', attempt, values };
   }
 
   const { supabase, club } = await requireFinance(input.club);
   const { data, error } = await supabase.rpc('import_sales_month', {
     p_setting: input.setting_id,
-    p_month: `${input.month}-01`,
+    p_month: `${parsed.month}-01`,
     p_lines: parsed.lines,
-    p_orders_source: input.orders,
-    p_ledger_source: input.ledger,
+    p_orders_source: '',
+    p_ledger_source: input.transactions,
     p_replace: input.replace === 'on',
+    p_basis: 'ledger',
   });
-  if (error) return { error: friendlyError(error), values };
+  if (error) return { error: friendlyError(error), attempt, values };
 
-  const note = [
-    `Imported ${parsed.summary.orderCount} orders and ${parsed.summary.refundCount} refunds.`,
-    ...parsed.corrections,
-  ].join(' ');
-  redirect(`/${club.slug}/franchise/months/${data as string}?notice=${encodeURIComponent(note.slice(0, 280))}`);
+  const pounds = (pence: number) => `£${(pence / 100).toFixed(2)}`;
+  const s = parsed.summary;
+  const note = `Imported ${s.transactionCount} transactions for ${s.orderCount} orders: ${pounds(s.paymentsPence)} in, `
+    + `${pounds(s.refundPence)} refunded, ${pounds(s.netPence)} net.`;
+  redirect(`/${club.slug}/franchise/months/${data as string}?notice=${encodeURIComponent(note)}`);
 }
 
 // ------------------------------------------------------------- exclusions --
