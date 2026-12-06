@@ -14,8 +14,21 @@ grant usage on schema tests to anon, authenticated, service_role;
 create function tests.login(p_user uuid, p_aal text default 'aal2') returns void
 language plpgsql as $$
 begin
+  -- A two-step session carries the time the code was entered (Supabase's "amr" claim).
   perform set_config('request.jwt.claims',
-    json_build_object('sub', p_user, 'role', 'authenticated', 'aal', p_aal)::text, true);
+    json_build_object('sub', p_user, 'role', 'authenticated', 'aal', p_aal,
+      'amr', case when p_aal = 'aal2'
+                  then json_build_array(json_build_object('method', 'totp', 'timestamp', extract(epoch from now())::bigint))
+                  else '[]'::json end)::text, true);
+end $$;
+
+-- Two-step session whose code was entered an hour ago (the vault needs a fresher one).
+create function tests.login_stale(p_user uuid) returns void
+language plpgsql as $$
+begin
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', p_user, 'role', 'authenticated', 'aal', 'aal2',
+      'amr', json_build_array(json_build_object('method', 'totp', 'timestamp', extract(epoch from now())::bigint - 3600)))::text, true);
 end $$;
 
 create function tests.fails(p_sql text, p_expected text) returns void
@@ -228,6 +241,31 @@ select tests.login(:outsider);
 select tests.fails($$ insert into storage.objects (bucket_id, name) select 'people-documents', org_a || '/x/y' from ids $$,
   'row-level security');
 select tests.equals($$ select count(*) from storage.objects $$, 0, 'another club cannot download files');
+
+-- The vault: ID, right-to-work and DBS files need a recent authenticator code
+select tests.login_stale(:hr);
+select tests.equals($$ select count(*) from storage.objects where bucket_id = 'people-documents' $$, 1,
+  'HR without a recent code only reach non-vault files');
+select tests.fails($$ select public.log_document_open(d.id) from public.documents d where d.kind = 'identity' $$,
+  'authenticator code');
+delete from storage.objects where name like '%/passport';   -- silently matches nothing without a recent code
+select tests.login(:hr);
+select tests.equals($$ select count(*) from storage.objects where bucket_id = 'people-documents' $$, 2,
+  'HR with a recent code can open vault files (and the stale delete did nothing)');
+alter table ids add column passport_doc uuid;
+update ids set passport_doc = (select id from public.documents where kind = 'identity' and person_id = ids.person);
+select public.log_document_open(d.id) from public.documents d where d.kind = 'identity';
+select tests.equals($$ select count(*) from public.document_opens where kind = 'identity' and opened_by = auth.uid() $$, 1,
+  'opening a vault file is logged');
+select tests.fails($$ insert into public.document_opens (org_id, person_id, document_id, kind, opened_by)
+  select org_a, person, gen_random_uuid(), 'identity', auth.uid() from ids $$, 'permission denied');
+select tests.fails($$ delete from public.document_opens $$, 'permission denied');
+select tests.login(:recr);
+select public.log_document_open(d.id) from public.documents d where d.kind = 'qualification';
+select tests.fails($$ select public.log_document_open(passport_doc) from ids $$, 'Document not found');
+select tests.equals($$ select count(*) from public.document_opens $$, 0, 'recruiters can''t read the open log');
+select tests.login(:outsider);
+select tests.equals($$ select count(*) from public.document_opens $$, 0, 'other clubs can''t read the open log');
 
 -- ------------------------------------------------------ approval end-to-end ----
 select tests.login(:hr);

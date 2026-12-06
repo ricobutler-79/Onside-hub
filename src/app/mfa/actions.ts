@@ -26,7 +26,8 @@ export async function confirmSetup(form: FormData) {
 export async function verifySignIn(form: FormData) {
   const input = parseForm(z.object({ code, next: z.string().optional() }), form);
   const next = safeNext(form.get('next'));
-  const retry = `/mfa/verify?next=${encodeURIComponent(next)}`;
+  const vault = form.get('reason') === 'vault';
+  const retry = `/mfa/verify?${vault ? 'reason=vault&' : ''}next=${encodeURIComponent(next)}`;
   if (typeof input === 'string') backWith(retry, 'error', input);
 
   const supabase = await createClient();

@@ -25,8 +25,34 @@ export const requireUser = cache(async () => {
     supabase,
     userId: data.claims.sub,
     email: (data.claims.email as string | undefined) ?? '',
+    mfaAt: mfaVerifiedAt(data.claims),
   };
 });
+
+/** How long the vault stays open after entering an authenticator code. Must match app.recent_mfa(). */
+export const VAULT_MINUTES = 10;
+
+/** When the session's authenticator code was last entered (Unix seconds), from Supabase's "amr" claim. */
+function mfaVerifiedAt(claims: object): number | null {
+  const amr = (claims as { amr?: { method?: string; timestamp?: number }[] }).amr;
+  const times = (Array.isArray(amr) ? amr : [])
+    .filter((entry) => entry?.method === 'totp' && typeof entry.timestamp === 'number')
+    .map((entry) => entry.timestamp as number);
+  return times.length ? Math.max(...times) : null;
+}
+
+/**
+ * When the vault locks again (ms since 1970), or null if it's locked now.
+ * The database checks the same thing (app.recent_mfa()); this only decides what to show.
+ */
+export function vaultOpenUntil(mfaAt: number | null): number | null {
+  if (!mfaAt) return null;
+  const until = (mfaAt + VAULT_MINUTES * 60) * 1000;
+  return until > Date.now() ? until : null;
+}
+
+/** The two-step code page, asking for a fresh code to open the vault, then back to `next`. */
+export const vaultUnlockPath = (next: string) => `/mfa/verify?reason=vault&next=${encodeURIComponent(next)}`;
 
 /**
  * The user's membership of the club in the URL. Returns 404 (rather than

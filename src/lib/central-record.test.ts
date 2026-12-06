@@ -26,7 +26,7 @@ test('a complete record has every check in order and no gaps', () => {
     'identity', 'right_to_work', 'dbs', 'barred_list', 'prohibition', 'overseas', 'qualifications',
     'references', 'disqualification', 'safeguarding', 'first_aid',
   ]);
-  assert.equal(checks[2].detail, 'No. 001234567890');
+  assert.equal(checks[2]?.detail, 'No. 001234567890');
   assert.deepEqual(recordGaps(base, checks), []);
 });
 

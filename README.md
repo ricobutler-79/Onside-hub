@@ -207,6 +207,15 @@ Not carried over from v1: QuickBooks payroll comparison, rota emails to staff, a
 
 Code: `src/app/apply/id/`, `src/app/check/[club]/`, `src/app/[club]/people/school-checks/`, `src/lib/photos.ts`,
 `supabase/migrations/*_onside_id.sql`. Not carried over from v1: the Apple Wallet pass.
+
+The person's photo and Onside ID status also show in their staff passport.
+
+## The vault (sensitive documents)
+
+ID, right-to-work, DBS and background check documents sit in a *Vault* panel on the person's Documents tab.
+HR only, and opening one needs the authenticator code entered in the last 10 minutes (*Unlock with your code*);
+the database enforces this too. Every opening is logged and shown next to the file.
+
 ## Central record
 
 `/[club]/central-record` (HR managers and owners) and its CSV follow the single central record in Keeping

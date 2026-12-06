@@ -56,3 +56,6 @@ Read README.md (structure, conventions) and SECURITY.md (model, rules) before ch
 - OnsideID: "cleared" is `app.is_cleared()` and must match `app.start_check()`. The school check
   (`src/app/check/[club]`) goes only through `check_staff_id()`; never show a school more than it returns.
   Staff photos are served through our own routes (`src/lib/photos.ts`), never by Supabase links (CSP).
+- The vault: restricted documents need a recent authenticator code (`app.recent_mfa()`, `VAULT_MINUTES` in
+  `src/lib/auth.ts`; keep both at 10). Open documents only through the documents route, which calls
+  `log_document_open()` first.

@@ -1,9 +1,9 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { Camera, FileText, Lock, Upload } from 'lucide-react';
+import { Camera, FileText, KeyRound, Lock, LockOpen, Upload } from 'lucide-react';
 import { HubShell } from '@/components/hub-shell';
 import { BackLink, Field, Flash, PageHeading, Panel, Pill, param, type PageProps } from '@/components/ui';
-import { ADMIN_ROLES, isHr, requireMember } from '@/lib/auth';
+import { ADMIN_ROLES, isHr, requireMember, vaultOpenUntil, vaultUnlockPath } from '@/lib/auth';
 import {
   checkStatusLabels,
   checkTone,
@@ -36,12 +36,12 @@ type Params = { club: string; personId: string };
 export default async function PersonPage({ params, searchParams }: PageProps<Params>) {
   const { club: slug, personId } = await params;
   const query = await searchParams;
-  const { supabase, club, role, email, finance, operations } = await requireMember(slug, ADMIN_ROLES);
+  const { supabase, club, role, email, finance, operations, mfaAt } = await requireMember(slug, ADMIN_ROLES);
   const hr = isHr(role);
 
   const [
     personResult, checksResult, documentsResult, applicationsResult, vacanciesResult, screeningResult, zincResult,
-    signaturesResult, templatesResult, detailsResult, qualificationsResult, exemptionsResult,
+    signaturesResult, templatesResult, detailsResult, qualificationsResult, exemptionsResult, opensResult,
   ] = await Promise.all([
     supabase.from('people').select('*').eq('org_id', club.id).eq('id', personId).maybeSingle(),
     supabase.from('checks').select('*').eq('person_id', personId).order('type'),
@@ -64,6 +64,9 @@ export default async function PersonPage({ params, searchParams }: PageProps<Par
     supabase.from('qualifications').select('*').eq('person_id', personId)
       .order('expires_on', { ascending: true, nullsFirst: false }).order('title'),
     supabase.from('passport_exemptions').select('id, person_id, item, reason, created_at').eq('person_id', personId),
+    // HR only: who has opened this person's documents (row level security returns nothing to recruiters).
+    supabase.from('document_opens').select('document_id, opened_at').eq('person_id', personId)
+      .order('opened_at', { ascending: false }).limit(500),
   ]);
 
   const person = personResult.data as Person | null;
@@ -88,6 +91,22 @@ export default async function PersonPage({ params, searchParams }: PageProps<Par
   const today = new Date().toISOString().slice(0, 10);
   const soon = new Date(Date.now() + 60 * 86_400_000).toISOString().slice(0, 10);
   const passportItems = staffPassport(person, checks, qualifications, today, exemptions.map((e) => e.item));
+  // Onside ID: same rule as the ID card and school check (app.is_cleared()).
+  const onsideId = {
+    name: `${person.first_name} ${person.last_name}`,
+    photoSrc: person.photo_path ? `${base}/photo?v=${person.photo_path.split('/').pop()}` : null,
+    cleared: person.status === 'active'
+      && (['identity', 'right_to_work', 'dbs'] as const).every((type) => checks.some((c) => c.type === type && c.status === 'verified')),
+  };
+  // The vault: ID, right-to-work, DBS and screening documents (HR only, and a recent authenticator code to open).
+  const vaultDocs = documents.filter((d) => restrictedDocuments.has(d.kind));
+  const otherDocs = documents.filter((d) => !restrictedDocuments.has(d.kind));
+  const vaultUntil = vaultOpenUntil(mfaAt);
+  const opens = (opensResult.data ?? []) as { document_id: string; opened_at: string }[];
+  const openedSummary = (id: string) => {
+    const mine = opens.filter((o) => o.document_id === id);
+    return mine.length ? `Opened ${mine.length} time${mine.length === 1 ? '' : 's'} · last ${formatDate(mine[0]?.opened_at)}` : 'Not opened yet';
+  };
   const checksOpen = checks.filter((c) => c.status !== 'verified' && c.status !== 'not_required').length;
   const tabs: { key: (typeof tabKeys)[number]; label: string; count?: number; alert?: boolean }[] = [
     { key: 'overview', label: 'Overview' },
@@ -132,7 +151,7 @@ export default async function PersonPage({ params, searchParams }: PageProps<Par
 
       {tab === 'overview' && (
         <>
-      <StaffPassport items={passportItems} />
+      <StaffPassport items={passportItems} onsideId={onsideId} />
       {hr && (
         <details className="inline-edit passport-manage">
           <summary>Training not required for {person.first_name}?</summary>
@@ -417,16 +436,69 @@ export default async function PersonPage({ params, searchParams }: PageProps<Par
 
       {tab === 'documents' && (
         <>
+          {hr && (
+            <section className={`panel vault ${vaultUntil ? 'is-open' : 'is-locked'}`} aria-label="Vault">
+              <div className="panel-head">
+                <div className="vault-title">
+                  <span className="vault-lock">
+                    {vaultUntil ? <LockOpen size={20} aria-hidden="true" /> : <Lock size={20} aria-hidden="true" />}
+                  </span>
+                  <div>
+                    <h2>Vault</h2>
+                    <p>ID, right to work, DBS and background check reports. HR only; every opening is recorded.</p>
+                  </div>
+                </div>
+                {vaultUntil ? (
+                  <span className="pill good">
+                    Unlocked until {new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' }).format(vaultUntil)}
+                  </span>
+                ) : (
+                  <a className="button accent small" href={vaultUnlockPath(`${base}?tab=documents`)}>
+                    <KeyRound size={14} aria-hidden="true" /> Unlock with your code
+                  </a>
+                )}
+              </div>
+              {vaultDocs.length === 0 ? (
+                <p className="empty">Nothing in the vault yet. Upload ID, right-to-work and DBS documents below.</p>
+              ) : (
+                <table className="table">
+                  <tbody>
+                    {vaultDocs.map((doc) => (
+                      <tr key={doc.id}>
+                        <td>
+                          <a href={`${base}/documents/${doc.id}`}>
+                            {vaultUntil ? <FileText size={14} aria-hidden="true" /> : <Lock size={14} aria-hidden="true" />} {doc.file_name}
+                          </a>
+                          <small>
+                            {documentKindLabels[doc.kind]} · {formatDate(doc.uploaded_at)} · {openedSummary(doc.id)}
+                          </small>
+                        </td>
+                        <td>
+                          {vaultUntil && (
+                            <form action={deleteDocument}>
+                              {hiddenIds}
+                              <input type="hidden" name="document_id" value={doc.id} />
+                              <button className="button secondary small" type="submit">Delete</button>
+                            </form>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </section>
+          )}
           <Panel
             title="Documents"
-            description={hr ? undefined : 'Identity, right-to-work and DBS documents are visible to HR only.'}
+            description={hr ? undefined : 'ID, right-to-work and DBS documents are kept in the HR vault.'}
           >
-            {documents.length === 0 ? (
-              <p className="empty">No documents yet.</p>
+            {otherDocs.length === 0 ? (
+              <p className="empty">No other documents yet.</p>
             ) : (
               <table className="table">
                 <tbody>
-                  {documents.map((doc) => (
+                  {otherDocs.map((doc) => (
                     <tr key={doc.id}>
                       <td>
                         <a href={`${base}/documents/${doc.id}`}>
@@ -434,6 +506,7 @@ export default async function PersonPage({ params, searchParams }: PageProps<Par
                         </a>
                         <small>
                           {documentKindLabels[doc.kind]} · {Math.ceil(doc.size_bytes / 1024)} KB · {formatDate(doc.uploaded_at)}
+                          {hr && ` · ${openedSummary(doc.id)}`}
                         </small>
                       </td>
                       <td>
@@ -459,7 +532,7 @@ export default async function PersonPage({ params, searchParams }: PageProps<Par
                     {Object.entries(documentKindLabels).map(([value, label]) => (
                       <option key={value} value={value}>
                         {label}
-                        {restrictedDocuments.has(value as DocumentRecord['kind']) ? ' (HR only)' : ''}
+                        {restrictedDocuments.has(value as DocumentRecord['kind']) ? ' (goes in the vault)' : ''}
                       </option>
                     ))}
                   </select>
