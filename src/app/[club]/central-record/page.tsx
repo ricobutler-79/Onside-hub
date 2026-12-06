@@ -1,9 +1,9 @@
 import Link from 'next/link';
-import { Check, Clock, Download, Minus, Search, X } from 'lucide-react';
+import { CalendarClock, Check, Clock, Download, Minus, Search, X } from 'lucide-react';
 import { HubShell } from '@/components/hub-shell';
 import { PageHeading, Panel, param, type PageProps } from '@/components/ui';
 import { HR_ROLES, requireMember } from '@/lib/auth';
-import { checkStatusLabels, formatDate, personStatusLabels } from '@/lib/labels';
+import { checkStatusLabels, formatDate, formatShortDate, personStatusLabels } from '@/lib/labels';
 import type { CentralRecordRow, CheckStatus } from '@/lib/types';
 
 export const metadata = { title: 'Central record' };
@@ -16,19 +16,38 @@ const statusIcon: Record<CheckStatus, { icon: typeof Check; tone: 'is-good' | 'i
   pending: { icon: Clock, tone: 'is-na' },
 };
 
-/** One check as an icon (with its wording for screen readers and on hover) and the date it was checked. */
-function Status({ status, date }: { status: CheckStatus; date?: string | null }) {
+/** The register's columns: short name for the grid, full name for screen readers. */
+const COLUMNS = [
+  { short: 'ID', full: 'Identity' },
+  { short: 'RTW', full: 'Right to work' },
+  { short: 'DBS', full: 'DBS' },
+  { short: 'Barred', full: 'Barred list' },
+  { short: 'Abroad', full: 'Overseas check' },
+  { short: 'Quals', full: 'Qualifications' },
+  { short: 'Safeg.', full: 'Safeguarding training' },
+  { short: 'First aid', full: 'First aid' },
+] as const;
+
+/**
+ * One check: icon, short label (shown on phones, where there is no header row)
+ * and, on wider screens, the date. Screen readers hear the full wording.
+ */
+function Cell({ column, status, date }: { column: (typeof COLUMNS)[number]; status: CheckStatus; date?: string | null }) {
   const { icon: Icon, tone } = statusIcon[status];
   return (
-    <>
-      <span className={`passport-mini ${tone}`} title={checkStatusLabels[status]}>
-        <Icon size={14} aria-hidden="true" />
-        <span className="visually-hidden">{checkStatusLabels[status]}</span>
+    <span className={`reg-cell ${tone}`} title={`${column.full}: ${checkStatusLabels[status]}${date ? `, ${formatDate(date)}` : ''}`}>
+      <span className="passport-mini">
+        <Icon size={13} aria-hidden="true" />
       </span>
-      {date && <small>{formatDate(date)}</small>}
-    </>
+      <span className="reg-label" aria-hidden="true">{column.short}</span>
+      <span className="visually-hidden">{column.full}: {checkStatusLabels[status]}</span>
+      {date && <small className="reg-date">{formatShortDate(date)}</small>}
+    </span>
   );
 }
+
+/** Training is recorded as a date: a date means done. */
+const trained = (date: string | null): CheckStatus => (date ? 'verified' : 'pending');
 
 const done = (status: CheckStatus) => status === 'verified' || status === 'not_required';
 /** The checks someone needs before they can start: ID, right to work and DBS. */
@@ -37,7 +56,7 @@ const startChecksDone = (r: CentralRecordRow) => done(r.identity_status) && done
 const FILTERS = [
   { key: '', label: 'All' },
   { key: 'sort', label: 'To sort' },
-  { key: 'clear', label: 'Start checks done' },
+  { key: 'clear', label: 'Can start' },
   { key: 'review', label: 'Review due' },
 ] as const;
 
@@ -82,11 +101,11 @@ export default async function CentralRecordPage({ params, searchParams }: PagePr
 
       <div className="summary-tiles four">
         <Link className="summary-tile" href="?">
-          <span>Staff on the record</span>
+          <span>On the record</span>
           <strong>{all.length}</strong>
         </Link>
         <Link className="summary-tile is-good" href="?show=clear">
-          <span>Start checks done</span>
+          <span>Can start</span>
           <strong>{clear}</strong>
         </Link>
         <Link className={`summary-tile ${toSort > 0 ? 'is-bad' : 'is-good'}`} href="?show=sort">
@@ -94,7 +113,7 @@ export default async function CentralRecordPage({ params, searchParams }: PagePr
           <strong>{toSort}</strong>
         </Link>
         <Link className={`summary-tile ${reviews > 0 ? 'is-warn' : 'is-good'}`} href="?show=review">
-          <span>Review due within 60 days</span>
+          <span>Review due (60 days)</span>
           <strong>{reviews}</strong>
         </Link>
       </div>
@@ -115,56 +134,58 @@ export default async function CentralRecordPage({ params, searchParams }: PagePr
             ))}
           </div>
         </div>
-        <p className="list-count">
-          {rows.length} of {all.length} staff · tick = verified, cross = needs action, clock = not done yet, dash = not required
-        </p>
+        <div className="list-count reg-legend">
+          <span>{rows.length} of {all.length} staff</span>
+          <span><span className="passport-mini is-good"><Check size={11} aria-hidden="true" /></span> done</span>
+          <span><span className="passport-mini is-bad"><X size={11} aria-hidden="true" /></span> needs action</span>
+          <span><span className="passport-mini is-na"><Clock size={11} aria-hidden="true" /></span> not yet</span>
+          <span><span className="passport-mini is-na"><Minus size={11} aria-hidden="true" /></span> not required</span>
+        </div>
         {rows.length === 0 ? (
           <p className="empty">{all.length === 0 ? 'No active staff yet.' : 'Nobody matches.'}</p>
         ) : (
-          <div className="table-scroll">
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>Name</th>
-                  <th>Identity</th>
-                  <th>Right to work</th>
-                  <th>DBS</th>
-                  <th>Barred list</th>
-                  <th>Overseas</th>
-                  <th>Qualifications</th>
-                  <th>Safeguarding</th>
-                  <th>First aid</th>
-                  <th>Next review</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((r) => (
-                  <tr key={r.person_id}>
-                    <td>
-                      <Link href={`/${club.slug}/people/${r.person_id}`}>
-                        {r.first_name} {r.last_name}
-                      </Link>
-                      <small>
-                        {personStatusLabels[r.status]}
-                        {r.setting && ` · ${r.setting}`}
-                      </small>
-                    </td>
-                    <td><Status status={r.identity_status} date={r.identity_checked_on} /></td>
-                    <td><Status status={r.right_to_work_status} date={r.right_to_work_checked_on} /></td>
-                    <td>
-                      <Status status={r.dbs_status} date={r.dbs_checked_on} />
-                      {r.dbs_certificate && <small>{r.dbs_certificate}</small>}
-                    </td>
-                    <td><Status status={r.barred_list_status} date={r.barred_list_checked_on} /></td>
-                    <td><Status status={r.overseas_status} /></td>
-                    <td><Status status={r.qualifications_status} /></td>
-                    <td>{formatDate(r.safeguarding_training_on)}</td>
-                    <td>{formatDate(r.first_aid_on)}</td>
-                    <td>{formatDate(r.next_review_on)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div className="register">
+            <div className="reg-row reg-head" aria-hidden="true">
+              <span>Name</span>
+              {COLUMNS.map((c) => <span key={c.short} title={c.full}>{c.short}</span>)}
+            </div>
+            <ul className="reg-list">
+            {rows.map((r) => {
+              const ready = startChecksDone(r);
+              const due = reviewDue(r);
+              return (
+                <li key={r.person_id} className="reg-row">
+                  <div className="reg-name">
+                    <Link href={`/${club.slug}/people/${r.person_id}`}>{r.first_name} {r.last_name}</Link>
+                    <small>
+                      {[r.status !== 'active' && personStatusLabels[r.status], r.setting].filter(Boolean).join(' · ')}
+                      {r.dbs_certificate && <span className="reg-dbs"> · DBS {r.dbs_certificate}</span>}
+                    </small>
+                    {(!ready || due) && (
+                      <span className="reg-flags">
+                        {!ready && <span className="pill bad">Start checks to sort</span>}
+                        {due && (
+                          <span className="pill warn">
+                            <CalendarClock size={12} aria-hidden="true" /> Review {formatShortDate(r.next_review_on)}
+                          </span>
+                        )}
+                      </span>
+                    )}
+                  </div>
+                  <div className="reg-checks">
+                    <Cell column={COLUMNS[0]} status={r.identity_status} date={r.identity_checked_on} />
+                    <Cell column={COLUMNS[1]} status={r.right_to_work_status} date={r.right_to_work_checked_on} />
+                    <Cell column={COLUMNS[2]} status={r.dbs_status} date={r.dbs_checked_on} />
+                    <Cell column={COLUMNS[3]} status={r.barred_list_status} date={r.barred_list_checked_on} />
+                    <Cell column={COLUMNS[4]} status={r.overseas_status} />
+                    <Cell column={COLUMNS[5]} status={r.qualifications_status} />
+                    <Cell column={COLUMNS[6]} status={trained(r.safeguarding_training_on)} date={r.safeguarding_training_on} />
+                    <Cell column={COLUMNS[7]} status={trained(r.first_aid_on)} date={r.first_aid_on} />
+                  </div>
+                </li>
+              );
+            })}
+            </ul>
           </div>
         )}
       </Panel>

@@ -527,6 +527,42 @@ a.summary-tile:hover { box-shadow: 0 6px 18px #22262f14; }
 .chip[aria-current] { background: var(--white); color: var(--ink); font-weight: 700; box-shadow: 0 1px 3px #22262f1f; }
 .list-count { padding: 8px 22px; color: var(--muted); font-size: 13px; }
 .list-count a { color: var(--accent-deep); font-weight: 500; }
+
+/* Central record register: one compact row per person. Wide screens line the checks
+   up under a header; phones show them as labelled chips, four to a line. */
+.reg-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
+.reg-legend > span { display: inline-flex; align-items: center; gap: 5px; }
+.reg-legend .passport-mini { width: 18px; height: 18px; }
+.reg-list { margin: 0; padding: 0; list-style: none; }
+.reg-row {
+  display: grid; grid-template-columns: minmax(180px, 1.7fr) repeat(8, minmax(56px, 1fr));
+  align-items: center; gap: 0 6px; padding: 8px 22px; border-top: 1px solid var(--line);
+}
+li.reg-row:hover { background: var(--canvas); }
+.reg-head { padding-block: 7px; background: var(--neutral-bg); color: var(--muted); font-size: 12px; font-weight: 700; border-top: 0; }
+.reg-head span:not(:first-child) { text-align: center; }
+.reg-checks { display: contents; }
+.reg-name { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.reg-name a { font-weight: 700; color: var(--ink); }
+.reg-name small { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.reg-flags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
+.reg-flags .pill { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; }
+.reg-cell { min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.reg-cell.is-good .passport-mini { background: var(--good-bg); color: var(--good); }
+.reg-cell.is-bad .passport-mini { background: var(--bad); color: var(--white); }
+.reg-cell.is-na .passport-mini { background: var(--neutral-bg); color: var(--neutral); }
+.reg-label { display: none; }
+.reg-date { color: var(--muted); font-size: 11px; white-space: nowrap; }
+@media (max-width: 800px) {
+  .reg-head, .reg-date { display: none; }
+  .reg-row { grid-template-columns: minmax(0, 1fr); gap: 7px; padding: 10px 12px; }
+  .reg-checks { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+  .reg-cell { flex-direction: row; gap: 5px; padding: 2px 6px 2px 2px; border-radius: 999px; background: var(--neutral-bg); }
+  .reg-cell.is-good { background: var(--good-bg); }
+  .reg-cell.is-bad { background: var(--bad-bg); }
+  .reg-cell .passport-mini { flex: none; width: 20px; height: 20px; }
+  .reg-label { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); font-size: 12px; font-weight: 600; }
+}
 .person-list { margin: 0; padding: 0; list-style: none; }
 .person-list li + li { border-top: 1px solid #eff0f3; }
 .person-row {
