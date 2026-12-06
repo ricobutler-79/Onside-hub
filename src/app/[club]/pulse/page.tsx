@@ -45,8 +45,7 @@ export default async function PulsePage({ params, searchParams }: PageProps<{ cl
   const base = `/${club.slug}/pulse`;
 
   // Headline comparisons with the week before, and the filter chosen for the site list.
-  const previous = trend[trend.length - 2];
-  const current = trend[trend.length - 1];
+  const [previous, current] = trend.slice(-2) as [(typeof trend)[number], (typeof trend)[number]];
   const change = (now: number, before: number, text: (n: number) => string) =>
     previous.reports === 0 ? 'No reports the week before' : now === before ? 'Same as the week before'
       : `${text(Math.abs(now - before))} ${now > before ? 'up' : 'down'} on the week before`;
