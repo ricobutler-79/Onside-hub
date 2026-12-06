@@ -28,6 +28,10 @@ export default async function ProfitSharePage({ params, searchParams }: PageProp
   const partners = sites.filter((s) => withAgreement.has(s.id));
   const others = sites.filter((s) => !withAgreement.has(s.id) && s.is_active);
   const base = `/${club.slug}/profit-share`;
+  const started = partners.map((site) => months.get(site.id)).filter((m): m is ProfitMonthTotals => Boolean(m));
+  const published = started.filter((m) => m.status === 'published').length;
+  const notStarted = partners.length - started.length;
+  const tab = param(query.tab) === 'others' && others.length > 0 ? 'others' : 'partners';
 
   return (
     <HubShell club={club} role={role} email={email} finance={finance} operations={operations} section="profit-share">
@@ -38,9 +42,43 @@ export default async function ProfitSharePage({ params, searchParams }: PageProp
       </PageHeading>
       <Flash notice={param(query.notice)} error={param(query.error)} />
 
+      {sites.length > 0 && (
+        <>
+          <div className="summary-tiles four">
+            <div className="summary-tile is-ready">
+              <span>Partner schools</span>
+              <strong>{partners.length}</strong>
+            </div>
+            <div className={`summary-tile${partners.length > 0 && published === partners.length ? ' is-good' : ''}`}>
+              <span>Published</span>
+              <strong>{published}</strong>
+            </div>
+            <div className={`summary-tile${started.length - published > 0 ? ' is-warn' : ''}`}>
+              <span>In progress</span>
+              <strong>{started.length - published}</strong>
+            </div>
+            <div className={`summary-tile${notStarted > 0 ? ' is-bad' : ' is-good'}`}>
+              <span>Not started</span>
+              <strong>{notStarted}</strong>
+            </div>
+          </div>
+          <nav className="tabs" aria-label="Profit share sections">
+            <Link className="tab" href={`?month=${month}`} aria-current={tab === 'partners' ? 'page' : undefined}>
+              Partner schools <span className="tab-count">{partners.length}</span>
+            </Link>
+            {others.length > 0 && (
+              <Link className="tab" href={`?month=${month}&tab=others`} aria-current={tab === 'others' ? 'page' : undefined}>
+                Sites without an agreement <span className="tab-count">{others.length}</span>
+              </Link>
+            )}
+          </nav>
+        </>
+      )}
+
+      {tab === 'partners' && sites.length > 0 && (
       <Panel title="Partner schools" description="Sites with a profit share agreement.">
         {partners.length === 0 ? (
-          <p className="empty">No agreements yet. Choose a site below to set one up.</p>
+          <p className="empty">No agreements yet. <Link href={`?month=${month}&tab=others`}>Choose a site</Link> to set one up.</p>
         ) : (
           <div className="table-scroll">
             <table className="table">
@@ -72,8 +110,9 @@ export default async function ProfitSharePage({ params, searchParams }: PageProp
           </div>
         )}
       </Panel>
+      )}
 
-      {others.length > 0 && (
+      {tab === 'others' && (
         <Panel title="Other sites" description="Set up an agreement to start sharing profit with the school.">
           <table className="table">
             <tbody>
