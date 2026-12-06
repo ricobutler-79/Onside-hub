@@ -86,8 +86,7 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
     return { stage, items, done, total: items.length, complete: done === items.length };
   });
   const current = stageInfo.find((s) => !s.complete)?.stage ?? null;
-  const requiredTasks = tasks.filter((t) => t.required_before_start);
-  const requiredDone = requiredTasks.filter(isDone).length;
+  const stepsDone = tasks.filter(isDone).length;
   const verifiedRefs = referees.filter((r) => r.status === 'verified').length;
   const cleared = Boolean(application.start_approved_at);
   const person = application.people;
@@ -123,10 +122,10 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
       ))}
 
       <div className="summary-tiles">
-        <div className={`summary-tile ${requiredDone === requiredTasks.length ? 'is-good' : ''}`}>
-          <span>Required steps</span>
-          <strong>{requiredDone} of {requiredTasks.length}</strong>
-          <meter className="progress" min={0} max={requiredTasks.length || 1} value={requiredDone} />
+        <div className={`summary-tile ${stepsDone === tasks.length ? 'is-good' : ''}`}>
+          <span>Recruitment steps</span>
+          <strong>{stepsDone} of {tasks.length}</strong>
+          <meter className="progress" min={0} max={tasks.length || 1} value={stepsDone} />
         </div>
         <div className={`summary-tile ${verifiedRefs >= club.required_references ? 'is-good' : ''}`}>
           <span>References verified</span>
@@ -157,7 +156,7 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
 
       <div className="grid-sidebar">
         <div>
-          <Panel title="Recruitment steps" description="Only the current stage is open. Required steps must be done before a start can be approved.">
+          <Panel title="Recruitment steps" description="Only the current stage is open. Steps are tracked here; starting needs ID, right to work and DBS.">
             {stageInfo.map((s) => (
               <details
                 className={`stage ${s.complete ? 'is-done' : s.stage === current ? 'is-current' : ''}`}
@@ -289,7 +288,7 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
                   )}
                   {blockers.length > 0 ? (
                     <>
-                      <p className="muted small">Still to do before this person can start:</p>
+                      <p className="muted small">Needed before this person can start (ID, right to work, DBS):</p>
                       <ul className="blockers small">
                         {blockers.map((b) => <li key={b}>{b}</li>)}
                       </ul>
@@ -373,7 +372,7 @@ function TaskRow({ task, hr, hidden }: { task: Task; hr: boolean; hidden: React.
   const done = task.status === 'done' || task.status === 'not_applicable';
   const state = done
     ? task.decision && task.result !== 'pass' && task.status === 'done' ? 'is-bad' : 'is-done'
-    : task.status === 'in_progress' ? 'is-progress' : task.required_before_start ? 'is-required' : '';
+    : task.status === 'in_progress' ? 'is-progress' : '';
   const statuses: TaskStatus[] = task.waivable
     ? ['todo', 'in_progress', 'done', 'not_applicable']
     : ['todo', 'in_progress', 'done'];
@@ -396,7 +395,6 @@ function TaskRow({ task, hr, hidden }: { task: Task; hr: boolean; hidden: React.
         <div className="step-title">{task.title}</div>
         <div className="task-meta">
           <span>{queueLabels[task.queue] ?? task.queue}</span>
-          {task.required_before_start && !done && <span className="step-required">Required</span>}
           {task.status === 'in_progress' && <span>In progress</span>}
           {task.status === 'not_applicable' && <span>Not applicable</span>}
           {task.decision && task.result !== 'pending' && <span>{taskResultLabels[task.result]}</span>}
