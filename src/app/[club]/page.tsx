@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { Activity, ArrowRight, CalendarRange, PoundSterling, BookUser, CalendarDays, ClipboardList, FileSignature, School, Settings2, UsersRound, Wallet } from 'lucide-react';
+import { Activity, ArrowRight, CalendarRange, CircleCheck, PoundSterling, BookUser, CalendarDays, ClipboardList, FileSignature, School, Settings2, UsersRound, Wallet } from 'lucide-react';
 import { HubShell } from '@/components/hub-shell';
 import { themeClass, type Theme } from '@/lib/themes';
 import { canRecruit, isHr, isOwner, requireMember } from '@/lib/auth';
@@ -24,132 +24,166 @@ export default async function ClubHomePage({ params }: PageProps<{ club: string 
       .eq('org_id', club.id).or('status.eq.pending,cancel_requested.eq.true'),
   ]);
 
+  const n = (result: { count: number | null }) => result.count ?? 0;
+  const words = (count: number, one: string, many: string) => (count === 1 ? one : many);
+
+  // Things waiting on this user, shown first. Only items with something to do appear.
+  const showAttention = canRecruit(role) || isHr(role);
+  const alerts = [
+    {
+      show: canRecruit(role),
+      count: n(checks),
+      label: (c: number) => words(c, 'check needs action', 'checks need action'),
+      href: `/${club.slug}/people`,
+      theme: 'people' as Theme,
+    },
+    {
+      show: canRecruit(role),
+      count: n(references),
+      label: (c: number) => words(c, 'reference to review', 'references to review'),
+      href: `/${club.slug}/recruitment`,
+      theme: 'people' as Theme,
+    },
+    {
+      show: isHr(role),
+      count: n(countersign),
+      label: (c: number) => words(c, 'document to countersign', 'documents to countersign'),
+      href: `/${club.slug}/documents`,
+      theme: 'people' as Theme,
+    },
+    {
+      show: isHr(role),
+      count: n(leave),
+      label: (c: number) => words(c, 'leave request to decide', 'leave requests to decide'),
+      href: `/${club.slug}/leave`,
+      theme: 'people' as Theme,
+    },
+  ].filter((alert) => alert.show && alert.count > 0);
+
   const tiles = [
     {
       show: canRecruit(role),
+      group: 'Your team',
       href: `/${club.slug}/people`,
       theme: 'people' as Theme,
       icon: UsersRound,
-      category: 'PEOPLE',
       title: 'People',
-      text: 'Staff and applicants, their safer-recruitment checks and documents.',
-      note: checks.count ? `${checks.count} check${checks.count === 1 ? '' : 's'} need action` : 'Open people',
+      text: 'Staff, applicants, checks and documents.',
+      badge: n(checks),
     },
     {
       show: canRecruit(role),
+      group: 'Your team',
       href: `/${club.slug}/recruitment`,
       theme: 'people' as Theme,
       icon: ClipboardList,
-      category: 'RECRUITMENT',
       title: 'Recruitment',
-      text: 'Vacancies, applications, references and clearance to start.',
-      note: references.count
-        ? `${references.count} reference${references.count === 1 ? '' : 's'} to review`
-        : `${applications.count ?? 0} in progress`,
+      text: `Vacancies, references and clearance to start. ${n(applications)} in progress.`,
+      badge: n(references),
     },
     {
       show: isHr(role),
+      group: 'Your team',
       href: `/${club.slug}/documents`,
       theme: 'people' as Theme,
       icon: FileSignature,
-      category: 'PAPERWORK',
       title: 'Contracts & policies',
-      text: 'Send contracts and policies for e-signature, and countersign them.',
-      note: countersign.count
-        ? `${countersign.count} to countersign`
-        : 'Open templates',
+      text: 'Send for e-signature and countersign.',
+      badge: n(countersign),
     },
     {
       show: isHr(role),
+      group: 'Your team',
       href: `/${club.slug}/leave`,
       theme: 'people' as Theme,
       icon: CalendarDays,
-      category: 'TIME OFF',
       title: 'Annual leave',
-      text: 'Approve leave, see who’s off, and keep allowances and closures up to date.',
-      note: leave.count ? `${leave.count} request${leave.count === 1 ? '' : 's'} to decide` : 'Open leave',
+      text: 'Approve leave, allowances and closures.',
+      badge: n(leave),
     },
     {
       show: isHr(role),
+      group: 'Your team',
       href: `/${club.slug}/central-record`,
       theme: 'people' as Theme,
       icon: BookUser,
-      category: 'COMPLIANCE',
       title: 'Central record',
-      text: 'Every person’s identity, right to work, DBS and training checks in one register.',
-      note: 'Open register',
+      text: 'Identity, right to work, DBS and training in one register.',
+      badge: 0,
     },
     {
       show: role === 'staff',
+      group: 'My stuff',
       href: '/apply',
       theme: 'brand' as Theme,
       icon: CalendarDays,
-      category: 'MY STUFF',
       title: 'Leave & documents',
-      text: 'See your shifts, book annual leave, and sign your contract and policies.',
-      note: 'Open the Onside portal',
+      text: 'Your shifts, annual leave, contract and policies.',
+      badge: 0,
     },
     {
       show: operations,
+      group: 'Operations',
       href: `/${club.slug}/pulse`,
       theme: 'pulse' as Theme,
       icon: Activity,
-      category: 'OPERATIONS',
       title: 'Pulse',
-      text: 'Weekly bookings, occupancy and full sessions for every site.',
-      note: 'Open this week',
+      text: 'Weekly bookings, occupancy and full sessions.',
+      badge: 0,
     },
     {
       show: operations,
+      group: 'Operations',
       href: `/${club.slug}/rota`,
       theme: 'rota' as Theme,
       icon: CalendarRange,
-      category: 'OPERATIONS',
       title: 'Rota',
-      text: 'Who’s working where, shifts that need cover, and the regular sessions at each site.',
-      note: 'Open the rota',
+      text: 'Who’s working where and shifts that need cover.',
+      badge: 0,
     },
     {
       show: finance,
+      group: 'Finance',
       href: `/${club.slug}/payroll`,
       theme: 'finance' as Theme,
       icon: PoundSterling,
-      category: 'FINANCE',
       title: 'Payroll',
-      text: 'Confirm worked shifts, hand each pay period to payroll, and set up new starters.',
-      note: 'Open payroll',
+      text: 'Confirm shifts and hand each pay period to payroll.',
+      badge: 0,
     },
     {
       show: finance,
+      group: 'Finance',
       href: `/${club.slug}/profit-share`,
       theme: 'finance' as Theme,
       icon: School,
-      category: 'FINANCE',
       title: 'Profit share',
-      text: 'Monthly statements of each partner school’s share, published to the school’s portal.',
-      note: 'Open profit share',
+      text: 'Monthly statements for each partner school.',
+      badge: 0,
     },
     {
       show: finance,
+      group: 'Finance',
       href: `/${club.slug}/franchise`,
       theme: 'finance' as Theme,
       icon: Wallet,
-      category: 'FINANCE',
       title: 'Franchises',
-      text: 'Monthly sales for each franchise setting and the management service fee due.',
-      note: 'Open franchises',
+      text: 'Monthly sales and management service fees.',
+      badge: 0,
     },
     {
       show: isOwner(role),
+      group: 'Settings',
       href: `/${club.slug}/team`,
       theme: 'brand' as Theme,
       icon: Settings2,
-      category: 'SETTINGS',
       title: 'Team & access',
-      text: 'Invite colleagues and choose what each person can do.',
-      note: 'Manage access',
+      text: 'Invite colleagues and choose what each can do.',
+      badge: 0,
     },
   ].filter((tile) => tile.show);
+
+  const groups = [...new Set(tiles.map((tile) => tile.group))];
 
   return (
     <HubShell club={club} role={role} email={email} finance={finance} operations={operations} section="home">
@@ -158,31 +192,63 @@ export default async function ClubHomePage({ params }: PageProps<{ club: string 
         <h1>
           Team Hub<span className="stop">.</span>
         </h1>
-        <p>Everything you need to recruit safely and keep your team’s records in order.</p>
       </div>
+
+      {showAttention && (
+        <section className="attention" aria-labelledby="attention-title">
+          <h2 id="attention-title" className="group-title">
+            Needs action
+          </h2>
+          {alerts.length === 0 ? (
+            <p className="attention-clear">
+              <CircleCheck size={20} aria-hidden="true" />
+              All clear. Nothing is waiting on you.
+            </p>
+          ) : (
+            <ul className="attention-list">
+              {alerts.map((alert) => (
+                <li key={alert.href}>
+                  <Link href={alert.href} className={`attention-item ${themeClass(alert.theme)}`}>
+                    <strong>{alert.count}</strong>
+                    <span>{alert.label(alert.count)}</span>
+                    <ArrowRight size={18} aria-hidden="true" />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+
       {tiles.length === 0 ? (
         <p className="muted">There’s nothing here for your role yet.</p>
       ) : (
-        <div className="tiles">
-          {tiles.map((tile) => (
-            <Link key={tile.href} href={tile.href} className={`tile ${themeClass(tile.theme)}`}>
-              <span className="tile-top">
-                <span className="tile-icon">
-                  <tile.icon size={20} aria-hidden="true" />
-                </span>
-                <span className="tile-category">{tile.category}</span>
-              </span>
-              <h2>{tile.title}</h2>
-              <p>{tile.text}</p>
-              <span className="tile-open">
-                {tile.note}
-                <span className="tile-arrow">
-                  <ArrowRight size={18} aria-hidden="true" />
-                </span>
-              </span>
-            </Link>
-          ))}
-        </div>
+        groups.map((group) => (
+          <section key={group} className="tile-group" aria-label={group}>
+            <h2 className="group-title">{group}</h2>
+            <div className="tiles">
+              {tiles
+                .filter((tile) => tile.group === group)
+                .map((tile) => (
+                  <Link key={tile.href} href={tile.href} className={`tile ${themeClass(tile.theme)}`}>
+                    <span className="tile-icon">
+                      <tile.icon size={20} aria-hidden="true" />
+                    </span>
+                    <div className="tile-body">
+                      <h3>{tile.title}</h3>
+                      <p>{tile.text}</p>
+                    </div>
+                    {tile.badge > 0 && (
+                      <span className="tile-badge">
+                        {tile.badge}
+                        <span className="visually-hidden"> waiting</span>
+                      </span>
+                    )}
+                  </Link>
+                ))}
+            </div>
+          </section>
+        ))
       )}
     </HubShell>
   );
