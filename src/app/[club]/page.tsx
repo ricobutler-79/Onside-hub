@@ -223,32 +223,39 @@ export default async function ClubHomePage({ params }: PageProps<{ club: string 
       {tiles.length === 0 ? (
         <p className="muted">There’s nothing here for your role yet.</p>
       ) : (
-        groups.map((group) => (
-          <section key={group} className="tile-group" aria-label={group}>
-            <h2 className="group-title">{group}</h2>
-            <div className="tiles">
-              {tiles
-                .filter((tile) => tile.group === group)
-                .map((tile) => (
-                  <Link key={tile.href} href={tile.href} className={`tile ${themeClass(tile.theme)}`}>
-                    <span className="tile-icon">
-                      <tile.icon size={20} aria-hidden="true" />
-                    </span>
-                    <div className="tile-body">
-                      <h3>{tile.title}</h3>
-                      <p>{tile.text}</p>
-                    </div>
-                    {tile.badge > 0 && (
-                      <span className="tile-badge">
-                        {tile.badge}
-                        <span className="visually-hidden"> waiting</span>
-                      </span>
-                    )}
-                  </Link>
-                ))}
-            </div>
-          </section>
-        ))
+        <div className="overview">
+          {groups.map((group) => {
+            const items = tiles.filter((tile) => tile.group === group);
+            return (
+              <section key={group} className={`overview-card ${themeClass(items[0]?.theme ?? "brand")}`} aria-label={group}>
+                <h2 className="group-title">{group}</h2>
+                <ul className="overview-list">
+                  {items.map((tile) => (
+                    <li key={tile.href}>
+                      <Link href={tile.href} className={`overview-link ${themeClass(tile.theme)}`}>
+                        <span className="tile-icon">
+                          <tile.icon size={18} aria-hidden="true" />
+                        </span>
+                        <span className="overview-text">
+                          <strong>{tile.title}</strong>
+                          <small>{tile.text}</small>
+                        </span>
+                        {tile.badge > 0 ? (
+                          <span className="tile-badge">
+                            {tile.badge}
+                            <span className="visually-hidden"> waiting</span>
+                          </span>
+                        ) : (
+                          <ArrowRight className="overview-arrow" size={18} aria-hidden="true" />
+                        )}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            );
+          })}
+        </div>
       )}
     </HubShell>
   );
