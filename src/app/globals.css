@@ -546,6 +546,20 @@ a.summary-tile:hover { box-shadow: 0 6px 18px #22262f14; }
 .person-row.is-bad .person-state { color: var(--bad); }
 .person-arrow { color: #9a9ca3; }
 
+/* Record tabs (person page) */
+.tabs { display: flex; gap: 4px; margin-bottom: 16px; padding: 4px; overflow-x: auto; scrollbar-width: none; border-radius: 12px; background: #e9eaed; }
+.tab {
+  display: inline-flex; flex: 1 0 auto; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 6px 14px;
+  border-radius: 9px; white-space: nowrap; color: var(--muted); font-family: var(--display); font-size: 16px; font-weight: 600;
+  text-decoration: none; transition: background-color 0.15s, color 0.15s, box-shadow 0.15s;
+}
+.tab:hover { color: var(--ink); }
+.tab[aria-current] { background: var(--white); color: var(--ink); box-shadow: 0 1px 4px #22262f24, inset 0 -3px 0 var(--accent); }
+.tab-count { min-width: 22px; padding: 1px 7px; border-radius: 11px; background: var(--neutral-bg); color: var(--neutral); font-family: Roboto, Arial, sans-serif; font-size: 12px; font-weight: 700; text-align: center; }
+.tab[aria-current] .tab-count { background: var(--accent-soft); color: var(--accent-deep); }
+.tab-count.is-alert { background: var(--red); color: var(--white); }
+.grid-even { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+
 /* Staff passport: green when achieved, red when not (always with words, never colour alone) */
 .passport {
   display: grid; grid-template-columns: minmax(200px, 240px) 1fr; overflow: hidden; margin-bottom: 22px;
@@ -804,6 +818,8 @@ details[open] > :not(summary) { animation: rise 0.18s ease-out both; }
 @media (max-width: 560px) {
   .attention-list { grid-template-columns: 1fr; }
   .passport { grid-template-columns: 1fr; }
+  .grid-even { grid-template-columns: 1fr; }
+  .tab { flex: 0 0 auto; }
   .welcome { grid-template-columns: 1fr; }
   .welcome-brand { padding: 26px 22px 30px; justify-content: flex-start; }
   .welcome-brand img { width: 110px; margin-bottom: 16px; }

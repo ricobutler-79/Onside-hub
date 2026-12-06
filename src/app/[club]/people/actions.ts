@@ -12,6 +12,13 @@ import { backWith, fields, friendlyError, parseForm, pathFrom } from '@/lib/acti
 import { TRAINING_ITEMS, categoryExpires } from '@/lib/compliance';
 import { MAX_UPLOAD_BYTES, cleanFileName, detectMimeType, sha256Hex } from '@/lib/files';
 
+/** Back to the person's record, on the tab the form was sent from. */
+const personPath = (form: FormData) => {
+  const path = pathFrom(form, (club, id) => `/${club}/people/${id('person_id')}`);
+  const tab = String(form.get('tab') ?? '');
+  return path !== '/' && /^(checks|training|documents|recruitment)$/.test(tab) ? `${path}?tab=${tab}` : path;
+};
+
 const workArea = z.enum(['school_coaching', 'wraparound', 'non_teaching']);
 
 const personSchema = z.object({
@@ -48,7 +55,7 @@ export async function updatePerson(form: FormData) {
     person_id: fields.uuid,
     status: z.enum(['applicant', 'active', 'left']),
   });
-  const back = pathFrom(form, (club, id) => `/${club}/people/${id('person_id')}`);
+  const back = personPath(form);
   const input = parseForm(schema, form);
   if (typeof input === 'string') backWith(back, 'error', input);
 
@@ -70,7 +77,7 @@ export async function updatePerson(form: FormData) {
     .eq('org_id', org.id);
   if (error) backWith(back, 'error', friendlyError(error));
 
-  revalidatePath(back);
+  revalidatePath(back.replace(/\?.*$/, ''));
   backWith(back, 'notice', 'Details saved.');
 }
 
@@ -86,7 +93,7 @@ export async function updateCheck(form: FormData) {
     review_on: fields.date.optional(),
     notes: z.string().max(2000).optional(),
   });
-  const back = pathFrom(form, (club, id) => `/${club}/people/${id('person_id')}`);
+  const back = personPath(form);
   const input = parseForm(schema, form);
   if (typeof input === 'string') backWith(back, 'error', input);
 
@@ -105,7 +112,7 @@ export async function updateCheck(form: FormData) {
     .eq('org_id', org.id);
   if (error) backWith(back, 'error', friendlyError(error));
 
-  revalidatePath(back);
+  revalidatePath(back.replace(/\?.*$/, ''));
   backWith(back, 'notice', 'Check updated.');
 }
 
@@ -116,7 +123,7 @@ export async function uploadDocument(form: FormData) {
     kind: z.enum(['identity', 'right_to_work', 'dbs', 'qualification', 'reference', 'contract', 'training', 'screening_report', 'other']),
     file: z.instanceof(File),
   });
-  const back = pathFrom(form, (club, id) => `/${club}/people/${id('person_id')}`);
+  const back = personPath(form);
   const input = parseForm(schema, form);
   if (typeof input === 'string') backWith(back, 'error', 'Choose a file and what kind of document it is.');
 
@@ -149,13 +156,13 @@ export async function uploadDocument(form: FormData) {
     backWith(back, 'error', friendlyError(error));
   }
 
-  revalidatePath(back);
+  revalidatePath(back.replace(/\?.*$/, ''));
   backWith(back, 'notice', 'Document uploaded.');
 }
 
 export async function deleteDocument(form: FormData) {
   const schema = z.object({ club: fields.slug, person_id: fields.uuid, document_id: fields.uuid });
-  const back = pathFrom(form, (club, id) => `/${club}/people/${id('person_id')}`);
+  const back = personPath(form);
   const input = parseForm(schema, form);
   if (typeof input === 'string') backWith(back, 'error', input);
 
@@ -170,13 +177,13 @@ export async function deleteDocument(form: FormData) {
   if (error) backWith(back, 'error', friendlyError(error));
   await supabase.storage.from('people-documents').remove([data.storage_path as string]);
 
-  revalidatePath(back);
+  revalidatePath(back.replace(/\?.*$/, ''));
   backWith(back, 'notice', 'Document deleted.');
 }
 
 export async function startApplication(form: FormData) {
   const schema = z.object({ club: fields.slug, person_id: fields.uuid, vacancy_id: fields.uuid.optional() });
-  const back = pathFrom(form, (club, id) => `/${club}/people/${id('person_id')}`);
+  const back = personPath(form);
   const input = parseForm(schema, form);
   if (typeof input === 'string') backWith(back, 'error', input);
 
@@ -206,7 +213,7 @@ export async function savePersonDetails(form: FormData) {
     contract_type: optionalText(80),
     working_pattern: optionalText(80),
   });
-  const back = pathFrom(form, (club, id) => `/${club}/people/${id('person_id')}`);
+  const back = personPath(form);
   const input = parseForm(schema, form);
   if (typeof input === 'string') backWith(back, 'error', input);
 
@@ -221,7 +228,7 @@ export async function savePersonDetails(form: FormData) {
     working_pattern: input.working_pattern ?? null,
   });
   if (error) backWith(back, 'error', friendlyError(error));
-  revalidatePath(back);
+  revalidatePath(back.replace(/\?.*$/, ''));
   backWith(back, 'notice', 'Personal details saved.');
 }
 
@@ -242,7 +249,7 @@ const qualificationSchema = z.object({
 
 /** Adds a qualification, or saves changes to one. Only categories that expire keep an expiry date. */
 export async function saveQualification(form: FormData) {
-  const back = pathFrom(form, (club, id) => `/${club}/people/${id('person_id')}`);
+  const back = personPath(form);
   const input = parseForm(qualificationSchema, form);
   if (typeof input === 'string') backWith(back, 'error', input);
 
@@ -263,13 +270,13 @@ export async function saveQualification(form: FormData) {
         .eq('id', input.qualification_id).eq('person_id', input.person_id).eq('org_id', org.id)
     : await supabase.from('qualifications').insert({ ...values, org_id: org.id, person_id: input.person_id });
   if (error) backWith(back, 'error', friendlyError(error));
-  revalidatePath(back);
+  revalidatePath(back.replace(/\?.*$/, ''));
   backWith(back, 'notice', input.qualification_id ? 'Qualification saved.' : 'Qualification added.');
 }
 
 export async function deleteQualification(form: FormData) {
   const schema = z.object({ club: fields.slug, person_id: fields.uuid, qualification_id: fields.uuid });
-  const back = pathFrom(form, (club, id) => `/${club}/people/${id('person_id')}`);
+  const back = personPath(form);
   const input = parseForm(schema, form);
   if (typeof input === 'string') backWith(back, 'error', input);
 
@@ -277,7 +284,7 @@ export async function deleteQualification(form: FormData) {
   const { error } = await supabase.from('qualifications').delete()
     .eq('id', input.qualification_id).eq('person_id', input.person_id).eq('org_id', org.id);
   if (error) backWith(back, 'error', friendlyError(error));
-  revalidatePath(back);
+  revalidatePath(back.replace(/\?.*$/, ''));
   backWith(back, 'notice', 'Qualification removed.');
 }
 
@@ -292,7 +299,7 @@ export async function setPassportExemption(form: FormData) {
     required: z.literal('yes').optional(),
     reason: z.string().max(300).optional(),
   });
-  const back = pathFrom(form, (club, id) => `/${club}/people/${id('person_id')}`);
+  const back = personPath(form);
   const input = parseForm(schema, form);
   if (typeof input === 'string') backWith(back, 'error', input);
 
@@ -301,13 +308,13 @@ export async function setPassportExemption(form: FormData) {
     const { error } = await supabase.from('passport_exemptions').delete()
       .eq('person_id', input.person_id).eq('item', input.item).eq('org_id', org.id);
     if (error) backWith(back, 'error', friendlyError(error));
-    revalidatePath(back);
+    revalidatePath(back.replace(/\?.*$/, ''));
     backWith(back, 'notice', 'Marked as required again.');
   }
   if ((input.reason ?? '').length < 5) backWith(back, 'error', 'Say briefly why this isn’t required for this person.');
   const { error } = await supabase.from('passport_exemptions')
     .insert({ org_id: org.id, person_id: input.person_id, item: input.item, reason: input.reason });
   if (error) backWith(back, 'error', error.code === '23505' ? 'That’s already marked as not required.' : friendlyError(error));
-  revalidatePath(back);
+  revalidatePath(back.replace(/\?.*$/, ''));
   backWith(back, 'notice', 'Marked as not required.');
 }
