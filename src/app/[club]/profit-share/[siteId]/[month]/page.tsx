@@ -8,7 +8,7 @@ import { formatDate, formatDateTime, formatMonth, formatPounds } from '@/lib/lab
 import { COST_CATEGORIES, MONTH, formatBps, moveMonth, statusPill } from '@/lib/profit-share';
 import type { ProfitLine, ProfitMonthTotals, ProfitStatementRow } from '@/lib/types';
 import {
-  addLine, copyRecurring, deleteLine, markReady, openMonth, publishMonth, reopenMonth, saveSchoolNote,
+  addLine, copyCostsForward, copyRecurring, deleteLine, markReady, openMonth, publishMonth, reopenMonth, saveSchoolNote,
 } from '../../actions';
 
 export const metadata = { title: 'Profit share month' };
@@ -62,7 +62,7 @@ export default async function ProfitMonthPage({ params, searchParams }: PageProp
   }
 
   const [linesResult, monthResult, statementsResult] = await Promise.all([
-    supabase.from('profit_lines').select('id, kind, line_date, category, description, amount_pence, recurring')
+    supabase.from('profit_lines').select('id, kind, line_date, category, description, amount_pence, recurring, week_start, standing_id')
       .eq('month_id', totals.id).order('created_at'),
     supabase.from('profit_months').select('id, school_note, ready_by, ready_at').eq('id', totals.id).single(),
     supabase.from('profit_statements')
@@ -97,17 +97,24 @@ export default async function ProfitMonthPage({ params, searchParams }: PageProp
               <td>
                 {l.description}
                 <small>
-                  {[kind === 'cost' && l.category, l.line_date && formatDate(l.line_date), l.recurring && 'Recurring'].filter(Boolean).join(' · ')}
+                  {[kind === 'cost' && l.category, !l.week_start && l.line_date && formatDate(l.line_date), l.recurring && 'Recurring',
+                    l.week_start && 'Weekly sales', l.standing_id && 'Standing cost'].filter(Boolean).join(' · ')}
                 </small>
               </td>
               <td>{formatPounds(l.amount_pence)}</td>
               {draft && (
                 <td>
-                  <form action={deleteLine}>
-                    {hidden}
-                    <input type="hidden" name="line_id" value={l.id} />
-                    <button className="button secondary small" type="submit" aria-label={`Remove ${l.description}`}>Remove</button>
-                  </form>
+                  {l.week_start ? (
+                    <Link className="small" href={`${base}/${site.id}/weeks`}>Change</Link>
+                  ) : l.standing_id ? (
+                    <Link className="small" href={`${base}/${site.id}`}>Change</Link>
+                  ) : (
+                    <form action={deleteLine}>
+                      {hidden}
+                      <input type="hidden" name="line_id" value={l.id} />
+                      <button className="button secondary small" type="submit" aria-label={`Remove ${l.description}`}>Remove</button>
+                    </form>
+                  )}
                 </td>
               )}
             </tr>
@@ -137,7 +144,8 @@ export default async function ProfitMonthPage({ params, searchParams }: PageProp
 
       <div className="grid-sidebar">
         <div>
-          <Panel title="Income">
+          <Panel title="Income"
+            actions={<Link className="button secondary small" href={`${base}/${site.id}/weeks`}>Weekly sales</Link>}>
             {lineTable(income, 'income')}
             {draft && (
               <form className="form panel-body" action={addLine}>
@@ -179,6 +187,13 @@ export default async function ProfitMonthPage({ params, searchParams }: PageProp
                 </div>
                 <label className="checkbox"><input type="checkbox" name="recurring" /> Recurring: copy it into next month</label>
                 <button className="button secondary small" type="submit">Add cost</button>
+              </form>
+            )}
+            {costs.some((l) => !l.standing_id) && (
+              <form className="button-row panel-body" action={copyCostsForward}>
+                {hidden}
+                <button className="button secondary small" type="submit">Copy these costs to {formatMonth(moveMonth(month, 1))}</button>
+                <span className="small muted">Standing costs are added there by themselves.</span>
               </form>
             )}
           </Panel>

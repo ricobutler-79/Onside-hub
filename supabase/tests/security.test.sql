@@ -871,6 +871,97 @@ select tests.equals($$ select count(*) from public.profit_statements $$, 1, 'wit
 select tests.login(:outsider);
 select tests.equals($$ select count(*) from public.profit_statements $$, 0, 'other clubs see no statements');
 
+-- ------------------------------------- profit share: weekly sales ----
+-- The year runs 1 September to 31 August; week 1 starts on the Monday on or before 1 September.
+select tests.equals($$ select count(*) where public.profit_year_start(2026) = '2026-08-31' $$, 1, 'week 1 of 2026/27 starts 31 August 2026');
+select tests.equals($$ select public.profit_week_no('2026-08-31', '2026-09-01') $$, 1, 'that week is week 1 in September');
+select tests.equals($$ select public.profit_week_no('2027-08-30', '2027-08-01') $$, 53, 'the last week of the year is week 53 in August');
+select tests.equals($$ select public.profit_week_no('2027-08-30', '2027-09-01') $$, 1, 'and week 1 of the next year in September');
+
+select tests.login(:recr);
+select tests.fails($$ select public.save_week_sales(brookhurst, '[{"week_start":"2030-09-30","amount_pence":100001}]') from ids $$, 'Site not found');
+select tests.login(:owner);
+select tests.fails($$ select public.save_week_sales(brookhurst, '[{"week_start":"2030-10-01","amount_pence":1}]') from ids $$, 'Monday');
+-- w/b 30 Sep 2030: 1 day in September, 4 in October. w/b 30 Dec 2030: shut until 1 Jan, so all of it is January's.
+select tests.equals($$ select public.save_week_sales(brookhurst,
+  '[{"week_start":"2030-09-30","amount_pence":100001},{"week_start":"2030-12-30","amount_pence":5000}]') from ids $$, 2, 'weekly sales saved');
+select tests.equals($$ select l.amount_pence from public.profit_lines l join public.profit_months m on m.id = l.month_id
+  where m.month = '2030-09-01' and l.week_start = '2030-09-30' $$, 20000, 'a split week gives September its 1 day of 5');
+select tests.equals($$ select l.amount_pence from public.profit_lines l join public.profit_months m on m.id = l.month_id
+  where m.month = '2030-10-01' and l.week_start = '2030-09-30' $$, 80001, 'and October the rest, to the penny');
+select tests.equals($$ select count(*) from public.profit_lines l join public.profit_months m on m.id = l.month_id
+  where l.week_start = '2030-12-30' and m.month = '2031-01-01' and l.amount_pence = 5000 $$, 1,
+  'days the club is shut don''t count: the whole week is January''s');
+select tests.equals($$ select count(*) from public.profit_week_plan((select brookhurst from ids), 2030) where is_split and week_pence is not null $$, 2,
+  'the plan shows both parts of a split week');
+select tests.equals($$ select week_no from public.profit_week_plan((select brookhurst from ids), 2030) where week_start = '2030-09-30' and month = '2030-10-01' $$, 6,
+  'with its week number');
+select tests.fails($$ update public.profit_lines set amount_pence = 1 where week_start is not null $$, 'Weekly sales are changed');
+select tests.fails($$ delete from public.profit_lines where week_start is not null $$, 'Weekly sales are changed');
+select tests.fails($$ insert into public.profit_week_sales (org_id, site_id, week_start, amount_pence)
+  select org_a, brookhurst, '2030-10-07', 1 from ids $$, 'permission denied');
+-- finance can set the split themselves
+select tests.fails($$ select public.save_week_sales(brookhurst,
+  '[{"week_start":"2030-09-30","amount_pence":100001,"first_part_pence":200000}]') from ids $$, 'between £0 and the week');
+select public.save_week_sales(brookhurst, '[{"week_start":"2030-09-30","amount_pence":100001,"first_part_pence":50000}]') from ids;
+select tests.equals($$ select l.amount_pence from public.profit_lines l join public.profit_months m on m.id = l.month_id
+  where m.month = '2030-10-01' and l.week_start = '2030-09-30' $$, 50001, 'a split set by finance is used as given');
+select tests.equals($$ select public.save_week_sales(brookhurst, '[{"week_start":"2030-09-30","amount_pence":100001}]') from ids $$, 0,
+  'pasting the same figure again changes nothing and keeps the split');
+
+-- standing costs: utilities, employer NI and pension on staff wages, corporation tax on what's left
+alter table ids add column pm_sep30 uuid;
+update ids set pm_sep30 = (select id from public.profit_months where month = '2030-09-01');
+select tests.login(:recr);
+select tests.fails($$ insert into public.profit_standing_costs (org_id, site_id, label, category, basis, amount_pence, from_month)
+  select org_a, brookhurst, 'Utilities', 'Utilities', 'fixed', 10000, '2030-09-01' from ids $$, 'row-level security');
+select tests.login(:owner);
+insert into public.profit_lines (org_id, month_id, kind, category, description, amount_pence)
+  select org_a, pm_sep30, 'cost', 'Staffing', 'Wages', 20000 from ids;
+insert into public.profit_standing_costs (org_id, site_id, label, category, basis, amount_pence, rate_bps, from_month)
+  select org_a, brookhurst, l, c, b, a, r, '2030-09-01' from ids, (values
+    ('Utilities', 'Utilities', 'fixed', 10000, null),
+    ('Employer NI', 'Employer costs', 'percent_of_staffing', null, 1500),
+    ('Employer pension', 'Employer costs', 'percent_of_staffing', null, 300),
+    ('Corporation tax', 'Corporation tax', 'percent_of_profit', null, 2500)) v(l, c, b, a, r);
+-- income 500.00; wages 200.00 + utilities 100.00 + NI 30.00 + pension 6.00 = 336.00; tax 25% of 164.00 = 41.00
+select tests.equals($$ select cost_pence from public.profit_month_totals where id = (select pm_sep30 from ids) $$, 37700,
+  'standing costs are added: utilities, NI and pension on wages, then corporation tax on the profit left');
+select tests.equals($$ select profit_pence from public.profit_month_totals where id = (select pm_sep30 from ids) $$, 12300,
+  'profit share is worked out after them');
+select tests.fails($$ delete from public.profit_lines where standing_id is not null $$, 'Standing costs are changed');
+select tests.equals($$ select count(*) from public.profit_lines l join public.profit_months m on m.id = l.month_id
+  where m.month = '2030-10-01' and l.standing_id is not null $$, 2, 'every draft month from the start month gets them (utilities and tax)');
+select tests.equals($$ select count(*) from public.profit_lines l join public.profit_months m on m.id = l.month_id
+  where m.month < '2030-09-01' and l.standing_id is not null $$, 0, 'earlier months don''t');
+delete from public.profit_lines where description = 'Wages' and month_id = (select pm_sep30 from ids);
+select tests.equals($$ select cost_pence from public.profit_month_totals where id = (select pm_sep30 from ids) $$, 20000,
+  'they follow the month''s lines: no wages, no NI or pension, and tax on the higher profit');
+
+-- copying a month's own costs into the next month
+insert into public.profit_lines (org_id, month_id, kind, category, description, amount_pence)
+  select org_a, pm_sep30, 'cost', 'Premises', 'Hall hire', 4000 from ids;
+select tests.equals($$ select public.copy_costs_to_next_month(pm_sep30) from ids $$, 1, 'own costs copy to next month, standing costs don''t');
+select tests.equals($$ select public.copy_costs_to_next_month(pm_sep30) from ids $$, 0, 'and only once');
+
+-- a month that is ready keeps its income
+select public.mark_profit_ready(pm_sep30, true) from ids;
+select tests.fails($$ select public.save_week_sales(brookhurst, '[{"week_start":"2030-09-30","amount_pence":90000}]') from ids $$,
+  'September 2030 is ready or published');
+select tests.fails($$ select public.save_week_sales(brookhurst, '[{"week_start":"2030-09-30","remove":true}]') from ids $$,
+  'September 2030 is ready or published');
+select public.reopen_profit_month(pm_sep30) from ids;
+select public.save_week_sales(brookhurst, '[{"week_start":"2030-09-30","remove":true}]') from ids;
+select tests.equals($$ select count(*) from public.profit_lines where week_start = '2030-09-30' $$, 0, 'clearing a week removes its lines');
+
+select tests.login(:recr);
+select tests.equals($$ select count(*) from public.profit_week_sales $$, 0, 'no finance, no weekly sales');
+select tests.equals($$ select count(*) from public.profit_standing_costs $$, 0, 'or standing costs');
+select tests.equals($$ select count(*) from public.profit_week_plan((select brookhurst from ids), 2030) $$, 0, 'or week plan');
+select tests.login(:outsider);
+select tests.equals($$ select count(*) from public.profit_week_plan('00000000-0000-0000-0000-000000000000', 2030) $$, 0, 'other clubs see no week plan');
+select tests.equals($$ select count(*) from public.profit_week_sales $$, 0, 'or weekly sales');
+
 -- --------------------------------------------------- rota and payroll ----
 select tests.login(:recr);
 select tests.fails($$ insert into public.session_templates (org_id, site_id, name, weekday, starts_at, ends_at)

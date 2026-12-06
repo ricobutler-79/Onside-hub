@@ -5,10 +5,13 @@ import { BackLink, Field, Flash, PageHeading, Panel, Pill, param, type PageProps
 import { requireFinance } from '@/lib/auth';
 import { formatDate, formatMonth, formatPounds } from '@/lib/labels';
 import {
-  amountBasisLabels, costVisibilityLabels, formatBps, incomeBasisLabels, lastMonth, lossRuleLabels, statusPill,
+  COST_CATEGORIES, amountBasisLabels, costVisibilityLabels, formatBps, incomeBasisLabels, lastMonth, lossRuleLabels, statusPill,
 } from '@/lib/profit-share';
-import type { ProfitAgreement, ProfitMonthTotals, ProfitRate, ProfitStatementRow, SchoolContact, Site } from '@/lib/types';
-import { addContact, addRate, deleteRate, openMonth, removeContact, saveAgreement, sendContactLink } from '../actions';
+import { standingBasisLabels } from '@/lib/profit-weeks';
+import type { ProfitAgreement, ProfitMonthTotals, ProfitRate, ProfitStandingCost, ProfitStatementRow, SchoolContact, Site } from '@/lib/types';
+import {
+  addContact, addRate, addStandingCost, deleteRate, openMonth, removeContact, removeStandingCost, saveAgreement, sendContactLink,
+} from '../actions';
 
 export const metadata = { title: 'Profit share agreement' };
 
@@ -21,7 +24,7 @@ export default async function ProfitSitePage({ params, searchParams }: PageProps
   const site = siteRow as Pick<Site, 'id' | 'name'> | null;
   if (!site) notFound();
 
-  const [agreementResult, ratesResult, contactsResult, monthsResult, statementsResult] = await Promise.all([
+  const [agreementResult, ratesResult, contactsResult, monthsResult, statementsResult, standingResult] = await Promise.all([
     supabase.from('profit_agreements').select('*').eq('site_id', site.id).maybeSingle(),
     supabase.from('profit_rates').select('id, site_id, from_month, school_share_bps').eq('site_id', site.id).order('from_month', { ascending: false }),
     supabase.from('school_contacts').select('id, site_id, name, email, user_id').eq('site_id', site.id).order('name'),
@@ -29,7 +32,10 @@ export default async function ProfitSitePage({ params, searchParams }: PageProps
     supabase.from('profit_statements')
       .select('id, site_id, month_id, month, version, school_share_pence, amendment_reason, published_at, superseded_at, withdrawn_at, withdrawn_reason')
       .eq('site_id', site.id).order('published_at', { ascending: false }).limit(50),
+    supabase.from('profit_standing_costs').select('id, label, category, basis, amount_pence, rate_bps, from_month')
+      .eq('site_id', site.id).order('created_at'),
   ]);
+  const standing = (standingResult.data ?? []) as ProfitStandingCost[];
   const agreement = agreementResult.data as ProfitAgreement | null;
   const rates = (ratesResult.data ?? []) as ProfitRate[];
   const contacts = (contactsResult.data ?? []) as SchoolContact[];
@@ -48,6 +54,7 @@ export default async function ProfitSitePage({ params, searchParams }: PageProps
       <BackLink href={base}>Profit share</BackLink>
       <PageHeading eyebrow="Profit share" title={site.name}
         description={agreement ? `Agreement from ${formatMonth(agreement.starts_month)} · school share ${formatBps(rates[0]?.school_share_bps)}` : 'No agreement yet.'}>
+        <Link className="button secondary" href={`${base}/${site.id}/weeks`}>Weekly sales</Link>
         {agreement && (
           <form action={openMonth} className="button-row">
             {hidden}
@@ -80,6 +87,53 @@ export default async function ProfitSitePage({ params, searchParams }: PageProps
                 </tbody>
               </table>
             )}
+          </Panel>
+
+          <Panel title="Standing costs"
+            description="Added to every draft month from the month you choose, before profit share is worked out. Employer NI and pension are a percentage of that month’s Staffing costs; corporation tax is a percentage of the profit left after every other cost.">
+            {standing.length > 0 && (
+              <table className="table">
+                <tbody>
+                  {standing.map((c) => (
+                    <tr key={c.id}>
+                      <td>{c.label}<small>{c.category} · from {formatMonth(c.from_month)}</small></td>
+                      <td>
+                        <strong>{c.basis === 'fixed' ? formatPounds(c.amount_pence) : formatBps(c.rate_bps)}</strong>
+                        <small>{c.basis === 'fixed' ? 'each month' : c.basis === 'percent_of_staffing' ? 'of staff wages' : 'of profit'}</small>
+                      </td>
+                      <td>
+                        <form action={removeStandingCost}>
+                          {hidden}
+                          <input type="hidden" name="standing_id" value={c.id} />
+                          <button className="button secondary small" type="submit" aria-label={`Remove ${c.label}`}>Remove</button>
+                        </form>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+            <form className="form panel-body" action={addStandingCost}>
+              {hidden}
+              <div className="form-row">
+                <Field label="Name"><input name="label" maxLength={80} placeholder="Employer NI" required /></Field>
+                <Field label="Category">
+                  <select name="category" defaultValue="Employer costs">
+                    {COST_CATEGORIES.map((c) => <option key={c}>{c}</option>)}
+                  </select>
+                </Field>
+              </div>
+              <div className="form-row three">
+                <Field label="Worked out as">
+                  <select name="basis" defaultValue="percent_of_staffing">
+                    {Object.entries(standingBasisLabels).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                  </select>
+                </Field>
+                <Field label="From"><input name="from_month" type="month" defaultValue={agreement?.starts_month.slice(0, 7)} required /></Field>
+                <Field label="£ or %"><input name="value" inputMode="decimal" maxLength={20} placeholder="15" required /></Field>
+              </div>
+              <button className="button secondary small" type="submit">Add standing cost</button>
+            </form>
           </Panel>
 
           <Panel title="Published statements" description="Every version is kept. Withdrawn statements are hidden from the school.">

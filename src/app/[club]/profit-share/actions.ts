@@ -11,6 +11,7 @@ import { requireFinance } from '@/lib/auth';
 import { backWith, fields, friendlyError, parseForm, pathFrom } from '@/lib/actions';
 import { linkSchoolLogin, sendApplicantLink } from '@/lib/applicant-login';
 import { MONTH, parsePounds, percentToBps } from '@/lib/profit-share';
+import { readWeeklySales, weeksInYear } from '@/lib/profit-weeks';
 
 const month = z.string().regex(MONTH, 'choose a month');
 const sitePath = (form: FormData) => pathFrom(form, (club, id) => `/${club}/profit-share/${id('site_id')}`);
@@ -282,4 +283,120 @@ export async function withdrawStatement(form: FormData) {
   if (error) backWith(back, 'error', friendlyError(error));
   revalidatePath(back);
   backWith(back, 'notice', 'Withdrawn. The school can no longer see it.');
+}
+
+// ----------------------------------------------------------- weekly sales --
+
+const year = z.coerce.number().int().min(2000).max(2100);
+const weeksPath = (form: FormData) => {
+  const value = Number(form.get('year'));
+  return pathFrom(form, (club, id) =>
+    `/${club}/profit-share/${id('site_id')}/weeks${Number.isInteger(value) && value >= 2000 && value <= 2100 ? `?year=${value}` : ''}`);
+};
+
+/** Paste a year's (or a few weeks') sales. The database splits weeks between months and writes the income lines. */
+export async function saveWeeklySales(form: FormData) {
+  const back = weeksPath(form);
+  const input = parseForm(
+    z.object({
+      club: fields.slug, site_id: fields.uuid, year,
+      sales: z.string().min(1).max(8000),
+      first_week: z.coerce.number().int().min(1).max(53).optional(),
+    }),
+    form,
+  );
+  if (typeof input === 'string') backWith(back, 'error', input);
+  const rows = readWeeklySales(input.sales, input.year, Math.min(input.first_week ?? 1, weeksInYear(input.year)));
+  if (typeof rows === 'string') backWith(back, 'error', rows);
+  const { supabase } = await requireFinance(input.club);
+  const { data, error } = await supabase.rpc('save_week_sales', { p_site: input.site_id, p_rows: rows });
+  if (error) backWith(back, 'error', friendlyError(error));
+  revalidatePath(back.split('?')[0]!);
+  const changed = Number(data ?? 0);
+  backWith(back, 'notice', changed === 0 ? 'Nothing changed: those figures were already in.'
+    : `${changed} week${changed === 1 ? '' : 's'} saved and put into the right months.`);
+}
+
+/** Change or clear one week, or set how a split week is shared between its two months. */
+export async function saveWeek(form: FormData) {
+  const back = weeksPath(form);
+  const input = parseForm(
+    z.object({
+      club: fields.slug, site_id: fields.uuid, year,
+      week_start: fields.date,
+      intent: z.enum(['save', 'clear']),
+      amount: pounds.optional(),
+      first_part: pounds.optional(),
+      split: z.literal('yes').optional(),
+    }),
+    form,
+  );
+  if (typeof input === 'string') backWith(back, 'error', input);
+  if (input.intent === 'save' && input.amount === undefined) backWith(back, 'error', 'Enter the week’s sales.');
+  const row = input.intent === 'clear'
+    ? { week_start: input.week_start, remove: true }
+    : {
+        week_start: input.week_start,
+        amount_pence: input.amount,
+        // a split week's form always sends this: blank means "split it by days open"
+        ...(input.split === 'yes' ? { first_part_pence: input.first_part ?? null } : {}),
+      };
+  const { supabase } = await requireFinance(input.club);
+  const { error } = await supabase.rpc('save_week_sales', { p_site: input.site_id, p_rows: [row] });
+  if (error) backWith(back, 'error', friendlyError(error));
+  revalidatePath(back.split('?')[0]!);
+  backWith(back, 'notice', input.intent === 'clear' ? 'Week cleared.' : 'Week saved.');
+}
+
+// --------------------------------------------------------- standing costs --
+
+/** A cost the database adds to every draft month from a given month (utilities, employer NI, corporation tax…). */
+export async function addStandingCost(form: FormData) {
+  const back = sitePath(form);
+  const input = parseForm(
+    z.object({
+      club: fields.slug, site_id: fields.uuid,
+      label: z.string().min(1).max(80),
+      category: z.string().min(1).max(80),
+      basis: z.enum(['fixed', 'percent_of_staffing', 'percent_of_profit']),
+      value: z.string().min(1).max(20),
+      from_month: month,
+    }),
+    form,
+  );
+  if (typeof input === 'string') backWith(back, 'error', input);
+  const amount = input.basis === 'fixed' ? parsePounds(input.value) : null;
+  const rate = input.basis === 'fixed' ? null : percentToBps(input.value);
+  if (input.basis === 'fixed' && (amount === null || amount < 0)) backWith(back, 'error', 'Enter the monthly amount, like 150.00.');
+  if (input.basis !== 'fixed' && rate === null) backWith(back, 'error', 'Enter the percentage, like 15 or 13.8.');
+  const { supabase, club } = await requireFinance(input.club);
+  const { error } = await supabase.from('profit_standing_costs').insert({
+    org_id: club.id, site_id: input.site_id, label: input.label, category: input.category, basis: input.basis,
+    amount_pence: amount, rate_bps: rate, from_month: `${input.from_month}-01`,
+  });
+  if (error) backWith(back, 'error', friendlyError(error));
+  revalidatePath(back);
+  backWith(back, 'notice', 'Standing cost added to every draft month from then on. Published statements are unchanged.');
+}
+
+export async function removeStandingCost(form: FormData) {
+  const back = sitePath(form);
+  const input = parseForm(z.object({ club: fields.slug, standing_id: fields.uuid }), form);
+  if (typeof input === 'string') backWith(back, 'error', input);
+  const { supabase, club } = await requireFinance(input.club);
+  const { error } = await supabase.from('profit_standing_costs').delete().eq('id', input.standing_id).eq('org_id', club.id);
+  if (error) backWith(back, 'error', friendlyError(error));
+  revalidatePath(back);
+  backWith(back, 'notice', 'Removed from draft months. Published statements keep it.');
+}
+
+export async function copyCostsForward(form: FormData) {
+  const back = monthPath(form);
+  const input = parseForm(z.object({ club: fields.slug, month_id: fields.uuid }), form);
+  if (typeof input === 'string') backWith(back, 'error', input);
+  const { supabase } = await requireFinance(input.club);
+  const { data, error } = await supabase.rpc('copy_costs_to_next_month', { p_month: input.month_id });
+  if (error) backWith(back, 'error', friendlyError(error));
+  revalidatePath(back);
+  backWith(back, 'notice', data ? `${data} cost${data === 1 ? '' : 's'} copied into next month.` : 'Next month already has these costs.');
 }

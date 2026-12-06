@@ -408,6 +408,19 @@ export type ProfitLine = {
   description: string;
   amount_pence: number;
   recurring: boolean;
+  /** Set on lines the hub makes: weekly sales and standing costs. They can't be edited by hand. */
+  week_start?: string | null;
+  standing_id?: string | null;
+};
+
+export type ProfitStandingCost = {
+  id: string;
+  label: string;
+  category: string;
+  basis: 'fixed' | 'percent_of_staffing' | 'percent_of_profit';
+  amount_pence: number | null;
+  rate_bps: number | null;
+  from_month: string;
 };
 
 export type ProfitStatementRow = {
