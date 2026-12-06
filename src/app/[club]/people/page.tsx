@@ -4,11 +4,16 @@ import { HubShell } from '@/components/hub-shell';
 import { Flash, PageHeading, Panel, Pill, param, type PageProps } from '@/components/ui';
 import { ADMIN_ROLES, requireMember } from '@/lib/auth';
 import { checkTone, formatDate, personStatusLabels, workAreaLabels } from '@/lib/labels';
-import type { CheckStatus, Person } from '@/lib/types';
+import { PassportIcons } from '@/components/staff-passport';
+import { staffPassport } from '@/lib/compliance';
+import type { CheckStatus, CheckType, Person, Qualification } from '@/lib/types';
 
 export const metadata = { title: 'People' };
 
-type Row = Person & { checks: { status: CheckStatus; review_on: string | null }[] };
+type Row = Person & {
+  checks: { type: CheckType; status: CheckStatus; review_on: string | null }[];
+  qualifications: Pick<Qualification, 'category' | 'title' | 'completed_on' | 'expires_on' | 'no_expiry'>[] | null;
+};
 
 export default async function PeoplePage({ params, searchParams }: PageProps<{ club: string }>) {
   const { club: slug } = await params;
@@ -20,7 +25,7 @@ export default async function PeoplePage({ params, searchParams }: PageProps<{ c
 
   let request = supabase
     .from('people')
-    .select('id, first_name, last_name, job_title, email, status, work_area, setting, start_date, checks ( status, review_on )')
+    .select('id, first_name, last_name, job_title, email, status, work_area, setting, start_date, checks ( type, status, review_on ), qualifications ( category, title, completed_on, expires_on, no_expiry )')
     .eq('org_id', club.id)
     .order('last_name')
     .order('first_name')
@@ -32,7 +37,8 @@ export default async function PeoplePage({ params, searchParams }: PageProps<{ c
     if (term) request = request.or(`first_name.ilike.%${term}%,last_name.ilike.%${term}%,email.ilike.%${term}%`);
   }
   const { data } = await request;
-  const people = (data ?? []) as Row[];
+  const people = (data ?? []) as unknown as Row[];
+  const today = new Date().toISOString().slice(0, 10);
 
   return (
     <HubShell club={club} role={role} email={email} finance={finance} operations={operations} section="people">
@@ -75,6 +81,7 @@ export default async function PeoplePage({ params, searchParams }: PageProps<{ c
                   <th>Name</th>
                   <th>Status</th>
                   <th>Role</th>
+                  <th>Passport</th>
                   <th>Checks complete</th>
                   <th>Next review</th>
                 </tr>
@@ -103,6 +110,9 @@ export default async function PeoplePage({ params, searchParams }: PageProps<{ c
                       <td>
                         {person.job_title ?? (person.work_area ? workAreaLabels[person.work_area] : '—')}
                         {person.setting && <small>{person.setting}</small>}
+                      </td>
+                      <td>
+                        <PassportIcons items={staffPassport(person, person.checks, person.qualifications ?? [], today)} />
                       </td>
                       <td>
                         <meter className="progress" min={0} max={person.checks.length} value={done} />{' '}

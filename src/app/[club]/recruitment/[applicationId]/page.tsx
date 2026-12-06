@@ -15,12 +15,12 @@ import {
   taskResultLabels,
   taskStatusLabels,
 } from '@/lib/labels';
+import { isCoreStep } from '@/lib/core-steps';
 import { referenceQuestions } from '@/lib/reference-questions';
 import type { Application, RefereeRequest, Stage, Task, TaskStatus } from '@/lib/types';
 import {
   addReferee,
   approveStart,
-  completeStage,
   quickTask,
   removeReferee,
   reviewReference,
@@ -78,15 +78,19 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
     .map((r) => ({ referee: r, link: cookieStore.get(`reference-link-${r.id}`)?.value }))
     .filter((x): x is { referee: RefereeRequest; link: string } => Boolean(x.link));
 
-  const stages = [...new Set(tasks.map((t) => t.stage))] as Stage[];
+  // Main steps are shown by stage; the rest are kept under "Optional steps".
+  const coreTasks = tasks.filter(isCoreStep);
+  const optionalTasks = tasks.filter((t) => !isCoreStep(t));
+  const stages = [...new Set(coreTasks.map((t) => t.stage))] as Stage[];
   const isDone = (t: Task) => t.status === 'done' || t.status === 'not_applicable';
   const stageInfo = stages.map((stage) => {
-    const items = tasks.filter((t) => t.stage === stage);
+    const items = coreTasks.filter((t) => t.stage === stage);
     const done = items.filter(isDone).length;
     return { stage, items, done, total: items.length, complete: done === items.length };
   });
   const current = stageInfo.find((s) => !s.complete)?.stage ?? null;
-  const stepsDone = tasks.filter(isDone).length;
+  const stepsDone = coreTasks.filter(isDone).length;
+  const optionalDone = optionalTasks.filter(isDone).length;
   const verifiedRefs = referees.filter((r) => r.status === 'verified').length;
   const cleared = Boolean(application.start_approved_at);
   const person = application.people;
@@ -122,10 +126,10 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
       ))}
 
       <div className="summary-tiles">
-        <div className={`summary-tile ${stepsDone === tasks.length ? 'is-good' : ''}`}>
-          <span>Recruitment steps</span>
-          <strong>{stepsDone} of {tasks.length}</strong>
-          <meter className="progress" min={0} max={tasks.length || 1} value={stepsDone} />
+        <div className={`summary-tile ${stepsDone === coreTasks.length ? 'is-good' : ''}`}>
+          <span>Main steps</span>
+          <strong>{stepsDone} of {coreTasks.length}</strong>
+          <meter className="progress" min={0} max={coreTasks.length || 1} value={stepsDone} />
         </div>
         <div className={`summary-tile ${verifiedRefs >= club.required_references ? 'is-good' : ''}`}>
           <span>References verified</span>
@@ -156,7 +160,7 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
 
       <div className="grid-sidebar">
         <div>
-          <Panel title="Recruitment steps" description="Only the current stage is open. Steps are tracked here; starting needs ID, right to work and DBS.">
+          <Panel title="Recruitment steps" description="The main steps, with the current stage open. Starting needs only ID, right to work and DBS.">
             {stageInfo.map((s) => (
               <details
                 className={`stage ${s.complete ? 'is-done' : s.stage === current ? 'is-current' : ''}`}
@@ -173,16 +177,22 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
                     <TaskRow key={task.id} task={task} hr={hr} hidden={hidden} />
                   ))}
                 </ul>
-                {hr && !s.complete && (
-                  <form className="stage-foot" action={completeStage}>
-                    {hidden}
-                    <input type="hidden" name="stage" value={s.stage} />
-                    <button className="button secondary small" type="submit">Mark the rest of this stage done</button>
-                    <span className="small muted">For steps already completed outside the hub. Decisions are recorded as passed.</span>
-                  </form>
-                )}
               </details>
             ))}
+            {optionalTasks.length > 0 && (
+              <details className="stage is-optional" id="optional-steps">
+                <summary>
+                  <span className="stage-name">Optional steps</span>
+                  <span className="stage-count">{optionalDone} of {optionalTasks.length} done</span>
+                </summary>
+                <p className="small muted stage-note">Use these if they help. They don’t hold anything up.</p>
+                <ul className="steps">
+                  {optionalTasks.map((task) => (
+                    <TaskRow key={task.id} task={task} hr={hr} hidden={hidden} stage={stageLabels[task.stage]} />
+                  ))}
+                </ul>
+              </details>
+            )}
           </Panel>
 
           <div id="references" />
@@ -366,7 +376,7 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
   );
 }
 
-function TaskRow({ task, hr, hidden }: { task: Task; hr: boolean; hidden: React.ReactNode }) {
+function TaskRow({ task, hr, hidden, stage }: { task: Task; hr: boolean; hidden: React.ReactNode; stage?: string }) {
   const hrOnly = task.queue === 'vetting' || task.queue === 'safeguarding';
   const canEdit = hr || !hrOnly;
   const done = task.status === 'done' || task.status === 'not_applicable';
@@ -394,6 +404,7 @@ function TaskRow({ task, hr, hidden }: { task: Task; hr: boolean; hidden: React.
       <div className="step-body">
         <div className="step-title">{task.title}</div>
         <div className="task-meta">
+          {stage && <span>{stage}</span>}
           <span>{queueLabels[task.queue] ?? task.queue}</span>
           {task.status === 'in_progress' && <span>In progress</span>}
           {task.status === 'not_applicable' && <span>Not applicable</span>}

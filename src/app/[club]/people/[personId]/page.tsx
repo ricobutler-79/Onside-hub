@@ -22,6 +22,8 @@ import {
   addQualification, deleteDocument, deleteQualification, savePersonDetails, startApplication, updateCheck, updatePerson, uploadDocument,
 } from '../actions';
 import { PersonFields } from '../person-fields';
+import { StaffPassport } from '@/components/staff-passport';
+import { staffPassport } from '@/lib/compliance';
 import type { ScreeningRow } from '@/lib/zinc-labels';
 import { BackgroundChecks } from './background-checks';
 import { AgreementsPanel } from './agreements-panel';
@@ -102,6 +104,8 @@ export default async function PersonPage({ params, searchParams }: PageProps<Par
         description={[person.job_title ?? (person.work_area && workAreaLabels[person.work_area]), person.setting].filter(Boolean).join(' · ')}
       />
       <Flash notice={param(query.notice)} error={param(query.error)} />
+
+      <StaffPassport items={staffPassport(person, checks, qualifications, today)} />
 
       <div className="grid-sidebar">
         <div>
@@ -367,9 +371,16 @@ export default async function PersonPage({ params, searchParams }: PageProps<Par
               <summary>Add a qualification</summary>
               <form className="form" action={addQualification}>
                 {hiddenIds}
-                <Field label="Title" hint="e.g. Paediatric first aid"><input name="title" maxLength={200} required /></Field>
+                <Field label="Title" hint="For the passport: KCSIE, Paediatric first aid, Allergy and anaphylaxis, Food hygiene"><input name="title" maxLength={200} required /></Field>
                 <div className="form-row">
-                  <Field label="Category"><input name="category" maxLength={60} placeholder="e.g. First aid" /></Field>
+                  <Field label="Category">
+                    <select name="category" defaultValue="">
+                      <option value="">Choose…</option>
+                      {['Safeguarding', 'First aid', 'Allergy & anaphylaxis', 'Food hygiene', 'Prevent', 'Teaching & coaching', 'Other'].map((c) => (
+                        <option key={c} value={c}>{c}</option>
+                      ))}
+                    </select>
+                  </Field>
                   <Field label="Level"><input name="level" maxLength={60} /></Field>
                 </div>
                 <Field label="Provider"><input name="provider" maxLength={120} /></Field>
