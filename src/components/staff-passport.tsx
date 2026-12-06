@@ -1,5 +1,5 @@
 // The staff passport: one icon per requirement, green when achieved and red when not.
-import { Briefcase, Check, FileCheck, Fingerprint, HeartPulse, ShieldCheck, Syringe, Utensils, X } from 'lucide-react';
+import { Briefcase, Camera, Check, FileCheck, Fingerprint, HeartPulse, IdCard, ShieldCheck, Syringe, Utensils, X } from 'lucide-react';
 import { fullyCompliant, type PassportItem, type PassportKey } from '@/lib/compliance';
 import { formatDate } from '@/lib/labels';
 
@@ -24,18 +24,40 @@ function detail(item: PassportItem): string {
   }
 }
 
+/**
+ * The person's Onside ID, shown in the passport: their photo and whether the ID
+ * card says "cleared" (active, with ID, right to work and DBS verified, as
+ * app.is_cleared() works it out for the card and the school check).
+ */
+export type OnsideIdSummary = { photoSrc: string | null; cleared: boolean; name: string };
+
 /** Full passport for a person's record. */
-export function StaffPassport({ items }: { items: PassportItem[] }) {
+export function StaffPassport({ items, onsideId }: { items: PassportItem[]; onsideId?: OnsideIdSummary }) {
   const ok = fullyCompliant(items);
   const missing = items.filter((item) => !item.ok).length;
   return (
     <section className={`passport ${ok ? 'is-good' : 'is-bad'}`} aria-label="Staff passport">
       <div className="passport-head">
-        <span className="passport-seal">{ok ? <Check size={22} aria-hidden="true" /> : <X size={22} aria-hidden="true" />}</span>
+        {onsideId?.photoSrc ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img className="passport-photo" src={onsideId.photoSrc} alt={`Photo of ${onsideId.name}`} width={56} height={70} />
+        ) : (
+          <span className="passport-seal">{ok ? <Check size={22} aria-hidden="true" /> : <X size={22} aria-hidden="true" />}</span>
+        )}
         <div>
           <h2>Staff passport</h2>
           <p>{ok ? 'Fully compliant' : `${missing} ${missing === 1 ? 'item' : 'items'} to sort`}</p>
         </div>
+        {onsideId && (
+          <span className={`passport-id ${onsideId.cleared ? 'is-good' : 'is-bad'}`}>
+            <IdCard size={16} aria-hidden="true" />
+            <span>
+              <strong>Onside ID</strong>
+              {onsideId.cleared ? 'Cleared to work' : 'Not cleared'}
+              {!onsideId.photoSrc && <small><Camera size={12} aria-hidden="true" /> No photo yet</small>}
+            </span>
+          </span>
+        )}
       </div>
       <ul className="passport-items">
         {items.map((item) => {

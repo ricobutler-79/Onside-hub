@@ -14,8 +14,21 @@ grant usage on schema tests to anon, authenticated, service_role;
 create function tests.login(p_user uuid, p_aal text default 'aal2') returns void
 language plpgsql as $$
 begin
+  -- A two-step session carries the time the code was entered (Supabase's "amr" claim).
   perform set_config('request.jwt.claims',
-    json_build_object('sub', p_user, 'role', 'authenticated', 'aal', p_aal)::text, true);
+    json_build_object('sub', p_user, 'role', 'authenticated', 'aal', p_aal,
+      'amr', case when p_aal = 'aal2'
+                  then json_build_array(json_build_object('method', 'totp', 'timestamp', extract(epoch from now())::bigint))
+                  else '[]'::json end)::text, true);
+end $$;
+
+-- Two-step session whose code was entered an hour ago (the vault needs a fresher one).
+create function tests.login_stale(p_user uuid) returns void
+language plpgsql as $$
+begin
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', p_user, 'role', 'authenticated', 'aal', 'aal2',
+      'amr', json_build_array(json_build_object('method', 'totp', 'timestamp', extract(epoch from now())::bigint - 3600)))::text, true);
 end $$;
 
 create function tests.fails(p_sql text, p_expected text) returns void
@@ -90,8 +103,8 @@ insert into public.people (org_id, first_name, last_name, email, work_area)
 alter table ids add column person uuid;
 update ids set person = (select id from public.people where email = 'sam@example.test');
 
-select tests.equals($$ select count(*) from public.checks c join ids on c.person_id = ids.person $$, 12,
-  'a new person gets all 12 checks');
+select tests.equals($$ select count(*) from public.checks c join ids on c.person_id = ids.person $$, 13,
+  'a new person gets all 13 checks');
 
 select tests.login(:recr, 'aal1');
 select tests.equals($$ select count(*) from public.people $$, 0,
@@ -228,6 +241,31 @@ select tests.login(:outsider);
 select tests.fails($$ insert into storage.objects (bucket_id, name) select 'people-documents', org_a || '/x/y' from ids $$,
   'row-level security');
 select tests.equals($$ select count(*) from storage.objects $$, 0, 'another club cannot download files');
+
+-- The vault: ID, right-to-work and DBS files need a recent authenticator code
+select tests.login_stale(:hr);
+select tests.equals($$ select count(*) from storage.objects where bucket_id = 'people-documents' $$, 1,
+  'HR without a recent code only reach non-vault files');
+select tests.fails($$ select public.log_document_open(d.id) from public.documents d where d.kind = 'identity' $$,
+  'authenticator code');
+delete from storage.objects where name like '%/passport';   -- silently matches nothing without a recent code
+select tests.login(:hr);
+select tests.equals($$ select count(*) from storage.objects where bucket_id = 'people-documents' $$, 2,
+  'HR with a recent code can open vault files (and the stale delete did nothing)');
+alter table ids add column passport_doc uuid;
+update ids set passport_doc = (select id from public.documents where kind = 'identity' and person_id = ids.person);
+select public.log_document_open(d.id) from public.documents d where d.kind = 'identity';
+select tests.equals($$ select count(*) from public.document_opens where kind = 'identity' and opened_by = auth.uid() $$, 1,
+  'opening a vault file is logged');
+select tests.fails($$ insert into public.document_opens (org_id, person_id, document_id, kind, opened_by)
+  select org_a, person, gen_random_uuid(), 'identity', auth.uid() from ids $$, 'permission denied');
+select tests.fails($$ delete from public.document_opens $$, 'permission denied');
+select tests.login(:recr);
+select public.log_document_open(d.id) from public.documents d where d.kind = 'qualification';
+select tests.fails($$ select public.log_document_open(passport_doc) from ids $$, 'Document not found');
+select tests.equals($$ select count(*) from public.document_opens $$, 0, 'recruiters can''t read the open log');
+select tests.login(:outsider);
+select tests.equals($$ select count(*) from public.document_opens $$, 0, 'other clubs can''t read the open log');
 
 -- ------------------------------------------------------ approval end-to-end ----
 select tests.login(:hr);
@@ -491,7 +529,7 @@ update public.people set user_id = :staff where id = (select person from ids);  
 set local role authenticated;
 select tests.login(:staff);
 select tests.equals($$ select count(*) from public.people $$, 1, 'staff can see their own record');
-select tests.equals($$ select count(*) from public.checks $$, 12, 'staff can see their own check statuses');
+select tests.equals($$ select count(*) from public.checks $$, 13, 'staff can see their own check statuses');
 select tests.equals($$ select count(*) from public.documents $$, 0, 'staff cannot see documents');
 
 
@@ -909,6 +947,125 @@ insert into public.payroll_requests (org_id, person_id, sent_to) select org_a, p
 select tests.fails($$ delete from public.payroll_requests $$, 'permission denied');
 select tests.login(:outsider);
 select tests.equals($$ select count(*) from public.payroll_lines $$, 0, 'other clubs see no payroll');
+
+-- --------------------------------------------------- OnsideID ----
+select tests.login(:hr);
+update public.checks set status = 'verified', checked_on = '2026-01-10',
+  reference = case when type = 'dbs' then '0012 3456 7890' else reference end
+  where person_id = (select person from ids) and type in ('identity', 'right_to_work', 'dbs');
+select tests.equals($$ select count(*) from public.checks where person_id = (select person from ids)
+  and type in ('identity', 'right_to_work', 'dbs') and status = 'verified' $$, 3, 'setup: start checks verified');
+
+-- staff photo: HR only, and only inside the person's own folder
+select tests.login(:recr);
+select tests.fails($$ update public.people set photo_path = org_id::text || '/' || id::text || '/x'
+  where id = (select person from ids) $$, 'Only an HR manager');
+select tests.login(:hr);
+update public.people set photo_path = org_id::text || '/' || id::text || '/photo1' where id = (select person from ids);
+select tests.fails($$ update public.people set photo_path = 'somewhere/else' where id = (select person from ids) $$, 'check constraint');
+
+-- the member of staff's own ID
+select tests.login(:staff, 'aal1');
+select tests.equals($$ select count(*) from public.my_onside_id() where cleared and first_name = 'Sam' $$, 1,
+  'staff see their own live ID, cleared');
+select tests.login(:applicant, 'aal1');
+select tests.equals($$ select count(*) from public.my_onside_id() $$, 0, 'applicants have no ID card');
+
+-- schools and passcodes
+select tests.login(:recr);
+select tests.fails($$ select public.add_id_check_school(org_a, 'Coten End Primary') from ids $$, 'Only an HR manager');
+select tests.login(:hr);
+create temp table school_code as select public.add_id_check_school(org_a, 'Coten End Primary') as code from ids;
+grant select on school_code to anon;
+select tests.equals($$ select count(*) from school_code where code ~ '^[A-HJKMNP-Z2-9]{5}-[A-HJKMNP-Z2-9]{5}$' $$, 1,
+  'passcodes are ten clear characters');
+select tests.equals($$ select count(*) from public.id_check_schools s, school_code c
+  where s.passcode_hash like '$2%' and position(replace(c.code, '-', '') in s.passcode_hash) = 0 $$, 1,
+  'only a bcrypt hash of the passcode is kept');
+select tests.fails($$ select public.add_id_check_school(org_a, 'coten end primary') from ids $$, 'already on the list');
+select tests.fails($$ update public.id_check_schools set enabled = true $$, 'permission denied');
+select tests.fails($$ delete from public.id_check_schools $$, 'permission denied');
+select tests.login(:recr);
+select tests.equals($$ select count(*) from public.id_check_schools $$, 0, 'recruiters can''t see school passcodes');
+
+-- the school check, signed out
+reset role;
+set local role anon;
+select set_config('request.jwt.claims', '{"role":"anon"}', true);
+select tests.fails($$ select * from public.id_checks $$, 'permission denied');
+select tests.fails($$ select * from public.id_check_schools $$, 'permission denied');
+select tests.equals($$ select ((public.check_staff_id('club-a', 'WRONG-CODE1', '001234567890', repeat('a', 64)) ->> 'result') = 'bad_passcode')::int $$,
+  1, 'a wrong passcode shows nothing');
+select tests.equals($$ select ((public.check_staff_id('no-such-club', code, '001234567890', repeat('a', 64)) ->> 'result') = 'bad_passcode')::int from school_code $$,
+  1, 'an unknown club looks the same as a wrong passcode');
+select tests.equals($$ select ((public.check_staff_id('club-a', lower(code), '0012-3456-7890', repeat('a', 64)) ->> 'cleared') = 'true')::int from school_code $$,
+  1, 'the right passcode and DBS number show a cleared member of staff');
+select tests.equals($$ select ((public.check_staff_id('club-a', code, '001234567890', repeat('a', 64)) - 'checked_at' - 'photo_path')::text
+  ~ 'reference|email|phone|date_of_birth|address')::int from school_code $$, 0, 'the school sees no contact or DBS details');
+select tests.equals($$ select ((public.check_staff_id('club-a', code, '999999999999', repeat('a', 64)) ->> 'result') = 'no_match')::int from school_code $$,
+  1, 'an unknown DBS number finds no one');
+select tests.equals($$ select ((public.check_staff_id('club-b', code, '001234567890', repeat('a', 64)) ->> 'result') = 'bad_passcode')::int from school_code $$,
+  1, 'a passcode only works for its own club');
+select tests.fails($$ select public.check_staff_id('club-a', 'x', 'y', 'not-a-hash') $$, 'Invalid request');
+-- throttled: ten failed tries from one device in fifteen minutes
+select tests.equals($$ select count(*) from generate_series(1, 9) n
+  where public.check_staff_id('club-a', 'WRONG-CODE1', '1', repeat('b', 64)) ->> 'result' = 'bad_passcode' $$, 9, 'wrong tries count');
+select tests.equals($$ select ((public.check_staff_id('club-a', 'WRONG-CODE1', '001234567890', repeat('b', 64)) ->> 'result') = 'bad_passcode')::int $$,
+  1, 'still a wrong-passcode device');
+select tests.equals($$ select ((public.check_staff_id('club-a', code, '001234567890', repeat('b', 64)) ->> 'result') = 'too_many')::int from school_code $$,
+  1, 'too many tries locks the device out, even with the right passcode');
+reset role;
+set local role authenticated;
+
+-- a member of staff who isn't cleared shows as not cleared
+select tests.login(:hr);
+update public.checks set status = 'needs_action' where type = 'right_to_work' and person_id = (select person from ids);
+reset role;
+set local role anon;
+select set_config('request.jwt.claims', '{"role":"anon"}', true);
+select tests.equals($$ select ((public.check_staff_id('club-a', code, '001234567890', repeat('c', 64)) ->> 'cleared') = 'false')::int from school_code $$,
+  1, 'a lapsed check shows as not cleared straight away');
+reset role;
+set local role authenticated;
+
+-- a switched-off school can't check; HR sees the log
+select tests.login(:hr);
+select public.set_id_check_school_enabled(id, false) from public.id_check_schools;
+reset role;
+set local role anon;
+select set_config('request.jwt.claims', '{"role":"anon"}', true);
+select tests.equals($$ select ((public.check_staff_id('club-a', code, '001234567890', repeat('d', 64)) ->> 'result') = 'bad_passcode')::int from school_code $$,
+  1, 'a switched-off school can''t check');
+reset role;
+set local role authenticated;
+select tests.login(:hr);
+select tests.equals($$ select (count(*) > 10)::int from public.id_checks $$, 1, 'HR sees every search in the log');
+select tests.fails($$ delete from public.id_checks $$, 'permission denied');
+select tests.login(:recr);
+select tests.equals($$ select count(*) from public.id_checks $$, 0, 'recruiters can''t see the log');
+select tests.login(:outsider);
+select tests.equals($$ select count(*) from public.id_checks where org_id = (select org_a from ids) $$, 0, 'other clubs can''t see the log');
+
+-- ------------------------------------------------- Central record ----
+select tests.login(:hr);
+update public.checks set status = 'verified', checked_on = '2026-02-01', method = 'Passport'
+  where person_id = (select person from ids) and type = 'identity';
+insert into public.person_details (person_id, org_id, date_of_birth, home_address)
+  select person, org_a, '1990-05-01', '1 Test Street' from ids
+  on conflict (person_id) do update set date_of_birth = excluded.date_of_birth, home_address = excluded.home_address;
+select tests.equals($$ select count(*) from public.central_record
+  where person_id = (select person from ids) and identity_evidence = 'Passport'
+    and identity_checked_by = 'hr@club-a.test' and home_address = '1 Test Street'
+    and date_of_birth = '1990-05-01' and prohibition_status is not null $$, 1,
+  'HR see address, date of birth, evidence and who verified each check');
+select tests.login(:recr);
+select tests.equals($$ select count(*) from public.central_record $$, 0, 'recruiters can''t see the central record');
+select tests.equals($$ select count(*) from public.checks c join ids on c.person_id = ids.person
+  where app.checker_email(c.verified_by, c.org_id) is not null $$, 0, 'recruiters can''t look up who verified a check');
+select tests.login(:outsider);
+select tests.equals($$ select count(*) from public.central_record $$, 0, 'other clubs can''t see the central record');
+select tests.equals(format($$ select count(*) from (select app.checker_email(%L::uuid, %L::uuid) e) x where e is not null $$,
+  :hr, (select org_a from ids)), 0, 'other clubs can''t look up a club''s checkers');
 
 \o
 \echo 'All security tests passed.'

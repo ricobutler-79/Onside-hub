@@ -194,6 +194,38 @@ Finance access. Pay periods run from the 26th to the 25th (named by the month th
 Code: `src/app/[club]/rota/`, `src/app/[club]/payroll/`, `src/lib/rota.ts`, `supabase/migrations/*_rota_payroll.sql`.
 Not carried over from v1: QuickBooks payroll comparison, rota emails to staff, and the Excel rota workbook.
 
+## OnsideID (staff ID and school checks)
+
+- **Staff ID:** in the Onside portal, *Your Onside ID* shows the member of staff's photo, name, role, club and
+  whether they are **cleared to work with children**, with a ticking clock so a screenshot can't pass for it.
+  Cleared means active with ID, right to work and DBS verified: the same rule as starting work
+  (`app.is_cleared()`, worked out every time the card opens).
+- **Photos:** HR add a photo on the person's record (Overview → Details). Private `staff-photos` bucket.
+- **School checks:** *People → School ID checks* (HR). Add a school to get its passcode (shown once), switch
+  schools off, make new passcodes and see every check. Schools use `/check/<club>`: passcode plus the visitor's
+  DBS certificate number.
+
+Code: `src/app/apply/id/`, `src/app/check/[club]/`, `src/app/[club]/people/school-checks/`, `src/lib/photos.ts`,
+`supabase/migrations/*_onside_id.sql`. Not carried over from v1: the Apple Wallet pass.
+
+The person's photo and Onside ID status also show in their staff passport.
+
+## The vault (sensitive documents)
+
+ID, right-to-work, DBS and background check documents sit in a *Vault* panel on the person's Documents tab.
+HR only, and opening one needs the authenticator code entered in the last 10 minutes (*Unlock with your code*);
+the database enforces this too. Every opening is logged and shown next to the file.
+
+## Central record
+
+`/[club]/central-record` (HR managers and owners) and its CSV follow the single central record in Keeping
+Children Safe in Education and the EYFS framework (September 2025): name, date of birth, address, role, start
+date, then for identity, right to work, enhanced DBS (certificate number), children's barred list, prohibition
+from teaching, overseas checks, qualifications, references and Childcare Act disqualification: whether done, the
+date, the evidence seen and who verified it. Safeguarding and paediatric first aid come from qualifications, like
+the staff passport. Rows flag missing details Ofsted look for. Built in `src/lib/central-record.ts` (tested) from
+the `central_record` view; who verified a check comes from `app.checker_email()`, HR only.
+
 ## Zinc background checks
 
 Clubs send DBS, right-to-work and other checks through [Zinc](https://zincwork.com) (Partner API v2).
@@ -237,7 +269,7 @@ src/
   lib/
     auth.ts          requireUser(), requireMember(), requireFinance(), requireOperations(), requireApplicant()
     actions.ts       Form parsing, friendly errors, redirect-with-message helpers
-    supabase/        server.ts (user's session — use this), admin.ts (invites only)
+    supabase/        server.ts (user's session — use this), admin.ts (narrow exceptions only, see its comment)
     labels.ts        All display wording for database values
     types.ts         Domain types matching the database
   components/        HubShell (branded frame), Gate (signed-out pages), small UI pieces

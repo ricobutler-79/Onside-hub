@@ -11,6 +11,7 @@ import { ADMIN_ROLES, HR_ROLES, requireMember } from '@/lib/auth';
 import { backWith, fields, friendlyError, parseForm, pathFrom } from '@/lib/actions';
 import { TRAINING_ITEMS, categoryExpires } from '@/lib/compliance';
 import { MAX_UPLOAD_BYTES, cleanFileName, detectMimeType, sha256Hex } from '@/lib/files';
+import { MAX_PHOTO_BYTES, PHOTO_BUCKET, PHOTO_TYPES } from '@/lib/photos';
 
 /** Back to the person's record, on the tab the form was sent from. */
 const personPath = (form: FormData) => {
@@ -317,4 +318,61 @@ export async function setPassportExemption(form: FormData) {
   if (error) backWith(back, 'error', error.code === '23505' ? 'That’s already marked as not required.' : friendlyError(error));
   revalidatePath(back.replace(/\?.*$/, ''));
   backWith(back, 'notice', 'Marked as not required.');
+}
+
+/** OnsideID photo: HR only (the database and storage rules check again). Replaces any earlier photo. */
+export async function uploadStaffPhoto(form: FormData) {
+  const schema = z.object({ club: fields.slug, person_id: fields.uuid, file: z.instanceof(File) });
+  const back = personPath(form);
+  const input = parseForm(schema, form);
+  if (typeof input === 'string') backWith(back, 'error', 'Choose a photo to upload.');
+
+  const { supabase, club: org } = await requireMember(input.club, HR_ROLES);
+  const { file } = input;
+  if (file.size === 0 || file.size > MAX_PHOTO_BYTES) backWith(back, 'error', 'Photos must be under 5 MB.');
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const mimeType = detectMimeType(bytes);
+  if (!mimeType || !PHOTO_TYPES.includes(mimeType)) backWith(back, 'error', 'Upload a JPEG or PNG photo.');
+
+  const { data: current } = await supabase
+    .from('people').select('photo_path').eq('org_id', org.id).eq('id', input.person_id).maybeSingle();
+  if (!current) backWith(back, 'error', 'Person not found.');
+
+  const path = `${org.id}/${input.person_id}/${crypto.randomUUID()}`;
+  const storage = supabase.storage.from(PHOTO_BUCKET);
+  const upload = await storage.upload(path, bytes, { contentType: mimeType, upsert: false });
+  if (upload.error) backWith(back, 'error', 'The upload failed. Please try again.');
+
+  const { error } = await supabase.from('people').update({ photo_path: path })
+    .eq('org_id', org.id).eq('id', input.person_id);
+  if (error) {
+    await storage.remove([path]);
+    backWith(back, 'error', friendlyError(error));
+  }
+  const old = (current as { photo_path: string | null }).photo_path;
+  if (old) await storage.remove([old]);
+
+  revalidatePath(back.replace(/\?.*$/, ''));
+  backWith(back, 'notice', 'Photo saved.');
+}
+
+export async function removeStaffPhoto(form: FormData) {
+  const schema = z.object({ club: fields.slug, person_id: fields.uuid });
+  const back = personPath(form);
+  const input = parseForm(schema, form);
+  if (typeof input === 'string') backWith(back, 'error', input);
+
+  const { supabase, club: org } = await requireMember(input.club, HR_ROLES);
+  const { data: current } = await supabase
+    .from('people').select('photo_path').eq('org_id', org.id).eq('id', input.person_id).maybeSingle();
+  const old = (current as { photo_path: string | null } | null)?.photo_path;
+  if (!old) backWith(back, 'notice', 'There was no photo to remove.');
+
+  const { error } = await supabase.from('people').update({ photo_path: null })
+    .eq('org_id', org.id).eq('id', input.person_id);
+  if (error) backWith(back, 'error', friendlyError(error));
+  await supabase.storage.from(PHOTO_BUCKET).remove([old]);
+
+  revalidatePath(back.replace(/\?.*$/, ''));
+  backWith(back, 'notice', 'Photo removed.');
 }

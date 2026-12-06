@@ -29,6 +29,7 @@ still refuses anything it shouldn’t allow.
 | Wrong or altered pay | Pay is worked out by the database from the rate in force on the day and frozen when a shift is confirmed; rates are a history (no edits); changing hours needs a reason; a shift with a pay decision can't be changed on the rota; payroll entries can only be written by the functions | `confirm_shift_pay()`, `app.guard_shift()` |
 | Payroll changed after it's been sent | Handing over a period needs every worked shift decided, records the file's SHA-256 and locks the period; only an owner can reopen it, with a reason, all audited | `hand_over_payroll()`, `reopen_payroll()` |
 | Rota mistakes | No double-booking; only active staff can be rostered; staff see only their own shifts and never pay; leave shown on the rota only to managers | `app.guard_shift()`, `app.on_leave()` |
+| Someone at an unlocked HR laptop opening ID documents | The vault: identity, right-to-work, DBS and screening files need the authenticator code entered in the last 10 minutes to open or delete (restrictive storage and table policies, so the database enforces it, not just the app). Every opening of a staff document is logged, and the log can't be edited | `app.recent_mfa()`, `log_document_open()`, `document_opens` |
 | Malicious uploads | Type checked from the file’s bytes (PDF, JPEG, PNG, HEIC only), 10 MB limit, random storage path, private bucket, 60-second signed download links | `lib/files.ts`, storage policies |
 | Injected scripts (XSS) | Strict Content Security Policy with per-request nonce; React escaping; no `dangerouslySetInnerHTML` | `src/proxy.ts` |
 | Clickjacking, sniffing, leaks via referrer | `frame-ancestors 'none'`, `X-Frame-Options`, `nosniff`, `Referrer-Policy: no-referrer`, HSTS | `next.config.ts` |
@@ -37,13 +38,14 @@ still refuses anything it shouldn’t allow.
 | Open redirects | `?next=` only accepts paths on this site; post-action redirects are built only from validated slugs and ids | `lib/safe-next.ts`, `pathFrom()` |
 | Spreadsheet formula injection | CSV cells starting with `= + - @` are neutralised | central record export |
 | Account enumeration | Sign-in and reset show the same message whether or not the email exists | `sign-in/actions.ts` |
-| Leaked secret key | The Supabase secret key is used only for invitations, two-step resets (after the owner check) and Zinc | `lib/supabase/admin.ts` |
+| Leaked secret key | The Supabase secret key is used only for invitations, two-step resets (after the owner check), Zinc, applicant sign-in and the school check photo | `lib/supabase/admin.ts` |
+| School ID check guessed or abused (OnsideID) | Needs the club link, the school’s own passcode (10 characters, stored only as a bcrypt hash, shown once) **and** the visitor’s 12-digit DBS number. Wrong guesses are limited per device (10 in 15 minutes) and per club (50 in 15 minutes), each school to 60 checks an hour. Every attempt is logged for HR, with a keyed hash of the device’s address, never the address. The school sees only name, role, photo, cleared or not, and the DBS month. HR can switch a school off or change its passcode at any time | `check_staff_id()`, `id_checks` |
 | Zinc API keys exposed | Stored encrypted in Supabase Vault, per club; readable only by the server role, never sent to the browser or shown again | `zinc_credentials()` |
 | Forged Zinc results | Webhook must carry a valid HMAC-SHA256 signature for that club; the result is then re-fetched from Zinc rather than taken from the message; only the server role can write results, and HR still verifies the check | webhook route, `apply_zinc_update()` |
 | Duplicate or lost Zinc orders | A request is claimed in the database before Zinc is called (one open request per person); it is only withdrawn when Zinc definitely created nothing | `sendBackgroundCheck()` |
 | Brute force | Supabase Auth rate limits sign-in, codes and emails | `supabase/config.toml` |
 
-`supabase/tests/security.test.sql` proves the database rules (245 assertions). Run it with
+`supabase/tests/security.test.sql` proves the database rules (290+ assertions). Run it with
 `npm run test:db` before every release and in CI.
 
 ## Rules for developers
@@ -90,6 +92,11 @@ still refuses anything it shouldn’t allow.
 - The "second person publishes" rule for profit share only applies when the club has more than one person with
   finance access; a sole owner can publish their own statements.
 - Zinc doesn’t document webhook retries. If a webhook is missed, HR’s *Refresh* button catches up.
+- OnsideID: the per-device limit relies on the device hash the app sends, so someone calling the database
+  directly can avoid it. The per-club limit (50 wrong passcodes in 15 minutes) still makes guessing a passcode
+  hopeless, but a flood of wrong passcodes can pause school checks for that club for up to 15 minutes. Schools
+  can always phone the office. A school that knows its passcode can look up whether a DBS number belongs to
+  Onside staff, so give passcodes only to schools you work with and switch them off when you stop.
 
 ## Reporting a problem
 

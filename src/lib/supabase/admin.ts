@@ -9,7 +9,10 @@ import { env } from '@/lib/env';
  *  - Zinc (src/lib/zinc.ts and the webhook): reading a club's Zinc keys from
  *    Vault and recording Zinc's results through apply_zinc_update();
  *  - applicant sign-in (src/lib/applicant-login.ts): finding or creating an
- *    applicant's login and linking it to their person record.
+ *    applicant's login and linking it to their person record;
+ *  - the OnsideID school check (src/app/check/[club]/actions.ts): downloading
+ *    the one staff photo that check_staff_id() has just returned for a
+ *    correct passcode and DBS number. Nothing else.
  * Do not use it to read or write any other data.
  */
 export function createAdminClient() {
