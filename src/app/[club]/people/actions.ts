@@ -17,6 +17,7 @@ const personSchema = z.object({
   club: fields.slug,
   first_name: fields.name,
   last_name: fields.name,
+  job_title: z.string().max(120).optional(),
   email: fields.email.optional(),
   phone: z.string().max(30).optional(),
   work_area: workArea.optional(),
@@ -57,6 +58,7 @@ export async function updatePerson(form: FormData) {
     .update({
       ...changes,
       // Clearing a field in the form should clear it in the database.
+      job_title: changes.job_title ?? null,
       email: changes.email ?? null,
       phone: changes.phone ?? null,
       work_area: changes.work_area ?? null,

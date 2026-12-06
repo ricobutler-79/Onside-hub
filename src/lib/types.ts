@@ -54,6 +54,7 @@ export type Person = {
   org_id: string;
   first_name: string;
   last_name: string;
+  job_title: string | null;
   email: string | null;
   phone: string | null;
   status: PersonStatus;

@@ -99,7 +99,7 @@ export default async function PersonPage({ params, searchParams }: PageProps<Par
       <PageHeading
         eyebrow={personStatusLabels[person.status]}
         title={`${person.first_name} ${person.last_name}`}
-        description={[person.work_area && workAreaLabels[person.work_area], person.setting].filter(Boolean).join(' · ')}
+        description={[person.job_title ?? (person.work_area && workAreaLabels[person.work_area]), person.setting].filter(Boolean).join(' · ')}
       />
       <Flash notice={param(query.notice)} error={param(query.error)} />
 
