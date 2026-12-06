@@ -191,6 +191,14 @@ export function signatureStatus(status: import('./types').SignatureStatus): { la
   }
 }
 
+/** Compact date for dense lists: "19 Nov 26". */
+export function formatShortDate(value: string | null | undefined): string {
+  if (!value) return '';
+  return new Intl.DateTimeFormat('en-GB', {
+    day: 'numeric', month: 'short', year: '2-digit', timeZone: 'Europe/London',
+  }).format(new Date(value.length === 10 ? `${value}T12:00:00Z` : value));
+}
+
 export function formatDateTime(value: string | null | undefined): string {
   if (!value) return '—';
   return new Intl.DateTimeFormat('en-GB', {
