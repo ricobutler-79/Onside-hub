@@ -797,7 +797,19 @@ details[open] > :not(summary) { animation: rise 0.18s ease-out both; }
 @media (max-width: 1000px) {
   .grid-sidebar { grid-template-columns: 1fr; }
   .attention-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .overview-list { grid-template-columns: 1fr; }
+  /* Home cards: a short brand band on top, pages side by side underneath. */
+  .overview { gap: 14px; }
+  .overview-card { grid-template-columns: 1fr; }
+  .overview-brand {
+    flex-direction: row; align-items: center; justify-content: flex-start; gap: 12px; min-height: 60px; padding: 12px 20px;
+    clip-path: none;
+  }
+  .overview-brand h2 { max-width: none; font-size: 21px; }
+  .overview-waiting, .overview-count { align-self: center; }
+  .overview-brand-icon { width: 64px; height: 64px; left: auto; right: 14px; top: -2px; }
+  .overview-brand::before { right: 96px; }
+  .overview-list { padding: 2px 12px 6px; }
+  .overview-link { min-height: 54px; padding: 8px 4px; gap: 10px; }
 }
 @media (max-width: 800px) {
   .header { min-height: 0; padding: 9px 14px; gap: 12px; }
@@ -855,10 +867,10 @@ details[open] > :not(summary) { animation: rise 0.18s ease-out both; }
   .summary-tile strong { font-size: 17px; }
   .step { grid-template-columns: 22px minmax(0, 1fr); grid-template-areas: 'dot body' '. actions' '. more'; }
   .step-actions { justify-content: flex-start; }
-  .overview-card { grid-template-columns: 1fr; }
-  .overview-brand { min-height: 110px; padding: 18px 20px; clip-path: polygon(0 0, 100% 0, 100% calc(100% - 14px), 0 100%); }
-  .overview-brand-icon { width: 84px; height: 84px; left: auto; right: 14px; top: 10px; }
-  .overview-brand::before { right: 34%; }
-  .overview-list { padding: 4px 12px 8px; }
+  .overview-list { column-gap: 10px; padding: 2px 10px 6px; }
+  .overview-link { min-height: 48px; }
+  .overview-icon { width: 32px; height: 32px; border-radius: 8px; }
+  .overview-text strong { font-size: 15px; line-height: 1.2; }
+  .overview-text small, .overview-arrow { display: none; }
   .attention-item { min-height: 56px; }
 }
