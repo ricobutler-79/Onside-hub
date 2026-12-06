@@ -21,7 +21,10 @@ import {
 } from '@/lib/zinc';
 import type { ScreeningRow } from '@/lib/zinc-labels';
 
-const personPath = (form: FormData) => pathFrom(form, (club, id) => `/${club}/people/${id('person_id')}`);
+const personPath = (form: FormData) => {
+  const path = pathFrom(form, (club, id) => `/${club}/people/${id('person_id')}`);
+  return path === '/' ? path : `${path}?tab=checks`;
+};
 const zincMessage = (error: unknown) =>
   error instanceof ZincError ? error.message : 'Something went wrong talking to Zinc. Please try again.';
 
@@ -117,7 +120,7 @@ export async function sendBackgroundCheck(form: FormData) {
     .in('type', ['dbs', 'barred_list', 'right_to_work'])
     .eq('status', 'pending');
 
-  revalidatePath(back);
+  revalidatePath(back.replace(/\?.*$/, ''));
   backWith(back, 'notice', `Zinc has emailed ${person.email} to start their checks.`);
 }
 
@@ -129,7 +132,7 @@ export async function refreshBackgroundCheck(form: FormData) {
   } catch (error) {
     backWith(back, 'error', zincMessage(error));
   }
-  revalidatePath(back);
+  revalidatePath(back.replace(/\?.*$/, ''));
   backWith(back, 'notice', 'Updated from Zinc.');
 }
 
@@ -140,7 +143,7 @@ export async function cancelBackgroundCheck(form: FormData) {
     // Zinc never confirmed it, so there's nothing to cancel there.
     const { error } = await supabase.from('screening_requests').delete().eq('id', screening.id);
     if (error) backWith(back, 'error', friendlyError(error));
-    revalidatePath(back);
+    revalidatePath(back.replace(/\?.*$/, ''));
     backWith(back, 'notice', 'Request removed.');
   }
 
@@ -152,7 +155,7 @@ export async function cancelBackgroundCheck(form: FormData) {
   } catch (error) {
     backWith(back, 'error', zincMessage(error));
   }
-  revalidatePath(back);
+  revalidatePath(back.replace(/\?.*$/, ''));
   backWith(back, 'notice', 'Background check cancelled in Zinc.');
 }
 
@@ -190,7 +193,7 @@ export async function saveZincReport(form: FormData) {
     await storage.remove([path]);
     backWith(back, 'error', friendlyError(error));
   }
-  revalidatePath(back);
+  revalidatePath(back.replace(/\?.*$/, ''));
   backWith(back, 'notice', 'Zinc report saved to documents.');
 }
 
@@ -219,6 +222,6 @@ export async function recordDbsFromZinc(form: FormData) {
     .eq('org_id', club.id)
     .eq('type', 'dbs');
   if (error) backWith(back, 'error', friendlyError(error));
-  revalidatePath(back);
+  revalidatePath(back.replace(/\?.*$/, ''));
   backWith(back, 'notice', 'DBS check recorded from Zinc. Remember the children’s barred list check if it was part of the package.');
 }

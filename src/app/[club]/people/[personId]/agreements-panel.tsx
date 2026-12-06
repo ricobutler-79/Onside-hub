@@ -62,6 +62,7 @@ export function AgreementsPanel({
           </p>
         ) : !chosen ? (
           <form className="button-row" method="get" action={`${base}#agreements`}>
+            <input type="hidden" name="tab" value="documents" />
             <label className="visually-hidden" htmlFor="send">Document</label>
             <select id="send" name="send" required defaultValue="">
               <option value="" disabled>Choose a document to send…</option>
@@ -102,7 +103,7 @@ export function AgreementsPanel({
               <button className="button accent small" type="submit">
                 <Send size={14} aria-hidden="true" /> Send for signature
               </button>
-              <Link className="button secondary small" href={`${base}#agreements`}>Cancel</Link>
+              <Link className="button secondary small" href={`${base}?tab=documents#agreements`}>Cancel</Link>
             </div>
           </form>
         )}

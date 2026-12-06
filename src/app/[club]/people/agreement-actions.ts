@@ -16,7 +16,8 @@ const requestPath = (form: FormData) =>
   pathFrom(form, (club, id) => `/${club}/people/${id('person_id')}/agreements/${id('request_id')}`);
 
 export async function sendDocument(form: FormData) {
-  const back = personPath(form);
+  const base = personPath(form);
+  const back = base === '/' ? base : `${base}?tab=documents`;   // contracts live on the Documents tab
   const input = parseForm(
     z.object({
       club: fields.slug,
@@ -42,7 +43,7 @@ export async function sendDocument(form: FormData) {
     p_application: input.application_id ?? null,
     p_fields: values,
   });
-  if (error) backWith(`${back}?send=${input.template_id}`, 'error', friendlyError(error));
+  if (error) backWith(`${back}&send=${input.template_id}`, 'error', friendlyError(error));
 
   // Make sure they can sign: link a sign-in to their record if needed, and email them a link.
   const { data: person } = await supabase
@@ -66,7 +67,7 @@ export async function sendDocument(form: FormData) {
       notice = 'Sent, but the email couldn’t go out. They can request a link at /apply/sign-in.';
     }
   }
-  redirect(`${back}/agreements/${data as string}?notice=${encodeURIComponent(notice)}`);
+  redirect(`${base}/agreements/${data as string}?notice=${encodeURIComponent(notice)}`);
 }
 
 export async function countersignDocument(form: FormData) {
@@ -90,7 +91,7 @@ export async function countersignDocument(form: FormData) {
     p_intent_accepted: true,
   });
   if (error) backWith(back, 'error', friendlyError(error));
-  revalidatePath(back);
+  revalidatePath(back.replace(/\?.*$/, ''));
   backWith(back, 'notice', 'Countersigned. The contract is complete.');
 }
 
@@ -105,6 +106,6 @@ export async function voidDocument(form: FormData) {
   const { supabase } = await requireMember(input.club, HR_ROLES);
   const { error } = await supabase.rpc('void_document', { p_request: input.request_id, p_reason: input.reason });
   if (error) backWith(back, 'error', friendlyError(error));
-  revalidatePath(back);
+  revalidatePath(back.replace(/\?.*$/, ''));
   backWith(back, 'notice', 'Withdrawn. The record is kept for reference.');
 }

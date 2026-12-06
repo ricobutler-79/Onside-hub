@@ -22,7 +22,7 @@ import {
   deleteDocument, deleteQualification, savePersonDetails, saveQualification, setPassportExemption, startApplication, updateCheck, updatePerson, uploadDocument,
 } from '../actions';
 import { PersonFields } from '../person-fields';
-import { StaffPassport } from '@/components/staff-passport';
+import { PassportIcons, StaffPassport } from '@/components/staff-passport';
 import { QUALIFICATION_CATEGORIES, TRAINING_ITEMS, categoryExpires, staffPassport } from '@/lib/compliance';
 import type { ScreeningRow } from '@/lib/zinc-labels';
 import { BackgroundChecks } from './background-checks';
@@ -80,16 +80,27 @@ export default async function PersonPage({ params, searchParams }: PageProps<Par
   const templates = (templatesResult.data ?? []) as TemplateRow[];
   const chosenTemplate = templates.find((t) => t.id === param(query.send));
   const base = `/${club.slug}/people/${person.id}`;
+  const tabKeys = ['overview', 'checks', 'training', 'documents', 'recruitment'] as const;
+  const tab = tabKeys.find((key) => key === param(query.tab)) ?? 'overview';
   const details = detailsResult.data as PersonDetails | null;
   const qualifications = (qualificationsResult.data ?? []) as Qualification[];
   const exemptions = (exemptionsResult.data ?? []) as PassportExemption[];
   const today = new Date().toISOString().slice(0, 10);
   const soon = new Date(Date.now() + 60 * 86_400_000).toISOString().slice(0, 10);
   const passportItems = staffPassport(person, checks, qualifications, today, exemptions.map((e) => e.item));
+  const checksOpen = checks.filter((c) => c.status !== 'verified' && c.status !== 'not_required').length;
+  const tabs: { key: (typeof tabKeys)[number]; label: string; count?: number; alert?: boolean }[] = [
+    { key: 'overview', label: 'Overview' },
+    { key: 'checks', label: 'Checks', count: checksOpen, alert: checks.some((c) => c.status === 'needs_action') },
+    { key: 'training', label: 'Training', count: qualifications.length },
+    { key: 'documents', label: 'Documents', count: documents.length + signatures.length },
+    { key: 'recruitment', label: 'Recruitment', count: applications.length },
+  ];
   const hiddenIds = (
     <>
       <input type="hidden" name="club" value={club.slug} />
       <input type="hidden" name="person_id" value={person.id} />
+      <input type="hidden" name="tab" value={tab} />
     </>
   );
 
@@ -105,9 +116,22 @@ export default async function PersonPage({ params, searchParams }: PageProps<Par
         eyebrow={personStatusLabels[person.status]}
         title={`${person.first_name} ${person.last_name}`}
         description={[person.job_title ?? (person.work_area && workAreaLabels[person.work_area]), person.setting].filter(Boolean).join(' · ')}
-      />
+      >
+        {tab !== 'overview' && <PassportIcons items={passportItems} />}
+      </PageHeading>
       <Flash notice={param(query.notice)} error={param(query.error)} />
 
+      <nav className="tabs" aria-label="Sections of this record">
+        {tabs.map((t) => (
+          <Link key={t.key} className="tab" href={t.key === 'overview' ? base : `${base}?tab=${t.key}`} aria-current={tab === t.key ? 'page' : undefined}>
+            {t.label}
+            {t.count !== undefined && <span className={`tab-count ${t.alert ? 'is-alert' : ''}`}>{t.count}</span>}
+          </Link>
+        ))}
+      </nav>
+
+      {tab === 'overview' && (
+        <>
       <StaffPassport items={passportItems} />
       {hr && (
         <details className="inline-edit passport-manage">
@@ -145,9 +169,72 @@ export default async function PersonPage({ params, searchParams }: PageProps<Par
           </div>
         </details>
       )}
+          <div className="grid-even">
+          <Panel title="Details">
+            <div className="panel-body">
+              <dl className="facts">
+                <dt>Email</dt><dd>{person.email ?? '—'}</dd>
+                <dt>Phone</dt><dd>{person.phone ?? '—'}</dd>
+                <dt>Start date</dt><dd>{formatDate(person.start_date)}</dd>
+              </dl>
+              <details className="inline-edit">
+                <summary>Edit details</summary>
+                <form className="form" action={updatePerson}>
+                  {hiddenIds}
+                  <PersonFields person={person} />
+                  <Field label="Status">
+                    <select name="status" defaultValue={person.status}>
+                      {Object.entries(personStatusLabels).map(([value, label]) => (
+                        <option key={value} value={value}>{label}</option>
+                      ))}
+                    </select>
+                  </Field>
+                  <button className="button accent small" type="submit">Save details</button>
+                </form>
+              </details>
+            </div>
+          </Panel>
+          {hr && (
+            <Panel title="Personal details" description="HR managers and owners only.">
+              <div className="panel-body">
+                <dl className="facts">
+                  <dt>Date of birth</dt><dd>{formatDate(details?.date_of_birth ?? null)}</dd>
+                  <dt>Home address</dt><dd>{details?.home_address ?? '—'}</dd>
+                  <dt>Emergency contact</dt><dd>{details?.emergency_contact ?? '—'}</dd>
+                  <dt>Contract</dt><dd>{details?.contract_type ?? '—'}</dd>
+                  <dt>Working pattern</dt><dd>{details?.working_pattern ?? '—'}</dd>
+                </dl>
+                <details className="inline-edit">
+                  <summary>Edit personal details</summary>
+                  <form className="form" action={savePersonDetails}>
+                    {hiddenIds}
+                    <Field label="Date of birth">
+                      <input name="date_of_birth" type="date" defaultValue={details?.date_of_birth ?? ''} />
+                    </Field>
+                    <Field label="Home address">
+                      <textarea name="home_address" defaultValue={details?.home_address ?? ''} maxLength={300} />
+                    </Field>
+                    <Field label="Emergency contact" hint="Name, relationship and phone number">
+                      <input name="emergency_contact" defaultValue={details?.emergency_contact ?? ''} maxLength={200} />
+                    </Field>
+                    <div className="form-row">
+                      <Field label="Contract type"><input name="contract_type" defaultValue={details?.contract_type ?? ''} maxLength={80} /></Field>
+                      <Field label="Working pattern"><input name="working_pattern" defaultValue={details?.working_pattern ?? ''} maxLength={80} /></Field>
+                    </div>
+                    <button className="button accent small" type="submit">Save personal details</button>
+                  </form>
+                </details>
+              </div>
+            </Panel>
+          )}
 
-      <div className="grid-sidebar">
-        <div>
+          </div>
+        </>
+      )}
+
+      {tab === 'checks' && (
+        <div className="grid-sidebar">
+          <div>
           <Panel
             title="Safer-recruitment checks"
             description={hr ? 'You can verify checks.' : 'An HR manager or owner verifies checks.'}
@@ -178,8 +265,7 @@ export default async function PersonPage({ params, searchParams }: PageProps<Par
                             <details className="inline-edit">
                               <summary>Update</summary>
                               <form className="form" action={updateCheck}>
-                                <input type="hidden" name="club" value={club.slug} />
-                                <input type="hidden" name="person_id" value={person.id} />
+                                {hiddenIds}
                                 <input type="hidden" name="check_id" value={check.id} />
                                 <div className="form-row">
                                   <Field label="Status">
@@ -226,83 +312,8 @@ export default async function PersonPage({ params, searchParams }: PageProps<Par
               </table>
             </div>
           </Panel>
-
-          {hr && (
-            <AgreementsPanel
-              clubSlug={club.slug}
-              personId={person.id}
-              requests={signatures}
-              templates={templates}
-              chosen={chosenTemplate}
-              applications={applications
-                .filter((a) => a.outcome === 'active' || a.outcome === 'hired')
-                .map((a) => ({ id: a.id, label: `${a.vacancies?.title ?? 'General application'} (${formatDate(a.created_at)})` }))}
-            />
-          )}
-
-          <Panel
-            title="Documents"
-            description={hr ? undefined : 'Identity, right-to-work and DBS documents are visible to HR only.'}
-          >
-            {documents.length === 0 ? (
-              <p className="empty">No documents yet.</p>
-            ) : (
-              <table className="table">
-                <tbody>
-                  {documents.map((doc) => (
-                    <tr key={doc.id}>
-                      <td>
-                        <a href={`${base}/documents/${doc.id}`}>
-                          <FileText size={14} aria-hidden="true" /> {doc.file_name}
-                        </a>
-                        <small>
-                          {documentKindLabels[doc.kind]} · {Math.ceil(doc.size_bytes / 1024)} KB · {formatDate(doc.uploaded_at)}
-                        </small>
-                      </td>
-                      <td>
-                        {hr && (
-                          <form action={deleteDocument}>
-                            <input type="hidden" name="club" value={club.slug} />
-                            <input type="hidden" name="person_id" value={person.id} />
-                            <input type="hidden" name="document_id" value={doc.id} />
-                            <button className="button secondary small" type="submit">Delete</button>
-                          </form>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-            <form className="form panel-body" action={uploadDocument}>
-              <input type="hidden" name="club" value={club.slug} />
-              <input type="hidden" name="person_id" value={person.id} />
-              <div className="form-row">
-                <Field label="Kind of document">
-                  <select name="kind" required defaultValue="">
-                    <option value="" disabled>Choose…</option>
-                    {Object.entries(documentKindLabels).map(([value, label]) => (
-                      <option key={value} value={value}>
-                        {label}
-                        {restrictedDocuments.has(value as DocumentRecord['kind']) ? ' (HR only)' : ''}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-                <Field label="File" hint="PDF, JPEG, PNG or HEIC, up to 10 MB">
-                  <input name="file" type="file" accept=".pdf,.jpg,.jpeg,.png,.heic,application/pdf,image/*" required />
-                </Field>
-              </div>
-              <div className="button-row">
-                <button className="button secondary small" type="submit">
-                  <Upload size={14} aria-hidden="true" /> Upload
-                </button>
-              </div>
-            </form>
-          </Panel>
-        </div>
-
-        <div>
+          </div>
+          <div>
           {hr && (
             <BackgroundChecks
               clubSlug={club.slug}
@@ -314,66 +325,12 @@ export default async function PersonPage({ params, searchParams }: PageProps<Par
               dbsAlreadyVerified={checks.some((c) => c.type === 'dbs' && c.status === 'verified')}
             />
           )}
-          <Panel title="Details">
-            <div className="panel-body">
-              <dl className="facts">
-                <dt>Email</dt><dd>{person.email ?? '—'}</dd>
-                <dt>Phone</dt><dd>{person.phone ?? '—'}</dd>
-                <dt>Start date</dt><dd>{formatDate(person.start_date)}</dd>
-              </dl>
-              <details className="inline-edit">
-                <summary>Edit details</summary>
-                <form className="form" action={updatePerson}>
-                  <input type="hidden" name="club" value={club.slug} />
-                  <input type="hidden" name="person_id" value={person.id} />
-                  <PersonFields person={person} />
-                  <Field label="Status">
-                    <select name="status" defaultValue={person.status}>
-                      {Object.entries(personStatusLabels).map(([value, label]) => (
-                        <option key={value} value={value}>{label}</option>
-                      ))}
-                    </select>
-                  </Field>
-                  <button className="button accent small" type="submit">Save details</button>
-                </form>
-              </details>
-            </div>
-          </Panel>
+          </div>
+        </div>
+      )}
 
-          {hr && (
-            <Panel title="Personal details" description="HR managers and owners only.">
-              <div className="panel-body">
-                <dl className="facts">
-                  <dt>Date of birth</dt><dd>{formatDate(details?.date_of_birth ?? null)}</dd>
-                  <dt>Home address</dt><dd>{details?.home_address ?? '—'}</dd>
-                  <dt>Emergency contact</dt><dd>{details?.emergency_contact ?? '—'}</dd>
-                  <dt>Contract</dt><dd>{details?.contract_type ?? '—'}</dd>
-                  <dt>Working pattern</dt><dd>{details?.working_pattern ?? '—'}</dd>
-                </dl>
-                <details className="inline-edit">
-                  <summary>Edit personal details</summary>
-                  <form className="form" action={savePersonDetails}>
-                    {hiddenIds}
-                    <Field label="Date of birth">
-                      <input name="date_of_birth" type="date" defaultValue={details?.date_of_birth ?? ''} />
-                    </Field>
-                    <Field label="Home address">
-                      <textarea name="home_address" defaultValue={details?.home_address ?? ''} maxLength={300} />
-                    </Field>
-                    <Field label="Emergency contact" hint="Name, relationship and phone number">
-                      <input name="emergency_contact" defaultValue={details?.emergency_contact ?? ''} maxLength={200} />
-                    </Field>
-                    <div className="form-row">
-                      <Field label="Contract type"><input name="contract_type" defaultValue={details?.contract_type ?? ''} maxLength={80} /></Field>
-                      <Field label="Working pattern"><input name="working_pattern" defaultValue={details?.working_pattern ?? ''} maxLength={80} /></Field>
-                    </div>
-                    <button className="button accent small" type="submit">Save personal details</button>
-                  </form>
-                </details>
-              </div>
-            </Panel>
-          )}
-
+      {tab === 'training' && (
+        <>
           <Panel title="Qualifications" description={`${qualifications.length} recorded`}>
             {qualifications.length > 0 && (
               <table className="table">
@@ -424,7 +381,87 @@ export default async function PersonPage({ params, searchParams }: PageProps<Par
               </form>
             </details>
           </Panel>
+        </>
+      )}
 
+      {tab === 'documents' && (
+        <>
+          <Panel
+            title="Documents"
+            description={hr ? undefined : 'Identity, right-to-work and DBS documents are visible to HR only.'}
+          >
+            {documents.length === 0 ? (
+              <p className="empty">No documents yet.</p>
+            ) : (
+              <table className="table">
+                <tbody>
+                  {documents.map((doc) => (
+                    <tr key={doc.id}>
+                      <td>
+                        <a href={`${base}/documents/${doc.id}`}>
+                          <FileText size={14} aria-hidden="true" /> {doc.file_name}
+                        </a>
+                        <small>
+                          {documentKindLabels[doc.kind]} · {Math.ceil(doc.size_bytes / 1024)} KB · {formatDate(doc.uploaded_at)}
+                        </small>
+                      </td>
+                      <td>
+                        {hr && (
+                          <form action={deleteDocument}>
+                            {hiddenIds}
+                            <input type="hidden" name="document_id" value={doc.id} />
+                            <button className="button secondary small" type="submit">Delete</button>
+                          </form>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+            <form className="form panel-body" action={uploadDocument}>
+              {hiddenIds}
+              <div className="form-row">
+                <Field label="Kind of document">
+                  <select name="kind" required defaultValue="">
+                    <option value="" disabled>Choose…</option>
+                    {Object.entries(documentKindLabels).map(([value, label]) => (
+                      <option key={value} value={value}>
+                        {label}
+                        {restrictedDocuments.has(value as DocumentRecord['kind']) ? ' (HR only)' : ''}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label="File" hint="PDF, JPEG, PNG or HEIC, up to 10 MB">
+                  <input name="file" type="file" accept=".pdf,.jpg,.jpeg,.png,.heic,application/pdf,image/*" required />
+                </Field>
+              </div>
+              <div className="button-row">
+                <button className="button secondary small" type="submit">
+                  <Upload size={14} aria-hidden="true" /> Upload
+                </button>
+              </div>
+            </form>
+          </Panel>
+          {hr && (
+            <AgreementsPanel
+              clubSlug={club.slug}
+              personId={person.id}
+              requests={signatures}
+              templates={templates}
+              chosen={chosenTemplate}
+              applications={applications
+                .filter((a) => a.outcome === 'active' || a.outcome === 'hired')
+                .map((a) => ({ id: a.id, label: `${a.vacancies?.title ?? 'General application'} (${formatDate(a.created_at)})` }))}
+            />
+          )}
+
+        </>
+      )}
+
+      {tab === 'recruitment' && (
+        <>
           <Panel title="Recruitment">
             {applications.length > 0 && (
               <table className="table">
@@ -448,8 +485,7 @@ export default async function PersonPage({ params, searchParams }: PageProps<Par
               </table>
             )}
             <form className="form panel-body" action={startApplication}>
-              <input type="hidden" name="club" value={club.slug} />
-              <input type="hidden" name="person_id" value={person.id} />
+              {hiddenIds}
               <Field label="Vacancy">
                 <select name="vacancy_id" defaultValue="">
                   <option value="">General application</option>
@@ -461,8 +497,8 @@ export default async function PersonPage({ params, searchParams }: PageProps<Par
               <button className="button accent small" type="submit">Start recruitment</button>
             </form>
           </Panel>
-        </div>
-      </div>
+        </>
+      )}
     </HubShell>
   );
 }
