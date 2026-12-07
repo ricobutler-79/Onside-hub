@@ -6,7 +6,7 @@ import { BackLink, Field, Flash, PageHeading, Panel, Pill, param, type PageProps
 import { requireFinance } from '@/lib/auth';
 import { formatMonth, formatPounds } from '@/lib/labels';
 import { statusPill } from '@/lib/profit-share';
-import { profitYear, weeksInYear, type WeekPlanRow } from '@/lib/profit-weeks';
+import { fridayOf, profitYear, weeksInYear, type WeekPlanRow } from '@/lib/profit-weeks';
 import { saveWeek, saveWeeklySales } from '../../actions';
 
 export const metadata = { title: 'Weekly sales' };
@@ -14,9 +14,10 @@ export const metadata = { title: 'Weekly sales' };
 const dayMonth = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 const dayOnly = new Intl.DateTimeFormat('en-GB', { day: 'numeric', timeZone: 'UTC' });
 const at = (day: string) => new Date(`${day}T12:00:00Z`);
-/** "28–30 Sep", or "1 Sep" for a single day. */
+/** "28–30 Sep", "31 Aug–4 Sep", or "1 Sep" for a single day. */
 const shortRange = (from: string, to: string) =>
-  from === to ? dayMonth.format(at(from)) : `${dayOnly.format(at(from))}–${dayMonth.format(at(to))}`;
+  from === to ? dayMonth.format(at(from))
+    : `${(from.slice(0, 7) === to.slice(0, 7) ? dayOnly : dayMonth).format(at(from))}–${dayMonth.format(at(to))}`;
 const poundsInput = (pence: number | null) => (pence == null ? '' : (pence / 100).toFixed(2));
 
 /** Weekly sales for a profit share site: the year's week plan, month by month, with a paste box. */
@@ -39,6 +40,9 @@ export default async function WeeklySalesPage({ params, searchParams }: PageProp
   const months = [...new Set(plan.map((r) => r.month))];
   const entered = new Set(plan.filter((r) => r.week_pence != null).map((r) => r.week_start));
   const firstEmpty = plan.find((r) => r.week_pence == null);
+  // every week of the year once, by its Monday, for choosing where a paste goes
+  const weeks = [...new Map(plan.map((r) => [r.week_start, r])).values()];
+  const weekDates = (monday: string) => `${shortRange(monday, fridayOf(monday))} ${fridayOf(monday).slice(0, 4)}`;
   const total = plan.reduce((n, r) => n + Number(r.part_pence ?? 0), 0);
   const splitWeeks = new Set(plan.filter((r) => r.is_split).map((r) => r.week_start)).size;
 
@@ -64,8 +68,8 @@ export default async function WeeklySalesPage({ params, searchParams }: PageProp
         <div className="stat"><span>Sales this year</span><strong>{formatPounds(total)}</strong><small>1 Sep {year} to 31 Aug {year + 1}</small></div>
         <div className="stat"><span>Weeks entered</span><strong>{entered.size} of {weeksInYear(year)}</strong></div>
         <div className="stat"><span>Split weeks</span><strong>{splitWeeks}</strong><small>Shared between two months</small></div>
-        <div className="stat"><span>Next to enter</span><strong>{firstEmpty ? `Week ${firstEmpty.week_no}` : 'All in'}</strong>
-          {firstEmpty && <small>{shortRange(firstEmpty.part_from, firstEmpty.part_to)}</small>}</div>
+        <div className="stat"><span>Next to enter</span><strong>{firstEmpty ? weekDates(firstEmpty.week_start).slice(0, -5) : 'All in'}</strong>
+          {firstEmpty && <small>Week {firstEmpty.week_no}</small>}</div>
       </div>
 
       <Panel title="Paste weekly sales"
@@ -73,13 +77,17 @@ export default async function WeeklySalesPage({ params, searchParams }: PageProp
         <form className="form panel-body" action={saveWeeklySales}>
           {hidden}
           <Field label="Sales">
-            <textarea name="sales" rows={6} maxLength={8000} required placeholder={'1\t1,234.56\n2\t1,180.00\n3\t1,302.40'} />
+            <textarea name="sales" rows={6} maxLength={8000} required placeholder="Paste the week’s report here" />
           </Field>
-          <div className="form-row">
-            <Field label="Week" hint="For a pasted report, or the first week of a column of amounts. Ignored when each line has its week">
-              <input name="first_week" type="number" min={1} max={weeksInYear(year)} defaultValue={firstEmpty?.week_no ?? 1} />
-            </Field>
-          </div>
+          <Field label="Week" hint="Set to the next week without sales. For a column of amounts, this is the first week">
+            <select name="week_start" defaultValue={(firstEmpty ?? weeks[0])?.week_start}>
+              {weeks.map((w) => (
+                <option key={w.week_start} value={w.week_start}>
+                  {weekDates(w.week_start)} · week {w.week_no}{w.week_pence != null ? ` · ${formatPounds(w.week_pence)} entered` : ''}
+                </option>
+              ))}
+            </select>
+          </Field>
           <button className="button primary" type="submit">Save weekly sales</button>
           <p className="small muted">
             A week that crosses two months is shared by the days it traded in each. A pasted report tells the hub which days
@@ -126,6 +134,9 @@ export default async function WeeklySalesPage({ params, searchParams }: PageProp
                               <form className="form" action={saveWeek}>
                                 {hidden}
                                 <input type="hidden" name="week_start" value={r.week_start} />
+                                <Field label={`Paste the report for ${weekDates(r.week_start)}`} hint="Or enter the figure below">
+                                  <textarea name="report" rows={3} maxLength={8000} />
+                                </Field>
                                 <Field label={r.is_split ? 'Whole week’s sales (£)' : 'Week’s sales (£)'}>
                                   <input name="amount" inputMode="decimal" maxLength={20} defaultValue={poundsInput(r.week_pence)} placeholder="0.00" />
                                 </Field>

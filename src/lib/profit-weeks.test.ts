@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { looksLikeWeekReport, profitYear, readWeekReport, readWeeklySales, weekStart, weeksInYear, yearStart } from './profit-weeks.ts';
+import { fridayOf, weekNumber, looksLikeWeekReport, profitYear, readWeekReport, readWeeklySales, weekStart, weeksInYear, yearStart } from './profit-weeks.ts';
 
 test('week 1 starts on the Monday on or before 1 September (matches the database)', () => {
   assert.equal(yearStart(2026), '2026-08-31');
@@ -10,6 +10,11 @@ test('week 1 starts on the Monday on or before 1 September (matches the database
   assert.equal(weekStart(2026, 5), '2026-09-28');
   assert.equal(weeksInYear(2026), 53);
   assert.equal(weekStart(2026, 53), '2027-08-30');
+  assert.equal(weekNumber(2026, '2026-08-31'), 1);
+  assert.equal(weekNumber(2026, '2026-09-07'), 2);
+  assert.equal(weekNumber(2026, '2026-09-08'), null);
+  assert.equal(weekNumber(2026, '2027-09-06'), null);
+  assert.equal(fridayOf('2026-08-31'), '2026-09-04');
   assert.equal(profitYear('2026-12-06'), 2026);
   assert.equal(profitYear('2027-03-01'), 2026);
 });
