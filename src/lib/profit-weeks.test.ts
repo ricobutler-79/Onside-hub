@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { profitYear, readWeeklySales, weekStart, weeksInYear, yearStart } from './profit-weeks.ts';
+import { looksLikeWeekReport, profitYear, readWeekReport, readWeeklySales, weekStart, weeksInYear, yearStart } from './profit-weeks.ts';
 
 test('week 1 starts on the Monday on or before 1 September (matches the database)', () => {
   assert.equal(yearStart(2026), '2026-08-31');
@@ -42,4 +42,24 @@ test('says which line is wrong and never guesses', () => {
   assert.match(readWeeklySales('54 100', 2026) as string, /1 to 53/);
   assert.match(readWeeklySales('1 100\n31/08/2026 200', 2026) as string, /twice/);
   assert.match(readWeeklySales('  \n', 2026) as string, /at least one/);
+});
+
+const REPORT = ['Activity', 'Wednesday', 'Thursday', 'Friday', 'Total (gross)', 'Breakfast', 'Chess', '12/30 , Places available', '0', '0', '£74.00',
+  'Session total', '45', '49', '22', '£726.00', 'After School 1', 'Kids Club', '19/58 , Places available', '40/58 , Filling up',
+  '31/58 , Places available', '£549.00', 'Session total', '47', '99', '31', '£1,076.00', 'Totals', '148', '170', '58', '£2,060.00',
+  'Weekly sales', '376'].join('\n');
+
+test('reads a pasted weekly report: the gross total and the days that traded', () => {
+  assert.equal(looksLikeWeekReport(REPORT), true);
+  assert.equal(looksLikeWeekReport('1\t1,234.56'), false);
+  assert.deepEqual(readWeekReport(REPORT), { amount_pence: 206000, traded_days: [3, 4, 5] });
+  // the same report copied as a table (tabs), with a day nobody booked
+  const table = 'Activity\tMonday\tTuesday\tWednesday\tTotal (gross)\nKids Club\t10/58\t0\t12/58\t£200.00\nTotals\t10\t0\t12\t£200.00';
+  assert.deepEqual(readWeekReport(table), { amount_pence: 20000, traded_days: [1, 3] });
+});
+
+test('a report without a clear Totals row is refused', () => {
+  assert.match(readWeekReport('Activity\nMonday\nKids Club\n£10.00') as string, /Totals/);
+  assert.match(readWeekReport('Activity\nMonday\nTuesday\nTotals\n10\n£10.00') as string, /each day/);
+  assert.match(readWeekReport('Activity\nMonday\nTotals\n10\nlots') as string, /gross total/);
 });

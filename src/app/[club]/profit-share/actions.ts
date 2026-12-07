@@ -11,7 +11,7 @@ import { requireFinance } from '@/lib/auth';
 import { backWith, fields, friendlyError, parseForm, pathFrom } from '@/lib/actions';
 import { linkSchoolLogin, sendApplicantLink } from '@/lib/applicant-login';
 import { MONTH, parsePounds, percentToBps } from '@/lib/profit-share';
-import { readWeeklySales, weeksInYear } from '@/lib/profit-weeks';
+import { looksLikeWeekReport, readWeekReport, readWeeklySales, weekStart, weeksInYear } from '@/lib/profit-weeks';
 
 const month = z.string().regex(MONTH, 'choose a month');
 const sitePath = (form: FormData) => pathFrom(form, (club, id) => `/${club}/profit-share/${id('site_id')}`);
@@ -306,7 +306,15 @@ export async function saveWeeklySales(form: FormData) {
     form,
   );
   if (typeof input === 'string') backWith(back, 'error', input);
-  const rows = readWeeklySales(input.sales, input.year, Math.min(input.first_week ?? 1, weeksInYear(input.year)));
+  const first = Math.min(input.first_week ?? 1, weeksInYear(input.year));
+  // Either one week's report from the booking system (gross total and the days it traded), or a list of weeks.
+  let rows: { week_start: string; amount_pence: number; traded_days?: number[] }[] | string;
+  if (looksLikeWeekReport(input.sales)) {
+    const report = readWeekReport(input.sales);
+    rows = typeof report === 'string' ? report : [{ week_start: weekStart(input.year, first), ...report }];
+  } else {
+    rows = readWeeklySales(input.sales, input.year, first);
+  }
   if (typeof rows === 'string') backWith(back, 'error', rows);
   const { supabase } = await requireFinance(input.club);
   const { data, error } = await supabase.rpc('save_week_sales', { p_site: input.site_id, p_rows: rows });
@@ -333,11 +341,14 @@ export async function saveWeek(form: FormData) {
   );
   if (typeof input === 'string') backWith(back, 'error', input);
   if (input.intent === 'save' && input.amount === undefined) backWith(back, 'error', 'Enter the week’s sales.');
+  // Days traded: none ticked means "the days the club is open".
+  const traded = [...new Set(form.getAll('traded_days').map(Number).filter((d) => Number.isInteger(d) && d >= 1 && d <= 5))].sort();
   const row = input.intent === 'clear'
     ? { week_start: input.week_start, remove: true }
     : {
         week_start: input.week_start,
         amount_pence: input.amount,
+        traded_days: traded.length ? traded : null,
         // a split week's form always sends this: blank means "split it by days open"
         ...(input.split === 'yes' ? { first_part_pence: input.first_part ?? null } : {}),
       };

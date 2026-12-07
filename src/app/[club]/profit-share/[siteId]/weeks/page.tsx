@@ -69,21 +69,22 @@ export default async function WeeklySalesPage({ params, searchParams }: PageProp
       </div>
 
       <Panel title="Paste weekly sales"
-        description="One line per week: the week number then the amount, or the week’s Monday then the amount. Or paste just a column of amounts and say which week it starts at.">
+        description="Paste one week’s report from the booking system (the hub reads the gross total and the days that traded), or a list: the week number then the amount on each line, or just a column of amounts.">
         <form className="form panel-body" action={saveWeeklySales}>
           {hidden}
           <Field label="Sales">
             <textarea name="sales" rows={6} maxLength={8000} required placeholder={'1\t1,234.56\n2\t1,180.00\n3\t1,302.40'} />
           </Field>
           <div className="form-row">
-            <Field label="If there are no week numbers, start at week" hint="Ignored when each line has its week">
+            <Field label="Week" hint="For a pasted report, or the first week of a column of amounts. Ignored when each line has its week">
               <input name="first_week" type="number" min={1} max={weeksInYear(year)} defaultValue={firstEmpty?.week_no ?? 1} />
             </Field>
           </div>
           <button className="button primary" type="submit">Save weekly sales</button>
           <p className="small muted">
-            A week that crosses two months is shared by the days the club is open in each (Monday to Friday, less bank holidays
-            and shutdown periods). You can set the split yourself on any split week below.
+            A week that crosses two months is shared by the days it traded in each. A pasted report tells the hub which days
+            traded; otherwise it uses the days the club is open (Monday to Friday, less bank holidays and shutdown periods).
+            You can set the days or the split yourself on any week below.
           </p>
         </form>
       </Panel>
@@ -128,6 +129,18 @@ export default async function WeeklySalesPage({ params, searchParams }: PageProp
                                 <Field label={r.is_split ? 'Whole week’s sales (£)' : 'Week’s sales (£)'}>
                                   <input name="amount" inputMode="decimal" maxLength={20} defaultValue={poundsInput(r.week_pence)} placeholder="0.00" />
                                 </Field>
+                                <div className="field">
+                                  <span>Days traded</span>
+                                  <div className="button-row">
+                                    {['Mon', 'Tue', 'Wed', 'Thu', 'Fri'].map((name, i) => (
+                                      <label key={name} className="checkbox">
+                                        <input type="checkbox" name="traded_days" value={i + 1} defaultChecked={r.traded_days?.includes(i + 1)} />
+                                        <span>{name}</span>
+                                      </label>
+                                    ))}
+                                  </div>
+                                  <small>Leave all unticked to use the days the club is open</small>
+                                </div>
                                 {r.is_split && (
                                   <>
                                     <input type="hidden" name="split" value="yes" />
