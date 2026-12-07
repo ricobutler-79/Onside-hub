@@ -5,6 +5,7 @@ import { AutoSubmitMonth } from '@/components/auto-submit-month';
 import { HubShell } from '@/components/hub-shell';
 import { BackLink, Field, Flash, PageHeading, Panel, Pill, param, type PageProps } from '@/components/ui';
 import { requireFinance } from '@/lib/auth';
+import { env } from '@/lib/env';
 import { formatDate, formatMonth, formatPounds } from '@/lib/labels';
 import {
   COST_CATEGORIES, amountBasisLabels, costVisibilityLabels, formatBps, incomeBasisLabels, lastMonth, lossRuleLabels, moveMonth, statusPill,
@@ -175,7 +176,7 @@ export default async function ProfitSitePage({ params, searchParams }: PageProps
             </span>
             <ChevronDown className="setup-chevron" size={18} aria-hidden="true" />
           </summary>
-          <p className="setup-hint">They sign in to the Onside portal with an emailed link and see published statements only.</p>
+          <p className="setup-hint">Read-only. They sign in at <strong>{env.siteUrl.replace(/^https?:\/\//, '')}/schools</strong> with a link sent to their email, and see this site’s published statements only.</p>
           <ul className="setup-rows">
             {contacts.map((c) => (
               <li key={c.id}>

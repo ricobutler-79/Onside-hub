@@ -1524,6 +1524,56 @@ details[open] > :not(summary) { animation: rise 0.18s ease-out both; }
 .group-tile-go { color: var(--accent-deep); }
 .group-tile-badge { justify-self: start; padding: 3px 10px; border-radius: 999px; background: var(--red); color: var(--white); }
 
+/* 12d. Profit share statement as a profit and loss account ---------------------------------- */
+.pl { padding: 22px 24px 24px; }
+.pl-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-bottom: 14px; border-bottom: 3px solid var(--red); }
+.pl-head img { width: 132px; height: auto; }
+.pl-head > div { text-align: right; }
+.pl-head h2 { margin: 0; font-family: var(--display); font-weight: 600; font-size: 26px; line-height: 1.1; }
+.pl-head p { margin: 2px 0 0; color: var(--muted); font-size: 15px; }
+.pl-meta { display: grid; grid-template-columns: 1.4fr 1fr 1fr auto; gap: 8px 18px; margin: 14px 0 16px; }
+.pl-meta dt { color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase; }
+.pl-meta dd { margin: 1px 0 0; font-weight: 700; }
+.pl-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 20px; }
+.pl-tiles > div { display: grid; gap: 4px; padding: 12px 14px 12px; border: 1px solid var(--line); border-top: 4px solid var(--charcoal); border-radius: 4px; background: var(--white); }
+.pl-tiles span { color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: 0.5px; text-transform: uppercase; }
+.pl-tiles strong { font-family: var(--display); font-weight: 600; font-size: 25px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.pl-tiles .is-in { border-top-color: var(--good); }
+.pl-tiles .is-out { border-top-color: var(--red); }
+.pl-tiles .is-net { background: var(--canvas); }
+.pl-tiles .is-share { background: var(--charcoal); border-color: var(--charcoal); border-top-color: var(--accent); color: var(--white); }
+.pl-tiles .is-share span { color: #d7d7da; }
+
+.pl-table { width: 100%; border-collapse: collapse; font-size: 15px; }
+.pl-table th { padding: 7px 12px; background: var(--charcoal); color: var(--white); font-size: 11px; font-weight: 700; letter-spacing: 0.6px; text-align: left; text-transform: uppercase; }
+.pl-table thead:not(:first-of-type) th { border-top: 14px solid var(--white); }
+.pl-table td { padding: 7px 12px; border-bottom: 1px solid #eff0f3; }
+.pl-table th:last-child, .pl-table td:last-child { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pl-table td small { margin-left: 8px; color: var(--muted); font-size: 12px; }
+.pl-table .is-item td { color: var(--muted); font-size: 14px; }
+.pl-table .is-item td:first-child { padding-left: 28px; }
+.pl-table .is-muted td { color: var(--muted); }
+.pl-table .is-total td { border-top: 1px solid var(--ink); border-bottom: 0; font-weight: 700; }
+.pl-result::before { content: ''; display: table-row; height: 14px; }
+.pl-table .is-strong td { background: var(--canvas); border-top: 2px solid var(--ink); font-weight: 700; font-size: 16px; }
+.pl-table .is-strong td:last-child { font-family: var(--display); font-size: 18px; }
+.pl-table .is-loss td:last-child { color: var(--bad); }
+.pl-table tfoot::before { content: ''; display: table-row; height: 12px; }
+.pl-table .pl-share td { background: var(--charcoal); border: 0; color: var(--white); box-shadow: inset 5px 0 0 var(--accent); }
+.pl-table .pl-share td:first-child strong { display: block; font-family: var(--display); font-weight: 600; font-size: 19px; }
+.pl-table .pl-share td small { margin: 0; color: #d7d7da; }
+.pl-table .pl-share td:last-child { box-shadow: none; font-family: var(--display); font-weight: 600; font-size: 28px; }
+.pl-sub { margin: 22px 0 8px; font-family: var(--display); font-weight: 600; font-size: 18px; }
+.spaced-bottom { margin-bottom: 14px; }
+@media (max-width: 640px) {
+  .pl { padding: 16px 14px 18px; }
+  .pl-head h2 { font-size: 21px; }
+  .pl-head img { width: 96px; }
+  .pl-meta, .pl-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pl-table .pl-share td:last-child { font-size: 22px; }
+}
+@media print { .pl { padding: 0; } .pl-tiles .is-share, .pl-table .pl-share td, .pl-table th { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
+
 /* 12b. Profit share month: ledger on the left, live profit window on the right ------- */
 .ps-month { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; align-items: start; }
 .ps-ledger, .ps-side { display: grid; gap: 16px; min-width: 0; }

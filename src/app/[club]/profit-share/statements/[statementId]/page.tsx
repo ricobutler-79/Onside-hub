@@ -1,3 +1,4 @@
+import { FileDown } from 'lucide-react';
 import { notFound } from 'next/navigation';
 import { HubShell } from '@/components/hub-shell';
 import { PrintButton } from '@/components/print-button';
@@ -25,7 +26,8 @@ export default async function HubStatementPage({ params, searchParams }: PagePro
         {statement.snapshot.site} · {formatMonth(statement.month)}
       </BackLink>
       <PageHeading tone="neutral" eyebrow="Profit share statement" title={`${statement.snapshot.site} · ${formatMonth(statement.month)}`}>
-        <PrintButton />
+        <a className="button accent small" href={`/${club.slug}/profit-share/statements/${statement.id}/download`} download><FileDown size={14} aria-hidden="true" /> Download PDF</a>
+        <PrintButton label="Print" />
       </PageHeading>
       <Flash notice={param(query.notice)} error={param(query.error)} />
       {statement.withdrawn_at && (
@@ -35,10 +37,10 @@ export default async function HubStatementPage({ params, searchParams }: PagePro
         <p className="callout">Replaced by a later version on {formatDateTime(statement.superseded_at)}.</p>
       )}
 
-      <Panel title={`Version ${statement.version}`}>
+      <section className="panel">
         <ProfitStatement snapshot={statement.snapshot} clubName={club.name} version={statement.version}
           publishedAt={statement.published_at} amendmentReason={statement.amendment_reason} />
-      </Panel>
+      </section>
 
       {!statement.withdrawn_at && (
         <Panel title="Withdraw this statement" description="Hides it from the school. Use it for a statement sent in error; to correct figures, reopen the month and publish a revised version instead.">

@@ -43,6 +43,24 @@ export function fitText(text: string, font: FontName, size: number, maxWidth: nu
   return `${cut.trimEnd()}…`;
 }
 
+/** The text broken into lines no wider than the space (on spaces; a single long word is shortened). */
+export function wrapText(text: string, font: FontName, size: number, maxWidth: number): string[] {
+  const lines: string[] = [];
+  for (const paragraph of text.split(/\r?\n/)) {
+    let line = '';
+    for (const word of paragraph.split(/\s+/).filter(Boolean)) {
+      const next = line ? `${line} ${word}` : word;
+      if (textWidth(next, font, size) <= maxWidth) line = next;
+      else {
+        if (line) lines.push(line);
+        line = fitText(word, font, size, maxWidth);
+      }
+    }
+    lines.push(line);
+  }
+  return lines;
+}
+
 const rgb = (hex: string) => {
   const n = Number.parseInt(hex.replace('#', ''), 16);
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => (v / 255).toFixed(3)).join(' ');
