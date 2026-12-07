@@ -311,7 +311,9 @@ export function readTransactions(raw: string): TransactionsMonth {
     throw new Error('That’s the orders table. Paste the Monthly transactions export instead (Date, Order, Reference, Payment, Name, In, Out).');
   }
   if (!format) {
-    throw new Error('Copy the whole Monthly transactions table, starting with its headings: Date, Order, … In, Out.');
+    // The other booking system: numbered rows with no headings, ending in a Totals line.
+    if (lines.some((line) => INVOICE_START.test(line))) return readInvoiceList(lines);
+    throw new Error('Copy the whole Monthly transactions table, starting with its headings (Date, Order, … In, Out), or the numbered list ending in Totals.');
   }
 
   const seen = new Set<string>();
@@ -404,6 +406,110 @@ export function readTransactions(raw: string): TransactionsMonth {
     lines: [...payments, ...refunds],
     summary: {
       transactionCount: seen.size,
+      orderCount: new Set(payments.map((p) => p.order_no)).size,
+      paymentsPence: incoming,
+      refundCount: refunds.length,
+      refundPence: outgoing,
+      netPence: incoming - outgoing,
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// The second booking system's monthly list. It has no headings. Each entry is copied as
+// five lines, because some cells hold a line break:
+//
+//   "1 <tab> 03/11/2026 <tab>"                      row number and date
+//   "19978125"                                      customer account number
+//   "2138-01"                                       invoice reference (order 2138)
+//   "0 <tab> Name - Setting - Term [- Edit] <tab>"  description; one tab after it means the
+//                                                   amount is in the first money column, two
+//                                                   tabs the second
+//   "10"                                            the amount
+//
+// and it ends "Totals <tab> first <tab> second" then the net figure on its own line.
+// Which money column is In and which is Out is worked out from that footer (net = In − Out),
+// and the rows must add up to all three figures, so a wrong reading can't be imported.
+// ---------------------------------------------------------------------------
+
+const INVOICE_START = /^\s*(\d+)\t\s*(\d{1,2}[-/]\d{1,2}[-/]\d{4})\s*$/;
+
+function readInvoiceList(lines: string[]): TransactionsMonth {
+  const first = lines.findIndex((line) => INVOICE_START.test(line));
+  const totalsAt = lines.findIndex((line) => /^\s*Totals\b/i.test(line));
+  if (totalsAt < 0 || totalsAt < first) {
+    throw new Error('Include the Totals line and the figure under it at the bottom of the list, so the rows can be checked.');
+  }
+  const footer = lines[totalsAt]!.trim().split(/\s+/).slice(1);
+  const netText = (lines[totalsAt + 1] ?? '').trim();
+  if (footer.length !== 2 || !netText) {
+    throw new Error('Check the Totals line: it needs its two totals and the net figure on the line below.');
+  }
+  const totals: [number, number] = [amount(footer[0]!, 'First total'), amount(footer[1]!, 'Second total')];
+  const net = amount(netText, 'Net total');
+  // The In column is the one the net figure is taken from.
+  const inColumn = totals[1] - totals[0] === net ? 1 : totals[0] - totals[1] === net ? 0 : -1;
+  if (inColumn < 0) throw new Error('The Totals line doesn’t add up to the net figure under it. Copy the list again.');
+
+  type Row = { entry: string; date: string; rest: string[] };
+  const rows: Row[] = [];
+  for (const line of lines.slice(first, totalsAt)) {
+    const start = INVOICE_START.exec(line);
+    if (start) rows.push({ entry: start[1]!, date: start[2]!, rest: [] });
+    else rows.at(-1)?.rest.push(line);
+  }
+
+  const seen = new Set<string>();
+  let firstSum = 0;
+  let secondSum = 0;
+  const payments: SalesLine[] = [];
+  const refunds: SalesLine[] = [];
+  let month: string | undefined;
+  for (const { entry, date, rest } of rows) {
+    const label = `row ${entry}`;
+    if (seen.has(entry)) throw new Error(`Row ${entry} appears twice. Copy each row once.`);
+    seen.add(entry);
+    const descAt = rest.findIndex((line) => line.includes('\t'));
+    if (descAt < 1) throw new Error(`Check ${label}: copy it with its reference, description and amount.`);
+    const reference = rest[descAt - 1]!.trim();
+    const [, description = '', ...after] = rest[descAt]!.split('\t').map((cell) => cell.trim());
+    // The amount is either in one of the cells after the description, or on the next line.
+    const filled = after.findIndex((cell) => cell !== '');
+    const column = filled >= 0 ? filled : after.length - 1;
+    const value = filled >= 0 ? after[filled]! : (rest[descAt + 1] ?? '').trim();
+    if (!description || !value || (column !== 0 && column !== 1)) {
+      throw new Error(`Check ${label}: copy it with its reference, description and amount.`);
+    }
+    const pence = amount(value, `The amount on ${label}`);
+    if (pence < 0) throw new Error(`Check the amount on ${label}.`);
+    const order = /^\d+/.exec(reference)?.[0];
+    if (!order || !Number.isSafeInteger(Number(order))) throw new Error(`Check the reference on ${label}.`);
+
+    const isoDate = isoFrom(date, label);
+    if (!month) month = isoDate.slice(0, 7);
+    else if (isoDate.slice(0, 7) !== month) throw new Error(`Row ${entry} is in a different month. Copy one month at a time.`);
+
+    if (column === 0) firstSum += pence;
+    else secondSum += pence;
+    const common = {
+      entry_id: Number(entry), order_no: Number(order), reference: reference.slice(0, 100),
+      customer: description.slice(0, 200), occurred_on: isoDate, amount_pence: pence,
+    };
+    if (column === inColumn) payments.push({ kind: 'order', payment_method: 'Not stated', ...common });
+    else refunds.push({ kind: 'refund', payment_method: 'Refund', ...common });
+  }
+
+  if (!rows.length || !month) throw new Error('Include the numbered rows above the Totals line.');
+  if (firstSum !== totals[0] || secondSum !== totals[1]) {
+    throw new Error('The rows don’t add up to the Totals line. Copy every row, from row 1 to the figure under Totals.');
+  }
+  const incoming = inColumn === 0 ? firstSum : secondSum;
+  const outgoing = inColumn === 0 ? secondSum : firstSum;
+  return {
+    month,
+    lines: [...payments, ...refunds],
+    summary: {
+      transactionCount: rows.length,
       orderCount: new Set(payments.map((p) => p.order_no)).size,
       paymentsPence: incoming,
       refundCount: refunds.length,

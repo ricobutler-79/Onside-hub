@@ -152,3 +152,34 @@ test('the older transactions layout still works', () => {
   ].join('\n');
   assert.equal(readTransactions(older).summary.netPence, 1500);
 });
+
+// The second booking system: no headings, five lines per row, Totals footer.
+const invoiceList = [
+  '1\t03/11/2026\t', '19970001', '2138-01', '0\tChild A - Example Primary - Autumn Term 2 - Edit\t', '10',
+  '2\t01/11/2026\t', '19970002', '2186-01', '0\tChild B - Example Primary - Autumn Term 2\t\t', '203',
+  '3\t30/11/2026\t', '19970002', '2186-01', '0\tChild B - Example Primary - Autumn Term 2 - Edit\t', '4.75',
+  '4\t02/11/2026\t', '19970003', '2195-01', '0\tChild C, Child D - Example Primary - Autumn Term 2 - Edit\t\t', '1382.5',
+  'Totals\t14.75\t1585.5', '1570.75',
+].join('\n');
+
+test('reads the second booking system’s list, working out In and Out from its Totals', () => {
+  const result = readTransactions(invoiceList);
+  assert.equal(result.month, '2026-11');
+  assert.equal(result.summary.transactionCount, 4);
+  assert.equal(result.summary.paymentsPence, 158550);
+  assert.equal(result.summary.refundPence, 1475);
+  assert.equal(result.summary.netPence, 157075);
+  assert.equal(result.summary.orderCount, 2);
+  assert.deepEqual(result.lines[0], {
+    kind: 'order', payment_method: 'Not stated', entry_id: 2, order_no: 2186, reference: '2186-01',
+    customer: 'Child B - Example Primary - Autumn Term 2', occurred_on: '2026-11-01', amount_pence: 20300,
+  });
+  assert.equal(result.lines.filter((l) => l.kind === 'refund').length, 2);
+});
+
+test('the second list must add up and include its Totals', () => {
+  assert.throws(() => readTransactions(invoiceList.replace('\n203\n', '\n204\n')), /don’t add up/);
+  assert.throws(() => readTransactions(invoiceList.replace(/Totals[\s\S]*$/, '')), /Totals line/);
+  assert.throws(() => readTransactions(invoiceList.replace('1570.75', '1500')), /net figure/);
+  assert.throws(() => readTransactions(invoiceList.replace('2\t01/11/2026', '2\t01/12/2026')), /different month/);
+});
