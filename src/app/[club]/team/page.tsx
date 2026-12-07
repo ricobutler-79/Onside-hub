@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { Activity, Crown, PoundSterling, Search, Send, ShieldCheck, User } from 'lucide-react';
 import { HubShell } from '@/components/hub-shell';
 import { Field, Flash, PageHeading, Panel, Pill, param, type PageProps } from '@/components/ui';
 import { requireMember } from '@/lib/auth';
@@ -27,6 +28,14 @@ const roleHelp: Record<Role, string> = {
   recruiter: 'Manages applicants, references and recruitment steps. Can’t verify checks or see identity documents.',
   staff: 'Can see their own record only.',
 };
+
+// Shown as cards on the invitation, lightest access first.
+const inviteRoles = [
+  { value: 'staff', icon: User, text: 'Their own record only. Add Finance or Operations below if that’s all they need.' },
+  { value: 'recruiter', icon: Search, text: 'Applicants, references and recruitment steps. No identity documents.' },
+  { value: 'hr_manager', icon: ShieldCheck, text: 'Verifies checks, sees identity documents, approves starts.' },
+  { value: 'owner', icon: Crown, text: 'Everything, including finance, operations and who has access.' },
+] as const satisfies readonly { value: Role; icon: typeof User; text: string }[];
 
 const TABS = [
   { key: 'team', label: 'Team' },
@@ -191,18 +200,47 @@ export default async function TeamPage({ params, searchParams }: PageProps<{ clu
       )}
 
       {tab === 'invite' && (
-        <Panel title="Invite someone">
+        <Panel title="Invite someone" description="They get an email to set a password and an authenticator code. You can change any of this later on the team list.">
           <form className="form panel-body" action={inviteMember}>
             {hidden}
             <Field label="Email">
-              <input name="email" type="email" maxLength={254} required />
+              <input name="email" type="email" maxLength={254} placeholder="name@example.com" required />
             </Field>
-            <Field label="Role">
-              <select name="role" defaultValue="recruiter">
-                {Object.entries(roleLabels).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-              </select>
-            </Field>
-            <button className="button accent" type="submit">Send invitation</button>
+
+            <fieldset className="choice-set">
+              <legend>1. Their role with staff records</legend>
+              <div className="choice-cards">
+                {inviteRoles.map((r) => (
+                  <label key={r.value} className="choice-card">
+                    <input type="radio" name="role" value={r.value} defaultChecked={r.value === 'staff'} required />
+                    <span className="choice-icon"><r.icon size={20} aria-hidden="true" /></span>
+                    <strong>{roleLabels[r.value]}</strong>
+                    <small>{r.text}</small>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+
+            <fieldset className="choice-set">
+              <legend>2. Extra areas they can open</legend>
+              <div className="choice-cards two">
+                <label className="choice-card t-finance">
+                  <input type="checkbox" name="can_finance" />
+                  <span className="choice-icon"><PoundSterling size={20} aria-hidden="true" /></span>
+                  <strong>Finance</strong>
+                  <small>Payroll, profit share and franchises.</small>
+                </label>
+                <label className="choice-card t-pulse">
+                  <input type="checkbox" name="can_operations" />
+                  <span className="choice-icon"><Activity size={20} aria-hidden="true" /></span>
+                  <strong>Operations</strong>
+                  <small>Pulse reports and the rota.</small>
+                </label>
+              </div>
+              <p className="small muted">Owners can always open both. For someone who only looks after the money, choose Staff and tick Finance.</p>
+            </fieldset>
+
+            <button className="button accent" type="submit"><Send size={16} aria-hidden="true" /> Send invitation</button>
           </form>
         </Panel>
       )}
