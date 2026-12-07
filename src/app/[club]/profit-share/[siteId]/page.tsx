@@ -1,5 +1,7 @@
 import Link from 'next/link';
+import { CalendarDays } from 'lucide-react';
 import { notFound } from 'next/navigation';
+import { AutoSubmitMonth } from '@/components/auto-submit-month';
 import { HubShell } from '@/components/hub-shell';
 import { BackLink, Field, Flash, PageHeading, Panel, Pill, param, type PageProps } from '@/components/ui';
 import { requireFinance } from '@/lib/auth';
@@ -56,11 +58,11 @@ export default async function ProfitSitePage({ params, searchParams }: PageProps
         description={agreement ? `Agreement from ${formatMonth(agreement.starts_month)} · school share ${formatBps(rates[0]?.school_share_bps)}` : 'No agreement yet.'}>
         <Link className="button secondary" href={`${base}/${site.id}/weeks`}>Weekly sales</Link>
         {agreement && (
-          <form action={openMonth} className="button-row">
+          <form action={openMonth} className="month-jump">
             {hidden}
-            <label className="visually-hidden" htmlFor="open-month">Month</label>
-            <input id="open-month" name="month" type="month" defaultValue={lastMonth()} required />
-            <button className="button primary" type="submit">Open month</button>
+            <CalendarDays size={16} aria-hidden="true" />
+            <AutoSubmitMonth id="open-month" name="month" defaultValue={lastMonth()} label="Open a month" />
+            <button className="visually-hidden" type="submit">Open month</button>
           </form>
         )}
       </PageHeading>

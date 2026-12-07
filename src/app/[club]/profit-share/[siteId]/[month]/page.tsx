@@ -155,7 +155,7 @@ export default async function ProfitMonthPage({ params, searchParams }: PageProp
                 {hidden}
                 <input type="hidden" name="kind" value="income" />
                 <input className="ps-add-desc" name="description" maxLength={160} placeholder="Description, e.g. Bookings" aria-label="Income description" required />
-                <input className="ps-add-date" name="line_date" type="date" aria-label="Date (optional)" />
+                <span className="ps-add-date"><CalendarDays size={16} aria-hidden="true" /><input name="line_date" type="date" aria-label="Date (optional)" /></span>
                 <span className="ps-add-amount"><span aria-hidden="true">£</span><input name="amount" inputMode="decimal" placeholder="0.00" maxLength={20} aria-label="Amount in pounds" required /></span>
                 <button className="button accent ps-add-go" type="submit"><Plus size={16} aria-hidden="true" /> Add</button>
               </form>
@@ -182,7 +182,7 @@ export default async function ProfitMonthPage({ params, searchParams }: PageProp
                   {COST_CATEGORIES.map((c) => <option key={c}>{c}</option>)}
                 </select>
                 <input className="ps-add-desc" name="description" maxLength={160} placeholder="Description, e.g. Wages" aria-label="Cost description" required />
-                <input className="ps-add-date" name="line_date" type="date" aria-label="Date (optional)" />
+                <span className="ps-add-date"><CalendarDays size={16} aria-hidden="true" /><input name="line_date" type="date" aria-label="Date (optional)" /></span>
                 <span className="ps-add-amount"><span aria-hidden="true">£</span><input name="amount" inputMode="decimal" placeholder="0.00" maxLength={20} aria-label="Amount in pounds" required /></span>
                 <label className="ps-add-repeat"><input type="checkbox" name="recurring" /> Recurring</label>
                 <button className="button accent ps-add-go" type="submit"><Plus size={16} aria-hidden="true" /> Add</button>
@@ -203,7 +203,9 @@ export default async function ProfitMonthPage({ params, searchParams }: PageProp
             <div className="ps-window-top">
               <span className="ps-window-eyebrow">School share · {formatMonth(month)}</span>
               <strong className="ps-window-share">{formatPounds(totals.school_share_pence)}</strong>
-              <span className="ps-window-rate">{formatBps(totals.school_share_bps)} of {formatPounds(totals.share_base_pence)}</span>
+              <span className="ps-window-rate">
+                {totals.school_share_bps == null ? 'Add the school’s percentage to work this out' : `${formatBps(totals.school_share_bps)} of ${formatPounds(totals.share_base_pence)}`}
+              </span>
             </div>
 
             <dl className="ps-flow">
