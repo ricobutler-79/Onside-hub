@@ -20,11 +20,25 @@ const teamPath = (form: FormData) => {
 
 export async function inviteMember(form: FormData) {
   const back = teamPath(form);
-  const input = parseForm(z.object({ club: fields.slug, email: fields.email, role }), form);
+  const input = parseForm(
+    z.object({ club: fields.slug, email: fields.email, role, can_finance: z.literal('on').optional(), can_operations: z.literal('on').optional() }),
+    form,
+  );
   if (typeof input === 'string') backWith(back, 'error', input);
 
   // Proves the caller is this club's owner before the privileged client is touched.
   const { supabase, club } = await requireMember(input.club, OWNER);
+
+  // Finance and operations access chosen on the invitation. Set with the owner's own session,
+  // exactly as the switches on the team list do, so row level security still applies.
+  const access = { can_finance: input.can_finance === 'on', can_operations: input.can_operations === 'on' };
+  const giveAccess = async (userId: string) => {
+    if (!access.can_finance && !access.can_operations) return null;
+    const { error } = await supabase.from('memberships').update(access).eq('org_id', club.id).eq('user_id', userId);
+    return error;
+  };
+  const extras = [access.can_finance && 'finance', access.can_operations && 'operations'].filter(Boolean).join(' and ');
+  const withAccess = extras ? `, with ${extras} access` : '';
 
   const { data: added, error: addError } = await supabase.rpc('add_existing_member', {
     p_org: club.id,
@@ -33,8 +47,13 @@ export async function inviteMember(form: FormData) {
   });
   if (addError) backWith(back, 'error', friendlyError(addError));
   if (added) {
+    // They already have a login. Find their membership here to apply the access chosen.
+    const { data: team } = await supabase.rpc('team_members', { p_org: club.id });
+    const existing = ((team ?? []) as { user_id: string; email: string }[]).find((m) => m.email.toLowerCase() === input.email.toLowerCase());
+    const accessError = existing ? await giveAccess(existing.user_id) : null;
     revalidatePath(back.replace(/\?.*$/, ''));
-    backWith(back, 'notice', `${input.email} already had an account and has been added.`);
+    if (accessError) backWith(back, 'error', `${input.email} has been added, but the extra access couldn’t be set. Use the switches on the team list.`);
+    backWith(back, 'notice', `${input.email} already had an account and has been added${withAccess}.`);
   }
 
   const { data: invite, error: inviteError } = await createAdminClient().auth.admin.inviteUserByEmail(
@@ -48,9 +67,11 @@ export async function inviteMember(form: FormData) {
     .from('memberships')
     .insert({ org_id: club.id, user_id: invite.user.id, role: input.role });
   if (error) backWith(back, 'error', friendlyError(error));
+  const accessError = await giveAccess(invite.user.id);
 
   revalidatePath(back.replace(/\?.*$/, ''));
-  backWith(back, 'notice', `Invitation sent to ${input.email}.`);
+  if (accessError) backWith(back, 'error', `Invitation sent to ${input.email}, but the extra access couldn’t be set. Use the switches on the team list.`);
+  backWith(back, 'notice', `Invitation sent to ${input.email}${withAccess}.`);
 }
 
 export async function changeRole(form: FormData) {

@@ -1564,6 +1564,28 @@ details[open] > :not(summary) { animation: rise 0.18s ease-out both; }
 .switcher-chip.is-on { background: var(--charcoal); border-color: var(--charcoal); color: var(--white); }
 .switcher-chip.is-on small, .switcher-chip.is-on svg { color: #d7d7da; }
 
+/* 11d. Choice cards: a radio or tick box shown as a tile (invitations) ------------------------ */
+.choice-set { margin: 0; padding: 0; border: 0; min-width: 0; }
+.choice-set legend { margin-bottom: 8px; padding: 0; font-family: var(--display); font-weight: 600; font-size: 17px; }
+.choice-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); gap: 10px; }
+.choice-cards.two { grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); margin-bottom: 8px; }
+.choice-card {
+  position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 12px; align-content: start; padding: 12px 14px;
+  background: var(--white); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 3px 12px #22262f0d; cursor: pointer;
+  transition: border-color 0.15s, box-shadow 0.15s, background 0.15s;
+}
+.choice-card:hover { border-color: var(--accent); }
+.choice-card input { position: absolute; top: 12px; right: 12px; width: 20px; height: 20px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+.choice-icon {
+  grid-row: span 2; display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px;
+  border-radius: 11px; background: var(--accent-soft); color: var(--accent-deep);
+}
+.choice-card strong { padding-right: 26px; font-family: var(--display); font-weight: 600; font-size: 18px; line-height: 1.25; }
+.choice-card small { color: var(--muted); font-size: 13px; line-height: 1.35; }
+.choice-card:has(input:checked) { background: var(--accent-soft); border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+.choice-card:has(input:checked) .choice-icon { background: var(--accent); color: var(--white); }
+.choice-card:has(input:focus-visible) { outline: var(--focus); outline-offset: 2px; }
+
 /* 12a. A group's own page (Your team, Operations, Finance): big tiles to choose from -------- */
 .group-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); gap: 14px; margin: 0; padding: 0; list-style: none; }
 .group-tile {
