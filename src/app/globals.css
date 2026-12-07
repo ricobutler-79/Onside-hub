@@ -1643,6 +1643,92 @@ details[open] > :not(summary) { animation: rise 0.18s ease-out both; }
 @media (max-width: 640px) { .ps-window-share { font-size: 34px; } }
 @media print { .ps-month { display: block; } .ps-window { color: var(--ink); background: none; box-shadow: none; } }
 
+/* 12c. Profit share site: set-up sections that fold away, each showing its current value ---- */
+.setup { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 12px; align-items: start; margin-bottom: 16px; }
+.setup-item {
+  container-type: inline-size; overflow: hidden;
+  background: var(--white); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 3px 12px #22262f0d;
+}
+.setup-item[open] { border-color: var(--accent); box-shadow: 0 6px 20px #22262f14; }
+.setup-item > summary {
+  display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 8px 12px; cursor: pointer; list-style: none;
+}
+.setup-item > summary::-webkit-details-marker { display: none; }
+.setup-item > summary:hover { background: var(--accent-soft); }
+.setup-item[open] > summary { background: var(--accent-soft); border-bottom: 1px solid var(--line); }
+.setup-icon {
+  display: inline-flex; align-items: center; justify-content: center; flex: none; width: 34px; height: 34px;
+  border-radius: 9px; background: var(--accent); color: var(--white);
+}
+.setup-title { flex: none; font-family: var(--display); font-weight: 600; font-size: 18px; }
+.setup-now {
+  display: flex; align-items: center; justify-content: flex-end; gap: 6px; flex: 1; min-width: 0; overflow: hidden;
+  color: var(--muted); font-size: 14px; white-space: nowrap;
+}
+.setup-now > strong, .setup-chip strong { color: var(--accent-deep); font-family: var(--display); font-weight: 600; }
+.setup-now > strong { font-size: 18px; }
+.setup-now em { padding: 2px 9px; border-radius: 999px; background: var(--bad-bg); color: var(--bad); font-style: normal; font-size: 12px; font-weight: 700; }
+.setup-chip { flex: none; padding: 2px 9px; border-radius: 999px; background: var(--accent-soft); color: var(--ink); font-size: 12px; }
+.setup-item[open] .setup-chip { background: var(--white); }
+.setup-chevron { flex: none; color: var(--muted); transition: transform 0.18s; }
+.setup-item[open] .setup-chevron { transform: rotate(180deg); color: var(--accent-deep); }
+.setup-hint { margin: 0; padding: 8px 14px 0; color: var(--muted); font-size: 12px; }
+
+.setup-rows { margin: 6px 0 0; padding: 0; list-style: none; }
+.setup-rows li {
+  display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 4px 8px 4px 14px; border-top: 1px solid #eff0f3; font-size: 15px;
+}
+.setup-rows li > span:first-child { display: grid; flex: 1; min-width: 0; }
+.setup-rows small { color: var(--muted); font-size: 12px; font-weight: 400; font-family: var(--font, inherit); }
+.setup-rows li > strong { display: grid; justify-items: end; color: var(--accent-deep); font-family: var(--display); font-weight: 600; font-size: 17px; }
+.setup-rows button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 36px; height: 36px; padding: 0 8px;
+  border: 0; border-radius: 8px; background: none; color: var(--muted); font-size: 13px; font-weight: 600; cursor: pointer;
+}
+.setup-rows button:hover { background: var(--bad-bg); color: var(--bad); }
+.setup-rows button.setup-text { color: var(--accent-deep); }
+.setup-rows button.setup-text:hover { background: var(--accent-soft); color: var(--accent-deep); }
+
+.setup-add { display: grid; gap: 8px; align-items: center; margin-top: 6px; padding: 10px 12px; background: var(--accent-soft); border-top: 1px solid var(--line); }
+.setup-add.cols-rate { grid-template-columns: minmax(0, 1fr) 110px 44px; }
+.setup-add.cols-contact { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) 44px; }
+.setup-add.cols-standing { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 150px 96px 44px; }
+.setup-add.cols-standing .setup-wide { grid-column: 1 / -1; }
+@container (min-width: 760px) {
+  .setup-add.cols-standing { grid-template-columns: minmax(0, 1.3fr) 150px 170px 150px 96px 44px; }
+  .setup-add.cols-standing .setup-wide { grid-column: auto; }
+}
+@container (max-width: 460px) {
+  .setup-add.cols-standing { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 44px; }
+  .setup-add.cols-contact { grid-template-columns: minmax(0, 1fr) 44px; }
+  .setup-add.cols-contact input[type="email"] { grid-column: 1; grid-row: 2; }
+  .setup-now { display: none; }
+  .setup-title { flex: 1; }
+}
+.setup-add input, .setup-add select {
+  width: 100%; min-width: 0; min-height: 44px; padding: 7px 10px; border: 1px solid var(--input-border); border-radius: 8px;
+  background: var(--white); color: var(--ink); font-size: 15px;
+}
+.setup-add input:focus, .setup-add select:focus { border-color: var(--accent); }
+.setup-unit { position: relative; display: block; }
+.setup-unit > span { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); color: var(--accent-deep); font-weight: 700; }
+.setup-unit input { padding-right: 26px; text-align: right; }
+.setup-go {
+  display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0;
+  border: 0; border-radius: 10px; background: var(--accent); color: var(--white); cursor: pointer; transition: transform 0.12s, background 0.15s;
+}
+.setup-go:hover { background: var(--accent-deep); }
+.setup-go:active { transform: scale(0.94); }
+.setup-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px 12px; padding: 10px 14px 14px; }
+.setup-form-wide { grid-column: 1 / -1; }
+.setup-form .field > span { font-size: 12px; color: var(--muted); }
+.setup-form .field textarea { min-height: 60px; }
+/* iPhone and iPad draw month and date boxes wider than their column unless told not to. */
+@media (pointer: coarse) {
+  input[type="month"], input[type="date"] { -webkit-appearance: none; appearance: none; min-width: 0; max-width: 100%; text-align: left; }
+  input[type="month"]::-webkit-date-and-time-value, input[type="date"]::-webkit-date-and-time-value { text-align: left; }
+}
+
 /* Month picker that opens the month as soon as one is chosen */
 .month-jump {
   display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 6px 0 12px;
