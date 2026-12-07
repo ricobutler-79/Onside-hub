@@ -7,7 +7,7 @@ import { BackLink, Field, Flash, PageHeading, Panel, Pill, param, type PageProps
 import { requireFinance } from '@/lib/auth';
 import { formatDate, formatMonth, formatPounds } from '@/lib/labels';
 import {
-  COST_CATEGORIES, amountBasisLabels, costVisibilityLabels, formatBps, incomeBasisLabels, lastMonth, lossRuleLabels, statusPill,
+  COST_CATEGORIES, amountBasisLabels, costVisibilityLabels, formatBps, incomeBasisLabels, lastMonth, lossRuleLabels, moveMonth, statusPill,
 } from '@/lib/profit-share';
 import { standingBasisLabels } from '@/lib/profit-weeks';
 import type { ProfitAgreement, ProfitMonthTotals, ProfitRate, ProfitStandingCost, ProfitStatementRow, SchoolContact, Site } from '@/lib/types';
@@ -44,6 +44,7 @@ export default async function ProfitSitePage({ params, searchParams }: PageProps
   const months = (monthsResult.data ?? []) as ProfitMonthTotals[];
   const statements = (statementsResult.data ?? []) as ProfitStatementRow[];
   const base = `/${club.slug}/profit-share`;
+  const currentRate = rates[0];
   const open = param(query.open);   // which set-up section to show open after saving
   const hidden = (
     <>
@@ -96,7 +97,7 @@ export default async function ProfitSitePage({ params, searchParams }: PageProps
             <span className="setup-icon"><Percent size={18} aria-hidden="true" /></span>
             <span className="setup-title">School share</span>
             <span className="setup-now">
-              {rates.length === 0 ? <em>Not set</em> : <><strong>{formatBps(rates[0].school_share_bps)}</strong> from {formatMonth(rates[0].from_month)}</>}
+              {currentRate ? <><strong>{formatBps(currentRate.school_share_bps)}</strong> from {formatMonth(currentRate.from_month)}</> : <em>Not set</em>}
             </span>
             <ChevronDown className="setup-chevron" size={18} aria-hidden="true" />
           </summary>
@@ -116,7 +117,7 @@ export default async function ProfitSitePage({ params, searchParams }: PageProps
           </ul>
           <form className="setup-add cols-rate" action={addRate}>
             {hidden}
-            <input name="from_month" type="month" defaultValue={rates.length === 0 ? agreement?.starts_month.slice(0, 7) : new Date().toISOString().slice(0, 7)} aria-label="From month" required />
+            <input name="from_month" type="month" defaultValue={rates.length === 0 ? agreement?.starts_month.slice(0, 7) : moveMonth(lastMonth(), 1)} aria-label="From month" required />
             <span className="setup-unit"><input name="percent" inputMode="decimal" placeholder="25" maxLength={6} aria-label="School share percentage" required /><span aria-hidden="true">%</span></span>
             <button className="setup-go" type="submit" aria-label="Add rate"><Plus size={20} aria-hidden="true" /></button>
           </form>
