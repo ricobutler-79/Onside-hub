@@ -953,6 +953,20 @@ select tests.fails($$ select public.save_week_sales(brookhurst, '[{"week_start":
 select public.reopen_profit_month(pm_sep30) from ids;
 select public.save_week_sales(brookhurst, '[{"week_start":"2030-09-30","remove":true}]') from ids;
 select tests.equals($$ select count(*) from public.profit_lines where week_start = '2030-09-30' $$, 0, 'clearing a week removes its lines');
+-- the days a week actually traded decide the split (w/b 30 Sep 2030: Monday is September, the rest October)
+select public.save_week_sales(brookhurst, '[{"week_start":"2030-09-30","amount_pence":60000,"traded_days":[3,4,5]}]') from ids;
+select tests.equals($$ select count(*) from public.profit_lines l join public.profit_months m on m.id = l.month_id
+  where l.week_start = '2030-09-30' and m.month = '2030-10-01' and l.amount_pence = 60000 $$, 1,
+  'a week that only traded Wednesday to Friday belongs wholly to the month those days are in');
+select tests.equals($$ select count(*) from public.profit_lines where week_start = '2030-09-30' $$, 1, 'and is not split');
+select public.save_week_sales(brookhurst, '[{"week_start":"2030-09-30","amount_pence":60000,"traded_days":[1,2]}]') from ids;
+select tests.equals($$ select l.amount_pence from public.profit_lines l join public.profit_months m on m.id = l.month_id
+  where l.week_start = '2030-09-30' and m.month = '2030-09-01' $$, 30000, 'traded Monday and Tuesday: half each');
+select tests.fails($$ select public.save_week_sales(brookhurst, '[{"week_start":"2030-09-30","amount_pence":1,"traded_days":[6]}]') from ids $$,
+  'Monday to Friday');
+select public.save_week_sales(brookhurst, '[{"week_start":"2030-09-30","amount_pence":60000,"traded_days":null}]') from ids;
+select tests.equals($$ select l.amount_pence from public.profit_lines l join public.profit_months m on m.id = l.month_id
+  where l.week_start = '2030-09-30' and m.month = '2030-09-01' $$, 12000, 'clearing the days goes back to days open (1 of 5)');
 
 select tests.login(:recr);
 select tests.equals($$ select count(*) from public.profit_week_sales $$, 0, 'no finance, no weekly sales');

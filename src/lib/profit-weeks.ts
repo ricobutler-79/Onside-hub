@@ -98,6 +98,40 @@ export function readWeeklySales(text: string, year: number, firstWeek = 1): Past
   return [...weeks].map(([week_start, amount_pence]) => ({ week_start, amount_pence }));
 }
 
+const WEEKDAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday'];
+
+/** Does a paste look like the booking system's weekly report (day columns and a Totals row)? */
+export function looksLikeWeekReport(text: string): boolean {
+  const cells = text.split(/[\n\t]/).map((c) => c.trim().toLowerCase());
+  return cells.includes('totals') && cells.some((c) => WEEKDAYS.includes(c));
+}
+
+/**
+ * Reads one week's report as pasted from the booking system: day columns across the top, activities,
+ * then a "Totals" row with bookings per day and the gross. Returns the week's gross and the weekdays
+ * that traded (1 = Monday … 5 = Friday): a day with no bookings didn't trade. Nothing is worked out
+ * here beyond reading those cells.
+ */
+export function readWeekReport(text: string): { amount_pence: number; traded_days: number[] } | string {
+  const cells = text.replace(/\r/g, '').split(/[\n\t]/).map((c) => c.trim()).filter(Boolean);
+  const lower = cells.map((c) => c.toLowerCase());
+  const totals = lower.lastIndexOf('totals');
+  if (totals < 0) return 'That report has no “Totals” row. Copy the whole report, down to Totals.';
+  const days = [...new Set(lower.slice(0, totals).filter((c) => WEEKDAYS.includes(c)).map((c) => WEEKDAYS.indexOf(c) + 1))];
+  if (!days.length) return 'That report has no day columns (Monday to Friday).';
+
+  const after = cells.slice(totals + 1, totals + 2 + days.length);
+  const grossAt = after.findIndex((c) => c.startsWith('£') || c.startsWith('-£'));
+  const gross = grossAt < 0 ? null : parsePounds(after[grossAt]!);
+  if (gross === null) return 'Couldn’t find the gross total (like £2,060.00) on the Totals row.';
+  const counts = after.slice(0, grossAt);
+  if (counts.length !== days.length || counts.some((c) => !/^\d{1,6}$/.test(c))) {
+    return 'The Totals row should have one bookings figure for each day, then the gross.';
+  }
+  const traded = days.filter((_, i) => Number(counts[i]) > 0).sort();
+  return { amount_pence: gross, traded_days: traded.length ? traded : [...days].sort() };
+}
+
 export const standingBasisLabels = {
   fixed: 'A set amount each month',
   percent_of_staffing: '% of staff wages',
@@ -119,4 +153,6 @@ export type WeekPlanRow = {
   part_pence: number | null;
   overridden: boolean;
   month_status: 'draft' | 'ready' | 'published' | null;
+  /** Weekdays the week traded (1 = Monday), when finance or a pasted report said so. */
+  traded_days: number[] | null;
 };
