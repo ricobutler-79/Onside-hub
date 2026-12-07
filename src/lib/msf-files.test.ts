@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ledgerRows, statementTotals } from './msf.ts';
+import { ledgerRows, statementDates, statementTotals } from './msf.ts';
 import { statementFileName, statementPdf, statementWorkbook } from './msf-files.ts';
 import { fitText, textWidth } from './pdf.ts';
 import type { MsfLine, SalesLineRow } from './types.ts';
@@ -47,4 +47,9 @@ test('text is measured and shortened to fit', () => {
   assert.ok(textWidth('£1,234.56', 'regular', 10) > 30);
   const cut = fitText('A very long customer name that will not fit', 'bold', 8, 60);
   assert.ok(cut.endsWith('…') && textWidth(cut, 'bold', 8) <= 60);
+});
+
+test('statements are issued on the 1st of the next month and due on the 15th', () => {
+  assert.deepEqual(statementDates('2026-11'), { issuedOn: '2026-12-01', dueOn: '2026-12-15' });
+  assert.deepEqual(statementDates('2026-12'), { issuedOn: '2027-01-01', dueOn: '2027-01-15' });
 });

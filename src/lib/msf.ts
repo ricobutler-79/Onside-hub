@@ -6,12 +6,12 @@ import type { MsfLine, SalesLineRow } from './types.ts';
 /** A setting's dates: lines outside them don't count (as in msf_lines). */
 export type SettingWindow = { starts_on: string | null; ends_on: string | null };
 
-/** Issued on the 1st of the following month, due by the end of that month (as in v1). */
+/** Issued on the 1st of the following month, due by the 15th of that month. */
 export function statementDates(month: string) {
   const [year, m] = month.split('-').map(Number) as [number, number];
   return {
     issuedOn: new Date(Date.UTC(year, m, 1)).toISOString().slice(0, 10),
-    dueOn: new Date(Date.UTC(year, m + 1, 0)).toISOString().slice(0, 10),
+    dueOn: new Date(Date.UTC(year, m, 15)).toISOString().slice(0, 10),
   };
 }
 
