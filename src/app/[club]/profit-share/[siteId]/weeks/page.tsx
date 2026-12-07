@@ -42,7 +42,9 @@ export default async function WeeklySalesPage({ params, searchParams }: PageProp
   const firstEmpty = plan.find((r) => r.week_pence == null);
   // every week of the year once, by its Monday, for choosing where a paste goes
   const weeks = [...new Map(plan.map((r) => [r.week_start, r])).values()];
-  const weekDates = (monday: string) => `${shortRange(monday, fridayOf(monday))} ${fridayOf(monday).slice(0, 4)}`;
+  // "7/9 to 11/9/26": the week as finance write it, Monday to Friday
+  const slash = (day: string) => `${Number(day.slice(8, 10))}/${Number(day.slice(5, 7))}`;
+  const weekDates = (monday: string) => `${slash(monday)} to ${slash(fridayOf(monday))}/${fridayOf(monday).slice(2, 4)}`;
   const total = plan.reduce((n, r) => n + Number(r.part_pence ?? 0), 0);
   const splitWeeks = new Set(plan.filter((r) => r.is_split).map((r) => r.week_start)).size;
 
@@ -68,7 +70,7 @@ export default async function WeeklySalesPage({ params, searchParams }: PageProp
         <div className="stat"><span>Sales this year</span><strong>{formatPounds(total)}</strong><small>1 Sep {year} to 31 Aug {year + 1}</small></div>
         <div className="stat"><span>Weeks entered</span><strong>{entered.size} of {weeksInYear(year)}</strong></div>
         <div className="stat"><span>Split weeks</span><strong>{splitWeeks}</strong><small>Shared between two months</small></div>
-        <div className="stat"><span>Next to enter</span><strong>{firstEmpty ? weekDates(firstEmpty.week_start).slice(0, -5) : 'All in'}</strong>
+        <div className="stat"><span>Next to enter</span><strong>{firstEmpty ? weekDates(firstEmpty.week_start) : 'All in'}</strong>
           {firstEmpty && <small>Week {firstEmpty.week_no}</small>}</div>
       </div>
 
