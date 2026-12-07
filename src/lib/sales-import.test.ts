@@ -132,8 +132,7 @@ test('rows must add up to the Sum and Total lines', () => {
   assert.throws(() => readTransactions(currentExport.replace(/Sum.*\n/, '').replace(/Total.*\n/, '')), /Sum and Total/);
 });
 
-test('says which export it is when the wrong one is pasted', () => {
-  assert.throws(() => readTransactions('Booking ref\tName\tTotal\tDiscount\tPayment type\tCancelled\trefunded\tCreated\n1\ta\tb\t1\t0\t\t\t\t01-11-2026'), /orders table/);
+test('says what to paste when it can’t tell what was pasted', () => {
   assert.throws(() => readTransactions('just some text'), /starting with its headings/);
 });
 
@@ -165,6 +164,7 @@ const invoiceList = [
 test('reads the second booking system’s list, working out In and Out from its Totals', () => {
   const result = readTransactions(invoiceList);
   assert.equal(result.month, '2026-11');
+  assert.equal(result.basis, 'ledger');
   assert.equal(result.summary.transactionCount, 4);
   assert.equal(result.summary.paymentsPence, 158550);
   assert.equal(result.summary.refundPence, 1475);
@@ -182,4 +182,28 @@ test('the second list must add up and include its Totals', () => {
   assert.throws(() => readTransactions(invoiceList.replace(/Totals[\s\S]*$/, '')), /Totals line/);
   assert.throws(() => readTransactions(invoiceList.replace('1570.75', '1500')), /net figure/);
   assert.throws(() => readTransactions(invoiceList.replace('2\t01/11/2026', '2\t01/12/2026')), /different month/);
+});
+
+// Back-up: the orders table pasted on its own.
+const ordersOnly = [
+  'Booking ref\tName\tTotal\tDiscount\tPayment type\tCancelled\trefunded\tCreated\t',
+  ' 109\t1bc0ae96...\tParent A\t9.5\t0\tStripe\t\t\t19-11-2026\t',
+  ' 106\t7ebaaf82...\tParent B\t19\t0\t\t\t\t16-11-2026\t',
+  ' 103\t791d19a4...\tParent C\t47.5\t0\tStripe\t\t\t12-11-2026\t',
+].join('\n');
+
+test('reads the orders table on its own as a back-up, on the orders basis', () => {
+  const result = readTransactions(ordersOnly);
+  assert.equal(result.month, '2026-11');
+  assert.equal(result.basis, 'orders');
+  assert.deepEqual(result.summary, { transactionCount: 3, orderCount: 3, paymentsPence: 7600, refundCount: 0, refundPence: 0, netPence: 7600 });
+  assert.deepEqual(result.lines[1], {
+    kind: 'order', entry_id: null, order_no: 106, reference: '7ebaaf82...', customer: 'Parent B',
+    payment_method: 'Not stated', occurred_on: '2026-11-16', amount_pence: 1900,
+  });
+});
+
+test('an order with no Created date, or in another month, stops the back-up import', () => {
+  assert.throws(() => readTransactions(`${ordersOnly}\n 94\t858b76c0...\tParent D\t57\t0\tStripe`), /Check order sales line 5/);
+  assert.throws(() => readTransactions(`${ordersOnly}\n 90\t00000000...\tParent E\t57\t0\tStripe\t\t\t30-10-2026\t`), /outside the selected month/);
 });

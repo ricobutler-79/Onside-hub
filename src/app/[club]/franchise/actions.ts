@@ -160,10 +160,10 @@ export async function importSales(previous: ImportState, form: FormData): Promis
     p_setting: input.setting_id,
     p_month: `${parsed.month}-01`,
     p_lines: parsed.lines,
-    p_orders_source: '',
-    p_ledger_source: input.transactions,
+    p_orders_source: parsed.basis === 'orders' ? input.transactions : '',
+    p_ledger_source: parsed.basis === 'ledger' ? input.transactions : '',
     p_replace: input.replace === 'on',
-    p_basis: 'ledger',
+    p_basis: parsed.basis,
   });
   if (error) return { error: friendlyError(error), attempt, values };
 
