@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { Building2, Check, ChevronLeft, ChevronRight, School, Upload } from 'lucide-react';
+import { Building2, CalendarDays, Check, ChevronLeft, ChevronRight, School, Upload } from 'lucide-react';
 import { HubShell } from '@/components/hub-shell';
 import { BackLink, PageHeading, param, type PageProps } from '@/components/ui';
 import { requireFinance } from '@/lib/auth';
@@ -50,12 +50,22 @@ export default async function ImportPage({ params, searchParams }: PageProps<{ c
   return (
     <HubShell club={club} role={role} email={email} finance={finance} operations={operations} section="franchise">
       <BackLink href={`${base}?month=${month}`}>Franchises</BackLink>
-      <PageHeading tone="neutral" eyebrow="Finance" title="Import sales"
-        description="Choose the franchise, then the setting, then paste. The management fee is charged on net income: payments in, minus refunds.">
-        <Link className="button secondary" href={href({ ...here, month: moveMonth(month, -1) })} aria-label="Previous month"><ChevronLeft size={16} aria-hidden="true" /></Link>
-        <Link className="button secondary" href={href({ ...here, month: moveMonth(month, 1) })} aria-label="Next month"><ChevronRight size={16} aria-hidden="true" /></Link>
-      </PageHeading>
-      <p className="fd-scope">Ticks show what is already imported for {formatMonth(month)}</p>
+      <PageHeading tone="neutral" eyebrow="Finance" title={`Import sales · ${formatMonth(month)}`}
+        description="Choose the franchise, then the setting, then paste. The management fee is charged on net income: payments in, minus refunds." />
+
+      <div className="imp-month">
+        <Link className="imp-month-step" href={href({ ...here, month: moveMonth(month, -1) })} aria-label={`Previous month, ${formatMonth(moveMonth(month, -1))}`} scroll={false}>
+          <ChevronLeft size={20} aria-hidden="true" />
+        </Link>
+        <div>
+          <span><CalendarDays size={14} aria-hidden="true" /> Month you are importing</span>
+          <strong>{formatMonth(month)}</strong>
+        </div>
+        <Link className="imp-month-step" href={href({ ...here, month: moveMonth(month, 1) })} aria-label={`Next month, ${formatMonth(moveMonth(month, 1))}`} scroll={false}>
+          <ChevronRight size={20} aria-hidden="true" />
+        </Link>
+        <p>Ticks below show what is already in for this month. The rows you paste must be dated in {formatMonth(month)}.</p>
+      </div>
 
       {franchises.length === 0 || settings.length === 0 ? (
         <p className="empty">Add franchises and settings first, under Rates &amp; settings.</p>
@@ -110,7 +120,7 @@ export default async function ImportPage({ params, searchParams }: PageProps<{ c
 
           {franchise && setting && (
             <section className="imp-step">
-              <h2 className="imp-step-title"><span>3</span> Paste the sales for {setting.name}</h2>
+              <h2 className="imp-step-title"><span>3</span> Paste {formatMonth(month)} sales for {setting.name}</h2>
               <div className="panel">
                 {already && (
                   <p className="callout warn imp-step-note">
@@ -118,7 +128,7 @@ export default async function ImportPage({ params, searchParams }: PageProps<{ c
                     <Link href={`${base}/months/${already.sales_month_id}`}>Open it</Link>, or tick “Replace” below to import it again.
                   </p>
                 )}
-                <ImportForm key={setting.id} club={club.slug} settingId={setting.id} />
+                <ImportForm key={`${setting.id}${month}`} club={club.slug} settingId={setting.id} month={month} monthLabel={formatMonth(month)} />
               </div>
             </section>
           )}
