@@ -2,10 +2,10 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { HubShell } from '@/components/hub-shell';
-import { BackLink, Field, Flash, Pill, param, type PageProps } from '@/components/ui';
+import { BackLink, Field, Flash, PageHeading, Pill, param, type PageProps } from '@/components/ui';
 import { requireFinance } from '@/lib/auth';
 import { formatMonth, formatPounds } from '@/lib/labels';
-import { statusPill } from '@/lib/profit-share';
+import { MONTH, moveMonth, statusPill } from '@/lib/profit-share';
 import { fridayOf, profitYear, weeksInYear, type WeekPlanRow } from '@/lib/profit-weeks';
 import { saveWeek, saveWeeklySales } from '../../actions';
 
@@ -31,15 +31,20 @@ export default async function WeeklySalesPage({ params, searchParams }: PageProp
   if (!site) notFound();
 
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London' }).format(new Date());
-  const wanted = Number(param(query.year));
-  const year = Number.isInteger(wanted) && wanted >= 2000 && wanted <= 2100 ? wanted : profitYear(today);
+  // One month at a time. ?month=2026-09 picks it; otherwise the month of the next week to enter.
+  const asked = param(query.month);
+  const askedMonth = asked && MONTH.test(asked) && Number(asked.slice(0, 4)) >= 2001 && Number(asked.slice(0, 4)) <= 2099 ? asked : null;
+  const year = profitYear(`${askedMonth ?? today.slice(0, 7)}-01`);
 
   // The plan, the split of each week between months and every amount come from the database.
   const { data: planRows } = await supabase.rpc('profit_week_plan', { p_site: site.id, p_year: year });
   const plan = (planRows ?? []) as WeekPlanRow[];
   const months = [...new Set(plan.map((r) => r.month))];
   const entered = new Set(plan.filter((r) => r.week_pence != null).map((r) => r.week_start));
-  const firstEmpty = plan.find((r) => r.week_pence == null);
+  const month = askedMonth ?? (plan.find((r) => r.week_pence == null)?.month ?? `${today.slice(0, 7)}-01`).slice(0, 7);
+  const monthRows = plan.filter((r) => r.month.slice(0, 7) === month);
+  // the paste box starts on this month's next week without sales, or the year's
+  const firstEmpty = monthRows.find((r) => r.week_pence == null) ?? plan.find((r) => r.week_pence == null);
   // every week of the year once, by its Monday, for choosing where a paste goes
   const weeks = [...new Map(plan.map((r) => [r.week_start, r])).values()];
   // "7/9 to 11/9/26": the week as finance write it, Monday to Friday
@@ -54,6 +59,7 @@ export default async function WeeklySalesPage({ params, searchParams }: PageProp
       <input type="hidden" name="club" value={club.slug} />
       <input type="hidden" name="site_id" value={site.id} />
       <input type="hidden" name="year" value={year} />
+      <input type="hidden" name="month" value={month} />
     </>
   );
 
@@ -99,24 +105,31 @@ export default async function WeeklySalesPage({ params, searchParams }: PageProp
       <BackLink href={base}>{site.name}</BackLink>
       <Flash notice={param(query.notice)} error={param(query.error)} />
 
+      <PageHeading eyebrow={`Profit share · weekly sales ${year}/${String(year + 1).slice(2)}`} title={formatMonth(month)}>
+        <Link className="button secondary" href={`?month=${moveMonth(month, -1)}`} aria-label={`Previous month, ${formatMonth(moveMonth(month, -1))}`}><ChevronLeft size={16} aria-hidden="true" /></Link>
+        <form className="ws-jump">
+          <label className="visually-hidden" htmlFor="ws-month">Month</label>
+          <input id="ws-month" name="month" type="month" defaultValue={month} key={month} required />
+          <button className="button secondary" type="submit">Go</button>
+        </form>
+        <Link className="button secondary" href={`?month=${moveMonth(month, 1)}`} aria-label={`Next month, ${formatMonth(moveMonth(month, 1))}`}><ChevronRight size={16} aria-hidden="true" /></Link>
+      </PageHeading>
+
       <div className="ws">
-        <header className="ws-hero">
-          <div className="ws-hero-title">
-            <img src="/brand/onside-coaching-reverse.png" alt="" width={2048} height={884} />
-            <span>Profit share · {site.name}</span>
-            <h1>Weekly sales {year}/{String(year + 1).slice(2)}</h1>
-          </div>
-          <div className="ws-hero-figure">
-            <span>Sales this year</span>
-            <strong>{formatPounds(total)}</strong>
-            <meter min={0} max={weeksInYear(year)} value={entered.size} aria-label="Weeks entered" />
-            <small>{entered.size} of {weeksInYear(year)} weeks in · {splitWeeks} split between months</small>
-          </div>
-          <nav className="ws-years" aria-label="Year">
-            <Link href={`?year=${year - 1}`} aria-label="Previous year"><ChevronLeft size={18} aria-hidden="true" /></Link>
-            <Link href={`?year=${year + 1}`} aria-label="Next year"><ChevronRight size={18} aria-hidden="true" /></Link>
-          </nav>
-        </header>
+        <nav className="ws-strip" aria-label="Months this year">
+          {months.map((m) => {
+            const rows = plan.filter((r) => r.month === m);
+            const done = rows.filter((r) => r.part_pence != null).length;
+            return (
+              <Link key={m} href={`?month=${m.slice(0, 7)}`} aria-current={m.slice(0, 7) === month ? 'page' : undefined}
+                className={done === rows.length ? 'is-complete' : done > 0 ? 'is-started' : undefined}>
+                <span>{formatMonth(m).slice(0, 3)}</span>
+                <small>{done}/{rows.length}</small>
+              </Link>
+            );
+          })}
+          <span className="ws-strip-total">Year so far <strong>{formatPounds(total)}</strong> · {entered.size} of {weeksInYear(year)} weeks</span>
+        </nav>
 
         {next && (
           <form className="ws-next" action={saveWeeklySales}>
@@ -150,49 +163,54 @@ export default async function WeeklySalesPage({ params, searchParams }: PageProp
           </form>
         )}
 
-        <div className="ws-months">
-          {months.map((month) => {
-            const rows = plan.filter((r) => r.month === month);
-            const status = rows[0]?.month_status ?? null;
-            const locked = status === 'ready' || status === 'published';
-            const monthTotal = rows.reduce((n, r) => n + Number(r.part_pence ?? 0), 0);
-            const done = rows.filter((r) => r.part_pence != null).length;
-            return (
-              <section key={month} className={`ws-month${done === rows.length ? ' is-complete' : ''}`}>
-                <header>
-                  <h2>{status
-                    ? <Link href={`${base}/${month.slice(0, 7)}`}>{formatMonth(month)}</Link>
-                    : formatMonth(month)}</h2>
-                  {status && status !== 'draft' && <Pill tone={statusPill[status].tone}>{statusPill[status].label}</Pill>}
-                  <strong>{formatPounds(monthTotal)}</strong>
-                  <small>{done} of {rows.length} weeks</small>
-                </header>
-                {rows.map((r) => {
-                  const firstPart = r.is_split && r.month.slice(0, 7) === r.week_start.slice(0, 7);
-                  const line = (
-                    <>
-                      <span className="ws-no">{r.week_no}</span>
-                      <span className="ws-dates">
-                        {shortRange(r.part_from, r.part_to)}
-                        {r.is_split && <small>{r.overridden ? 'Part week · your split' : `Part week · ${r.weight} of ${r.week_weight} days`}</small>}
-                      </span>
-                      <span className="ws-amount">{r.part_pence == null ? '—' : formatPounds(r.part_pence)}</span>
-                    </>
-                  );
-                  return locked ? (
-                    <div key={r.week_start} className="ws-week"><div className="ws-line">{line}</div></div>
-                  ) : (
-                    <details key={r.week_start} className={`ws-week${r.part_pence == null ? ' is-empty' : ''}`}>
-                      <summary className="ws-line">{line}<span className="ws-go">{r.week_pence == null ? 'Enter' : 'Edit'}</span></summary>
-                      {weekForm(r, firstPart)}
-                    </details>
-                  );
-                })}
-                {locked && <p className="ws-locked">Reopen {formatMonth(month)} to change its weeks.</p>}
-              </section>
-            );
-          })}
-        </div>
+        {(() => {
+          const rows = monthRows;
+          const status = rows[0]?.month_status ?? null;
+          const locked = status === 'ready' || status === 'published';
+          const monthTotal = rows.reduce((n, r) => n + Number(r.part_pence ?? 0), 0);
+          const done = rows.filter((r) => r.part_pence != null).length;
+          return (
+            <section className={`ws-month${done === rows.length && rows.length > 0 ? ' is-complete' : ''}`}>
+              <header>
+                <h2>{formatMonth(month)}</h2>
+                {status && status !== 'draft' && <Pill tone={statusPill[status].tone}>{statusPill[status].label}</Pill>}
+                <strong>{formatPounds(monthTotal)}</strong>
+                <small>{done} of {rows.length} weeks in{splitWeeks > 0 && rows.some((r) => r.is_split) ? ' · part weeks are shared with the month next door' : ''}</small>
+              </header>
+              {rows.map((r) => {
+                const firstPart = r.is_split && r.month.slice(0, 7) === r.week_start.slice(0, 7);
+                const line = (
+                  <>
+                    <span className="ws-no">{r.week_no}</span>
+                    <span className="ws-dates">
+                      {shortRange(r.part_from, r.part_to)}
+                      {r.is_split && (
+                        <small>
+                          {r.overridden ? 'Part week · your split' : `Part week · ${r.weight} of ${r.week_weight} days`}
+                          {r.week_pence != null && ` · whole week ${formatPounds(r.week_pence)}`}
+                        </small>
+                      )}
+                    </span>
+                    <span className="ws-amount">{r.part_pence == null ? '—' : formatPounds(r.part_pence)}</span>
+                  </>
+                );
+                return locked ? (
+                  <div key={r.week_start} className="ws-week"><div className="ws-line">{line}</div></div>
+                ) : (
+                  <details key={r.week_start} className={`ws-week${r.part_pence == null ? ' is-empty' : ''}`}>
+                    <summary className="ws-line">{line}<span className="ws-go">{r.week_pence == null ? 'Enter' : 'Edit'}</span></summary>
+                    {weekForm(r, firstPart)}
+                  </details>
+                );
+              })}
+              {rows.length === 0 && <p className="ws-locked">No weeks in this month.</p>}
+              {locked && <p className="ws-locked">Reopen {formatMonth(month)} to change its weeks.</p>}
+              {status && (
+                <p className="ws-locked"><Link href={`${base}/${month}`}>Open {formatMonth(month)}’s costs and statement</Link></p>
+              )}
+            </section>
+          );
+        })()}
       </div>
     </HubShell>
   );

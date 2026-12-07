@@ -682,29 +682,23 @@ a.summary-tile:hover { box-shadow: 0 6px 18px #22262f14; }
 }
 @media (prefers-reduced-motion: reduce) { .rc-card-frame::after { animation: none; display: none; } .rc-deck { scroll-behavior: auto; } }
 
-/* Profit share weekly sales: branded header, one focused paste box, compact month ledgers. */
+/* Profit share weekly sales, one month at a time: month strip, one focused paste box, a compact ledger. */
 .ws { display: grid; gap: 14px; margin-top: 8px; font-variant-numeric: tabular-nums; }
-.ws-hero {
-  position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: end; gap: 12px 28px;
-  padding: 22px 24px 20px 28px; overflow: hidden; border-radius: 14px; color: #fff;
-  background: radial-gradient(90% 140% at 100% 0%, #d21e3338 0%, transparent 60%), linear-gradient(135deg, #17181b 0%, var(--charcoal) 70%, #34353b 100%);
-  box-shadow: 0 14px 30px #1718211f;
+.ws-jump { display: flex; align-items: stretch; align-self: stretch; gap: 6px; }
+.ws-jump input { min-height: 44px; }
+.ws-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.ws-strip a {
+  display: grid; justify-items: center; min-width: 50px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--white); color: var(--ink); text-decoration: none; line-height: 1.2;
 }
-.ws-hero::before { content: ''; position: absolute; inset: 0 auto 0 0; width: 6px; background: var(--red); }
-.ws-hero-title img { display: block; width: auto; height: 26px; margin-bottom: 14px; }
-.ws-hero-title span { color: #ff9aa6; font-size: 11px; font-weight: 700; letter-spacing: 1.6px; text-transform: uppercase; }
-.ws-hero-title h1 { margin: 2px 0 0; color: #fff; font-family: var(--display); font-weight: 600; font-size: 32px; line-height: 1.05; }
-.ws-hero-figure { display: grid; justify-items: end; gap: 2px; text-align: right; }
-.ws-hero-figure span { color: #c9cad0; font-size: 11px; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase; }
-.ws-hero-figure strong { font-family: var(--display); font-weight: 600; font-size: 38px; line-height: 1; }
-.ws-hero-figure meter { width: 220px; max-width: 100%; height: 6px; margin-top: 8px; }
-.ws-hero-figure meter::-webkit-meter-bar { height: 6px; background: #ffffff26; border: 0; border-radius: 3px; }
-.ws-hero-figure meter::-webkit-meter-optimum-value { background: var(--red); border-radius: 3px; }
-.ws-hero-figure meter::-moz-meter-bar { background: var(--red); border-radius: 3px; }
-.ws-hero-figure small { color: #c9cad0; font-size: 12px; }
-.ws-years { display: flex; gap: 6px; }
-.ws-years a { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; color: #fff; background: #ffffff1a; }
-.ws-years a:hover { background: var(--red); }
+.ws-strip a span { font-family: var(--display); font-weight: 600; font-size: 15px; }
+.ws-strip a small { color: var(--muted); font-size: 11px; }
+.ws-strip a.is-started { border-bottom: 3px solid var(--warn); }
+.ws-strip a.is-complete { border-bottom: 3px solid #3fa97b; }
+.ws-strip a[aria-current] { background: var(--charcoal); border-color: var(--charcoal); color: #fff; }
+.ws-strip a[aria-current] small { color: #c9cad0; }
+.ws-strip-total { margin-left: auto; color: var(--muted); font-size: 13px; }
+.ws-strip-total strong { color: var(--ink); }
 
 .ws-next {
   display: grid; gap: 10px; padding: 14px 16px; background: var(--white);
@@ -719,7 +713,6 @@ a.summary-tile:hover { box-shadow: 0 6px 18px #22262f14; }
 .ws-next-foot summary { padding: 11px 0; cursor: pointer; font-weight: 600; }
 .ws-next-foot p { margin: 0 0 4px; }
 
-.ws-months { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 12px; align-items: start; }
 .ws-month { overflow: hidden; background: var(--white); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); }
 .ws-month > header {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 0 10px;
@@ -763,11 +756,7 @@ summary.ws-line:hover, .ws-week[open] > summary { background: #f7f7f9; }
 .ws-days input:focus-visible + span { outline: var(--focus); outline-offset: 2px; }
 .ws-locked { margin: 0; padding: 8px 14px; border-top: 1px solid #eff0f3; color: var(--muted); font-size: 12px; }
 @media (max-width: 700px) {
-  .ws-hero { grid-template-columns: minmax(0, 1fr) auto; padding: 18px 16px 16px 22px; }
-  .ws-hero-title h1 { font-size: 26px; }
-  .ws-hero-figure { grid-column: 1 / -1; grid-row: 2; justify-items: start; text-align: left; }
-  .ws-hero-figure strong { font-size: 32px; }
-  .ws-years { grid-column: 2; grid-row: 1; align-self: start; }
+  .ws-strip-total { flex: 1 1 100%; margin-left: 0; }
 }
 
 /* Franchise dashboard: filters, totals tiles, month by month, statements list. */
