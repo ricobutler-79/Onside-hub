@@ -1,3 +1,4 @@
+import { FileDown, FileSpreadsheet } from 'lucide-react';
 import { notFound } from 'next/navigation';
 import { HubShell } from '@/components/hub-shell';
 import { MsfStatement, type SettingWindow } from '@/components/msf-statement';
@@ -27,7 +28,11 @@ export default async function SettingStatementPage({ params }: PageProps<{ club:
     <HubShell club={club} role={role} email={email} finance={finance} operations={operations} section="franchise">
       <div className="msf-toolbar no-print">
         <BackLink href={analysis}>{summary.setting_name} · sales and refunds</BackLink>
-        <PrintButton label="Print or save as PDF" />
+        <div className="button-row">
+          <a className="button accent small" href={`${analysis}/statement/download?format=pdf`} download><FileDown size={14} aria-hidden="true" /> Download PDF</a>
+          <a className="button secondary small" href={`${analysis}/statement/download?format=xlsx`} download><FileSpreadsheet size={14} aria-hidden="true" /> Download Excel</a>
+          <PrintButton label="Print" />
+        </div>
       </div>
       <MsfStatement
         clubName={club.name}

@@ -1,3 +1,4 @@
+import { FileDown, FileSpreadsheet } from 'lucide-react';
 import { notFound } from 'next/navigation';
 import { HubShell } from '@/components/hub-shell';
 import { MsfStatement } from '@/components/msf-statement';
@@ -45,7 +46,11 @@ export default async function StatementPage({ params, searchParams }: PageProps<
     <HubShell club={club} role={role} email={email} finance={finance} operations={operations} section="franchise">
       <div className="msf-toolbar no-print">
         <BackLink href={`/${club.slug}/franchise?month=${month}`}>Franchises</BackLink>
-        <PrintButton label="Print or save as PDF" />
+        <div className="button-row">
+          <a className="button accent small" href={`/${club.slug}/franchise/statement/${franchise.id}/download?month=${month}&format=pdf`} download><FileDown size={14} aria-hidden="true" /> Download PDF</a>
+          <a className="button secondary small" href={`/${club.slug}/franchise/statement/${franchise.id}/download?month=${month}&format=xlsx`} download><FileSpreadsheet size={14} aria-hidden="true" /> Download Excel</a>
+          <PrintButton label="Print" />
+        </div>
       </div>
       <MsfStatement clubName={club.name} franchiseName={franchise.name} month={month} lines={lines} transactions={transactions} windows={windows}
         trailHref={(monthId, orderNo) => `/${club.slug}/franchise/months/${monthId}?view=all&q=${orderNo}`} />
