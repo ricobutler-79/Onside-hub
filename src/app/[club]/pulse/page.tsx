@@ -41,7 +41,6 @@ export default async function PulsePage({ params, searchParams }: PageProps<{ cl
     const rows = all.filter((t) => t.week_start === w);
     return { week: w, bookings: sum(rows, 'bookings'), gross: sum(rows, 'gross_pence'), reports: rows.length };
   });
-  const maxBookings = Math.max(1, ...trend.map((t) => t.bookings));
   const base = `/${club.slug}/pulse`;
 
   // Headline comparisons with the week before, and the filter chosen for the site list.
@@ -79,7 +78,7 @@ export default async function PulsePage({ params, searchParams }: PageProps<{ cl
         <div className="stat"><span>Sites reported</span><strong>{thisWeek.length} of {sites.length}</strong><small>{toImport > 0 ? <Link href={`?week=${week}&show=import`}>{toImport} to import</Link> : 'All in'}</small></div>
       </div>
 
-      <div className="grid-sidebar">
+      <div>
         <Panel title="Sites this week">
           {sites.length === 0 ? (
             <p className="empty">Add your sites first (Sites, in the menu).</p>
@@ -123,22 +122,6 @@ export default async function PulsePage({ params, searchParams }: PageProps<{ cl
               )}
             </>
           )}
-        </Panel>
-
-        <Panel title="Last 8 weeks" description="All sites">
-          <table className="table">
-            <tbody>
-              {trend.map((t) => (
-                <tr key={t.week}>
-                  <td>
-                    <Link href={`?week=${t.week}`} aria-current={t.week === week ? 'true' : undefined}>{formatDate(t.week)}{t.week === week && ' · showing'}</Link>
-                    <small>{t.reports} report{t.reports === 1 ? '' : 's'} · {formatPounds(t.gross)}</small>
-                  </td>
-                  <td><meter className="progress" min={0} max={maxBookings} value={t.bookings} /> {t.bookings}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
         </Panel>
       </div>
     </HubShell>
