@@ -761,7 +761,7 @@ summary.ws-line:hover, .ws-week[open] > summary { background: #f7f7f9; }
 
 /* Franchise dashboard: filters, totals tiles, month by month, statements list. */
 .fd-filters {
-  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) auto; align-items: end; gap: 10px 14px;
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: end; gap: 10px 14px;
   margin-bottom: 10px; padding: 14px 16px; background: var(--white); border: 1px solid var(--line); border-radius: var(--radius);
 }
 .fd-filters .field { margin: 0; }
