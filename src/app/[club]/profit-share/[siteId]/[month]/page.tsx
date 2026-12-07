@@ -1,8 +1,8 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { CalendarDays, Check, ChevronLeft, ChevronRight, Copy, Pencil, Plus, Receipt, TrendingUp, X } from 'lucide-react';
 import { HubShell } from '@/components/hub-shell';
-import { BackLink, Field, Flash, PageHeading, Panel, Pill, param, type PageProps } from '@/components/ui';
+import { BackLink, Flash, PageHeading, Panel, Pill, param, type PageProps } from '@/components/ui';
 import { requireFinance } from '@/lib/auth';
 import { formatDate, formatDateTime, formatMonth, formatPounds } from '@/lib/labels';
 import { COST_CATEGORIES, MONTH, formatBps, moveMonth, statusPill } from '@/lib/profit-share';
@@ -86,41 +86,50 @@ export default async function ProfitMonthPage({ params, searchParams }: PageProp
     totals.income_lines === 0 && 'Add the month’s income (enter £0.00 for a month with none).',
   ].filter(Boolean) as string[];
 
-  const lineTable = (rows: ProfitLine[], kind: 'income' | 'cost') =>
+  // Bar lengths only: every figure shown comes from profit_month_totals.
+  const scale = Math.max(totals.income_pence, totals.cost_pence, 1);
+  const loss = totals.profit_pence < 0;
+  const checks = [
+    { ok: Boolean(totals.loss_rule), text: 'Agreement set up for this site' },
+    { ok: totals.school_share_bps != null, text: 'School’s percentage for this month' },
+    { ok: !(totals.starts_month && totals.starts_month > totals.month), text: 'Month is within the agreement' },
+    { ok: totals.income_lines > 0, text: 'Income added (£0.00 counts)' },
+  ];
+
+  const lineList = (rows: ProfitLine[], kind: 'income' | 'cost') =>
     rows.length === 0 ? (
-      <p className="empty">{kind === 'income' ? 'No income yet.' : 'No costs yet.'}</p>
+      <p className="ps-empty">{kind === 'income' ? 'No income yet. Add weekly sales or a line below.' : 'No costs yet. Add a line below or copy last month’s recurring costs.'}</p>
     ) : (
-      <table className="table">
-        <tbody>
-          {rows.map((l) => (
-            <tr key={l.id}>
-              <td>
-                {l.description}
-                <small>
-                  {[kind === 'cost' && l.category, !l.week_start && l.line_date && formatDate(l.line_date), l.recurring && 'Recurring',
-                    l.week_start && 'Weekly sales', l.standing_id && 'Standing cost'].filter(Boolean).join(' · ')}
-                </small>
-              </td>
-              <td>{formatPounds(l.amount_pence)}</td>
-              {draft && (
-                <td>
-                  {l.week_start ? (
-                    <Link className="small" href={`${base}/${site.id}/weeks`}>Change</Link>
-                  ) : l.standing_id ? (
-                    <Link className="small" href={`${base}/${site.id}`}>Change</Link>
-                  ) : (
-                    <form action={deleteLine}>
-                      {hidden}
-                      <input type="hidden" name="line_id" value={l.id} />
-                      <button className="button secondary small" type="submit" aria-label={`Remove ${l.description}`}>Remove</button>
-                    </form>
-                  )}
-                </td>
-              )}
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <ul className="ps-lines">
+        {rows.map((l) => (
+          <li key={l.id} className={l.week_start || l.standing_id ? 'is-auto' : undefined}>
+            <span className="ps-line-what">
+              <strong>{l.description}</strong>
+              <small>
+                {kind === 'cost' && <span className="ps-tag">{l.category}</span>}
+                {[!l.week_start && l.line_date && formatDate(l.line_date), l.recurring && 'Recurring',
+                  l.week_start && 'Weekly sales', l.standing_id && 'Standing cost'].filter(Boolean).join(' · ')}
+              </small>
+            </span>
+            <span className="ps-line-amount">{formatPounds(l.amount_pence)}</span>
+            {draft && (
+              <span className="ps-line-action">
+                {l.week_start ? (
+                  <Link href={`${base}/${site.id}/weeks`} aria-label={`Change ${l.description}`}><Pencil size={15} aria-hidden="true" /></Link>
+                ) : l.standing_id ? (
+                  <Link href={`${base}/${site.id}`} aria-label={`Change ${l.description}`}><Pencil size={15} aria-hidden="true" /></Link>
+                ) : (
+                  <form action={deleteLine}>
+                    {hidden}
+                    <input type="hidden" name="line_id" value={l.id} />
+                    <button type="submit" aria-label={`Remove ${l.description}`}><X size={16} aria-hidden="true" /></button>
+                  </form>
+                )}
+              </span>
+            )}
+          </li>
+        ))}
+      </ul>
     );
 
   return (
@@ -132,120 +141,141 @@ export default async function ProfitMonthPage({ params, searchParams }: PageProp
       </PageHeading>
       <Flash notice={param(query.notice)} error={param(query.error)} />
 
-      <div className="stat-row spaced">
-        <div className="stat"><span>Income</span><strong>{formatPounds(totals.income_pence)}</strong></div>
-        <div className="stat"><span>Costs</span><strong>{formatPounds(totals.cost_pence)}</strong></div>
-        <div className="stat"><span>Profit</span><strong>{formatPounds(totals.profit_pence)}</strong></div>
-        <div className="stat">
-          <span>School share</span><strong>{formatPounds(totals.school_share_pence)}</strong>
-          <small>{formatBps(totals.school_share_bps)} of {formatPounds(totals.share_base_pence)}</small>
-        </div>
-      </div>
-
-      <div className="grid-sidebar">
-        <div>
-          <Panel title="Income"
-            actions={<Link className="button secondary small" href={`${base}/${site.id}/weeks`}>Weekly sales</Link>}>
-            {lineTable(income, 'income')}
+      <div className="ps-month">
+        <div className="ps-ledger">
+          <section className="ps-card is-income">
+            <header className="ps-card-head">
+              <h2><TrendingUp size={18} aria-hidden="true" /> Income</h2>
+              <span className="ps-card-total">{formatPounds(totals.income_pence)}</span>
+              <Link className="button secondary small" href={`${base}/${site.id}/weeks`}><CalendarDays size={15} aria-hidden="true" /> Weekly sales</Link>
+            </header>
+            {lineList(income, 'income')}
             {draft && (
-              <form className="form panel-body" action={addLine}>
+              <form className="ps-add" action={addLine}>
                 {hidden}
                 <input type="hidden" name="kind" value="income" />
-                <div className="form-row three">
-                  <Field label="Description"><input name="description" maxLength={160} placeholder="Bookings" required /></Field>
-                  <Field label="Date (optional)"><input name="line_date" type="date" /></Field>
-                  <Field label="Amount (£)"><input name="amount" inputMode="decimal" placeholder="0.00" maxLength={20} required /></Field>
-                </div>
-                <button className="button secondary small" type="submit">Add income</button>
+                <input className="ps-add-desc" name="description" maxLength={160} placeholder="Description, e.g. Bookings" aria-label="Income description" required />
+                <input className="ps-add-date" name="line_date" type="date" aria-label="Date (optional)" />
+                <span className="ps-add-amount"><span aria-hidden="true">£</span><input name="amount" inputMode="decimal" placeholder="0.00" maxLength={20} aria-label="Amount in pounds" required /></span>
+                <button className="button accent ps-add-go" type="submit"><Plus size={16} aria-hidden="true" /> Add</button>
               </form>
             )}
-          </Panel>
+          </section>
 
-          <Panel title="Costs"
-            actions={draft ? (
-              <form action={copyRecurring}>
-                {hidden}
-                <button className="button secondary small" type="submit">Copy recurring costs from last month</button>
-              </form>
-            ) : undefined}>
-            {lineTable(costs, 'cost')}
+          <section className="ps-card is-cost">
+            <header className="ps-card-head">
+              <h2><Receipt size={18} aria-hidden="true" /> Costs</h2>
+              <span className="ps-card-total">{formatPounds(totals.cost_pence)}</span>
+              {draft && (
+                <form action={copyRecurring}>
+                  {hidden}
+                  <button className="button secondary small" type="submit"><Copy size={15} aria-hidden="true" /> Copy recurring</button>
+                </form>
+              )}
+            </header>
+            {lineList(costs, 'cost')}
             {draft && (
-              <form className="form panel-body" action={addLine}>
+              <form className="ps-add is-cost" action={addLine}>
                 {hidden}
                 <input type="hidden" name="kind" value="cost" />
-                <div className="form-row">
-                  <Field label="Category">
-                    <select name="category" defaultValue="Staffing">
-                      {COST_CATEGORIES.map((c) => <option key={c}>{c}</option>)}
-                    </select>
-                  </Field>
-                  <Field label="Description"><input name="description" maxLength={160} placeholder="Wages" required /></Field>
-                </div>
-                <div className="form-row">
-                  <Field label="Date (optional)"><input name="line_date" type="date" /></Field>
-                  <Field label="Amount (£)"><input name="amount" inputMode="decimal" placeholder="0.00" maxLength={20} required /></Field>
-                </div>
-                <label className="checkbox"><input type="checkbox" name="recurring" /> Recurring: copy it into next month</label>
-                <button className="button secondary small" type="submit">Add cost</button>
+                <select className="ps-add-cat" name="category" defaultValue="Staffing" aria-label="Cost category">
+                  {COST_CATEGORIES.map((c) => <option key={c}>{c}</option>)}
+                </select>
+                <input className="ps-add-desc" name="description" maxLength={160} placeholder="Description, e.g. Wages" aria-label="Cost description" required />
+                <input className="ps-add-date" name="line_date" type="date" aria-label="Date (optional)" />
+                <span className="ps-add-amount"><span aria-hidden="true">£</span><input name="amount" inputMode="decimal" placeholder="0.00" maxLength={20} aria-label="Amount in pounds" required /></span>
+                <label className="ps-add-repeat"><input type="checkbox" name="recurring" /> Recurring</label>
+                <button className="button accent ps-add-go" type="submit"><Plus size={16} aria-hidden="true" /> Add</button>
               </form>
             )}
             {costs.some((l) => !l.standing_id) && (
-              <form className="button-row panel-body" action={copyCostsForward}>
+              <form className="ps-forward" action={copyCostsForward}>
                 {hidden}
-                <button className="button secondary small" type="submit">Copy these costs to {formatMonth(moveMonth(month, 1))}</button>
-                <span className="small muted">Standing costs are added there by themselves.</span>
+                <button className="button secondary small" type="submit">Copy these costs to {formatMonth(moveMonth(month, 1))} <ChevronRight size={15} aria-hidden="true" /></button>
+                <span>Standing costs are added there by themselves.</span>
               </form>
             )}
-          </Panel>
+          </section>
         </div>
 
-        <div>
-          <Panel title={totals.status === 'draft' ? 'Ready to check?' : totals.status === 'ready' ? 'Publish' : 'Published'}>
-            <div className="panel-body form">
+        <aside className="ps-side">
+          <section className="ps-window" aria-label="Profit share this month">
+            <div className="ps-window-top">
+              <span className="ps-window-eyebrow">School share · {formatMonth(month)}</span>
+              <strong className="ps-window-share">{formatPounds(totals.school_share_pence)}</strong>
+              <span className="ps-window-rate">{formatBps(totals.school_share_bps)} of {formatPounds(totals.share_base_pence)}</span>
+            </div>
+
+            <dl className="ps-flow">
+              <div className="is-income">
+                <dt>Income</dt><dd>{formatPounds(totals.income_pence)}</dd>
+                <meter value={totals.income_pence} min={0} max={scale} aria-hidden="true" />
+              </div>
+              <div className="is-cost">
+                <dt>Costs</dt><dd>− {formatPounds(totals.cost_pence)}</dd>
+                <meter value={totals.cost_pence} min={0} max={scale} aria-hidden="true" />
+              </div>
+              <div className={loss ? 'is-profit is-loss' : 'is-profit'}>
+                <dt>{loss ? 'Loss' : 'Profit'}</dt><dd>{formatPounds(totals.profit_pence)}</dd>
+                <meter value={Math.max(totals.profit_pence, 0)} min={0} max={scale} aria-hidden="true" />
+              </div>
+            </dl>
+            <p className="ps-window-count">{totals.income_lines} income {totals.income_lines === 1 ? 'line' : 'lines'} · {totals.cost_lines} {totals.cost_lines === 1 ? 'cost' : 'costs'}</p>
+
+            <div className="ps-window-step">
               {totals.status === 'draft' && (
-                issues.length > 0 ? (
-                  <ul className="small">{issues.map((i) => <li key={i}>{i}</li>)}</ul>
-                ) : (
-                  <form className="form" action={markReady}>
-                    {hidden}
-                    <label className="checkbox"><input type="checkbox" name="confirmed" required /> The income and costs are complete and checked</label>
-                    <button className="button primary" type="submit">Mark as ready</button>
-                  </form>
-                )
+                <>
+                  <ul className="ps-checks">
+                    {checks.map((c) => (
+                      <li key={c.text} className={c.ok ? 'is-ok' : 'is-missing'}>
+                        {c.ok ? <Check size={15} aria-hidden="true" /> : <X size={15} aria-hidden="true" />}
+                        <span>{c.text}<span className="visually-hidden">{c.ok ? ': done' : ': still needed'}</span></span>
+                      </li>
+                    ))}
+                  </ul>
+                  {issues.length === 0 && (
+                    <form className="ps-window-form" action={markReady}>
+                      {hidden}
+                      <label className="checkbox"><input type="checkbox" name="confirmed" required /> Income and costs are complete and checked</label>
+                      <button className="button ps-window-button" type="submit">Mark as ready</button>
+                    </form>
+                  )}
+                </>
               )}
 
               {totals.status === 'ready' && (
                 <>
-                  <p className="small">Marked ready {formatDateTime(row.ready_at)}.</p>
+                  <p>Marked ready {formatDateTime(row.ready_at)}.</p>
                   {row.ready_by === userId && (
-                    <p className="small muted">If someone else in the club has finance access, they need to publish it: a second pair of eyes on every statement.</p>
+                    <p className="ps-window-hint">If someone else in the club has finance access, they need to publish it: a second pair of eyes on every statement.</p>
                   )}
-                  <form className="form" action={publishMonth}>
+                  <form className="ps-window-form" action={publishMonth}>
                     {hidden}
                     {published && (
-                      <Field label="What changed? (shown to the school)">
+                      <label className="ps-window-field">
+                        <span>What changed? (shown to the school)</span>
                         <textarea name="reason" maxLength={1000} minLength={5} required />
-                      </Field>
+                      </label>
                     )}
-                    <button className="button primary" type="submit">{published ? 'Publish revised statement' : 'Publish to the school'}</button>
+                    <button className="button ps-window-button" type="submit">{published ? 'Publish revised statement' : 'Publish to the school'}</button>
                   </form>
                 </>
               )}
 
               {totals.status === 'published' && current && (
-                <p><Link href={`${base}/statements/${current.id}`}>View the statement (v{current.version})</Link></p>
+                <Link className="button ps-window-button" href={`${base}/statements/${current.id}`}>View the statement (v{current.version})</Link>
               )}
 
               {totals.status !== 'draft' && (
                 <form action={reopenMonth}>
                   {hidden}
-                  <button className="button secondary small" type="submit">
+                  <button className="ps-window-link" type="submit">
                     {totals.status === 'published' ? 'Reopen to amend' : 'Back to draft'}
                   </button>
                 </form>
               )}
             </div>
-          </Panel>
+          </section>
 
           <Panel title="Note to the school" description="Optional. Printed on the statement.">
             {draft ? (
@@ -274,7 +304,7 @@ export default async function ProfitMonthPage({ params, searchParams }: PageProp
               </table>
             </Panel>
           )}
-        </div>
+        </aside>
       </div>
     </HubShell>
   );
