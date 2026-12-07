@@ -44,4 +44,9 @@ export const sectionGroup = {
   franchise: 'Finance',
 } as const satisfies Record<Section, Group | null>;
 
+// Address names for each group's own page of tiles: /club?group=finance
+export const groupSlug = { 'Your team': 'team', Operations: 'operations', Finance: 'finance', Settings: 'settings' } as const satisfies Record<Group, string>;
+export const groupFromSlug = (slug: string | undefined): Group | undefined =>
+  (Object.keys(groupSlug) as Group[]).find((group) => groupSlug[group] === slug);
+
 export const themeClass = (theme: Theme) => `t-${theme}`;

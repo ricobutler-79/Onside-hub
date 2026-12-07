@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { Grid2X2, LogOut, ShieldCheck, UsersRound, ClipboardList, BookUser, Settings2, FileSignature, CalendarDays, Wallet, Activity, CalendarRange, PoundSterling, School } from 'lucide-react';
 import { signOut } from '@/app/sign-in/actions';
 import { canRecruit, isHr, isOwner } from '@/lib/auth';
-import { sectionGroup, sectionTheme, themeClass, type Group, type Section } from '@/lib/themes';
+import { groupSlug, sectionGroup, sectionTheme, themeClass, type Group, type Section } from '@/lib/themes';
 import type { Club, Role } from '@/lib/types';
 
 export type { Section };
@@ -15,6 +15,7 @@ export function HubShell({
   finance = false,
   operations = false,
   section,
+  group,
   children,
 }: {
   club: Club;
@@ -23,6 +24,8 @@ export function HubShell({
   finance?: boolean;
   operations?: boolean;
   section: Section;
+  /** On the home page: the group whose tiles are showing, so its tab is lit. */
+  group?: Group;
   children: React.ReactNode;
 }) {
   const base = `/${club.slug}`;
@@ -40,7 +43,8 @@ export function HubShell({
     { key: 'team', href: `${base}/team`, label: 'Team & access', icon: Settings2, show: isOwner(role) },
   ];
 
-  // Top row: one link per group (to its first page). Second row: the pages in the current group.
+  // Top row: one link per group, to that group's tiles (or straight to its page if it has only one).
+  // Second row: the pages in the current group.
   const visible = links.filter((link) => link.show);
   const groupOf = (key: Section) => sectionGroup[key] as Group | null;
   const groups: { group: Group; first: (typeof visible)[number] }[] = [];
@@ -48,11 +52,14 @@ export function HubShell({
     const group = groupOf(link.key);
     if (group && !groups.some((g) => g.group === group)) groups.push({ group, first: link });
   }
-  const currentGroup = groupOf(section);
+  const currentGroup = group ?? groupOf(section);
+  const pagesIn = (g: Group) => visible.filter((link) => groupOf(link.key) === g);
+  const onTiles = Boolean(group);
+  const shellTheme = onTiles ? sectionTheme[pagesIn(currentGroup as Group)[0]?.key ?? 'home'] : sectionTheme[section];
   const subLinks = visible.filter((link) => currentGroup && groupOf(link.key) === currentGroup);
 
   return (
-    <div className={`shell ${themeClass(sectionTheme[section])}`}>
+    <div className={`shell ${themeClass(shellTheme)}`}>
       <a className="skip-link" href="#content">
         Skip to content
       </a>
@@ -80,15 +87,15 @@ export function HubShell({
       </header>
 
       <nav className="section-bar" aria-label="Hub sections">
-        <Link className="section-link home" href={base} aria-current={section === 'home' ? 'page' : undefined}>
+        <Link className="section-link home" href={base} aria-current={section === 'home' && !onTiles ? 'page' : undefined}>
           <Grid2X2 size={18} aria-hidden="true" />
           <span className="section-label">Home</span>
         </Link>
         {groups.map(({ group, first }) => (
           <Link
             key={group}
-            className={`section-link ${themeClass(group === currentGroup ? sectionTheme[section] : sectionTheme[first.key])}`}
-            href={first.href}
+            className={`section-link ${themeClass(group === currentGroup ? shellTheme : sectionTheme[first.key])}`}
+            href={pagesIn(group).length > 1 ? `${base}?group=${groupSlug[group]}` : first.href}
             aria-current={group === currentGroup ? 'true' : undefined}
           >
             <first.icon size={18} aria-hidden="true" />
@@ -103,7 +110,7 @@ export function HubShell({
               key={link.key}
               className={`sub-link ${themeClass(sectionTheme[link.key])}`}
               href={link.href}
-              aria-current={section === link.key ? 'page' : undefined}
+              aria-current={!onTiles && section === link.key ? 'page' : undefined}
             >
               <link.icon size={16} aria-hidden="true" />
               {link.label}
