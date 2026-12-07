@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { CalendarDays, Check, ChevronLeft, ChevronRight, Copy, Pencil, Plus, Receipt, TrendingUp, X } from 'lucide-react';
+import { CalendarDays, ChevronLeft, ChevronRight, Copy, Pencil, Plus, Receipt, Repeat, TrendingUp, X } from 'lucide-react';
 import { HubShell } from '@/components/hub-shell';
 import { BackLink, Flash, PageHeading, Panel, Pill, param, type PageProps } from '@/components/ui';
 import { requireFinance } from '@/lib/auth';
@@ -89,12 +89,6 @@ export default async function ProfitMonthPage({ params, searchParams }: PageProp
   // Bar lengths only: every figure shown comes from profit_month_totals.
   const scale = Math.max(totals.income_pence, totals.cost_pence, 1);
   const loss = totals.profit_pence < 0;
-  const checks = [
-    { ok: Boolean(totals.loss_rule), text: 'Agreement set up for this site' },
-    { ok: totals.school_share_bps != null, text: 'School’s percentage for this month' },
-    { ok: !(totals.starts_month && totals.starts_month > totals.month), text: 'Month is within the agreement' },
-    { ok: totals.income_lines > 0, text: 'Income added (£0.00 counts)' },
-  ];
 
   const lineList = (rows: ProfitLine[], kind: 'income' | 'cost') =>
     rows.length === 0 ? (
@@ -154,10 +148,10 @@ export default async function ProfitMonthPage({ params, searchParams }: PageProp
               <form className="ps-add" action={addLine}>
                 {hidden}
                 <input type="hidden" name="kind" value="income" />
-                <input className="ps-add-desc" name="description" maxLength={160} placeholder="Description, e.g. Bookings" aria-label="Income description" required />
                 <span className="ps-add-date"><CalendarDays size={16} aria-hidden="true" /><input name="line_date" type="date" aria-label="Date (optional)" /></span>
+                <input className="ps-add-desc" name="description" maxLength={160} placeholder="Description, e.g. Bookings" aria-label="Income description" required />
                 <span className="ps-add-amount"><span aria-hidden="true">£</span><input name="amount" inputMode="decimal" placeholder="0.00" maxLength={20} aria-label="Amount in pounds" required /></span>
-                <button className="button accent ps-add-go" type="submit"><Plus size={16} aria-hidden="true" /> Add</button>
+                <button className="ps-add-go" type="submit" aria-label="Add"><Plus size={20} aria-hidden="true" /></button>
               </form>
             )}
           </section>
@@ -184,8 +178,8 @@ export default async function ProfitMonthPage({ params, searchParams }: PageProp
                 <input className="ps-add-desc" name="description" maxLength={160} placeholder="Description, e.g. Wages" aria-label="Cost description" required />
                 <span className="ps-add-date"><CalendarDays size={16} aria-hidden="true" /><input name="line_date" type="date" aria-label="Date (optional)" /></span>
                 <span className="ps-add-amount"><span aria-hidden="true">£</span><input name="amount" inputMode="decimal" placeholder="0.00" maxLength={20} aria-label="Amount in pounds" required /></span>
-                <label className="ps-add-repeat"><input type="checkbox" name="recurring" /> Recurring</label>
-                <button className="button accent ps-add-go" type="submit"><Plus size={16} aria-hidden="true" /> Add</button>
+                <label className="ps-add-repeat" title="Recurring: copy it into next month"><input type="checkbox" name="recurring" /><Repeat size={16} aria-hidden="true" /><span className="visually-hidden">Recurring: copy it into next month</span></label>
+                <button className="ps-add-go" type="submit" aria-label="Add"><Plus size={20} aria-hidden="true" /></button>
               </form>
             )}
             {costs.some((l) => !l.standing_id) && (
@@ -227,14 +221,7 @@ export default async function ProfitMonthPage({ params, searchParams }: PageProp
             <div className="ps-window-step">
               {totals.status === 'draft' && (
                 <>
-                  <ul className="ps-checks">
-                    {checks.map((c) => (
-                      <li key={c.text} className={c.ok ? 'is-ok' : 'is-missing'}>
-                        {c.ok ? <Check size={15} aria-hidden="true" /> : <X size={15} aria-hidden="true" />}
-                        <span>{c.text}<span className="visually-hidden">{c.ok ? ': done' : ': still needed'}</span></span>
-                      </li>
-                    ))}
-                  </ul>
+                  {issues.length > 0 && <p className="ps-window-todo">{issues.join(' ')}</p>}
                   {issues.length === 0 && (
                     <form className="ps-window-form" action={markReady}>
                       {hidden}
