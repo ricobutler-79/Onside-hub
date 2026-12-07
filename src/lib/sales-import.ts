@@ -269,6 +269,10 @@ const CURRENT_LINE = new RegExp(
 
 export type TransactionsMonth = {
   month: string; // YYYY-MM
+  /** 'ledger': every payment and refund. 'orders': the orders table, whose Totals are already net of refunds. */
+  basis: 'ledger' | 'orders';
+  /** Anything put right while reading (e.g. a year the website cut short), to show finance. */
+  corrections: string[];
   lines: SalesLine[];
   summary: {
     transactionCount: number;
@@ -307,13 +311,11 @@ export function readTransactions(raw: string): TransactionsMonth {
   // Anything copied above the table (page titles, buttons) is skipped.
   const start = lines.findIndex((line) => headingOf(line) !== undefined);
   const format = start >= 0 ? headingOf(lines[start]!) : undefined;
-  if (format === 'orders') {
-    throw new Error('That’s the orders table. Paste the Monthly transactions export instead (Date, Order, Reference, Payment, Name, In, Out).');
-  }
+  if (format === 'orders') return readOrdersOnly(lines.slice(start));
   if (!format) {
     // The other booking system: numbered rows with no headings, ending in a Totals line.
     if (lines.some((line) => INVOICE_START.test(line))) return readInvoiceList(lines);
-    throw new Error('Copy the whole Monthly transactions table, starting with its headings (Date, Order, … In, Out), or the numbered list ending in Totals.');
+    throw new Error('Copy the whole Monthly transactions table, starting with its headings (Date, Order, … In, Out). The numbered list ending in Totals, or the orders table starting with Booking ref, also work.');
   }
 
   const seen = new Set<string>();
@@ -403,6 +405,8 @@ export function readTransactions(raw: string): TransactionsMonth {
 
   return {
     month,
+    basis: 'ledger',
+    corrections: [],
     lines: [...payments, ...refunds],
     summary: {
       transactionCount: seen.size,
@@ -507,6 +511,8 @@ function readInvoiceList(lines: string[]): TransactionsMonth {
   const outgoing = inColumn === 0 ? secondSum : firstSum;
   return {
     month,
+    basis: 'ledger',
+    corrections: [],
     lines: [...payments, ...refunds],
     summary: {
       transactionCount: rows.length,
@@ -516,5 +522,29 @@ function readInvoiceList(lines: string[]): TransactionsMonth {
       refundPence: outgoing,
       netPence: incoming - outgoing,
     },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Back-up import: the orders table on its own ("Booking ref  Name  Total … Created"), for when
+// the monthly transactions can't be exported. Each order is one line at its displayed Total,
+// which the website has already reduced for refunds, so there are no separate refund lines and
+// the month is imported on the 'orders' basis. There is no footer to check the rows against;
+// the import page shows the count and total to compare with the website. The month is read
+// from the Created dates.
+// ---------------------------------------------------------------------------
+
+function readOrdersOnly(lines: string[]): TransactionsMonth {
+  const dated = lines.slice(1).map((line) => /(\d{1,2})[-/](\d{1,2})[-/](\d{4})\s*$/.exec(line.trim())).find(Boolean);
+  if (!dated) throw new Error('Include the Created date on each order, so the month can be read.');
+  const month = `${dated[3]}-${dated[2]!.padStart(2, '0')}`;
+  const { orders, corrections } = readOrders(lines.join('\n'), month);
+  const total = orders.reduce((sum, order) => sum + order.amount_pence, 0);
+  return {
+    month,
+    basis: 'orders',
+    corrections,
+    lines: orders,
+    summary: { transactionCount: orders.length, orderCount: orders.length, paymentsPence: total, refundCount: 0, refundPence: 0, netPence: total },
   };
 }

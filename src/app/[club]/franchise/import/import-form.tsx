@@ -34,7 +34,7 @@ export function ImportForm({ club, settings, settingId }: { club: string; settin
         <small>
           On the booking website, open the setting’s monthly transactions, select the whole table from the headings down to
           the Total line, copy and paste it here. The other booking system’s numbered list works too: copy from row 1 down to
-          the figure under Totals. The month is read from the dates.
+          the figure under Totals. As a back-up, you can paste the orders table instead (Booking ref, Name, Total … Created). The month is read from the dates.
         </small>
       </label>
       <label className="checkbox">
