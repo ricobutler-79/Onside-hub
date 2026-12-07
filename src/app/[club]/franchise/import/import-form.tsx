@@ -1,18 +1,16 @@
 'use client';
 
-// One paste: the monthly transactions table for one setting. The form keeps what
-// was pasted (and the setting) if the export needs fixing, so nobody copies it twice.
+// One paste: the monthly transactions table for the setting chosen on the page. The form
+// keeps what was pasted if the export needs fixing, so nobody copies it twice.
 import { useActionState } from 'react';
 import { importSales, type ImportState } from '../actions';
 
-type Option = { id: string; label: string };
-
-export function ImportForm({ club, settings, settingId }: { club: string; settings: Option[]; settingId?: string }) {
+export function ImportForm({ club, settingId }: { club: string; settingId: string }) {
   const [state, action, pending] = useActionState<ImportState, FormData>(importSales, {});
   const v = state.values;
 
   return (
-    // A new key after each try, so the setting and the paste come back as they were.
+    // A new key after each try, so the paste comes back as it was.
     <form className="form panel-body" action={action} key={state.attempt ?? 0}>
       <input type="hidden" name="club" value={club} />
       {state.error && (
@@ -20,13 +18,7 @@ export function ImportForm({ club, settings, settingId }: { club: string; settin
           <span>{state.error}</span>
         </div>
       )}
-      <label className="field">
-        <span>Setting</span>
-        <select name="setting_id" defaultValue={v?.setting_id ?? settingId ?? ''} required>
-          <option value="" disabled>Choose…</option>
-          {settings.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
-        </select>
-      </label>
+      <input type="hidden" name="setting_id" value={settingId} />
       <label className="field">
         <span>Monthly transactions</span>
         <textarea className="template-body" name="transactions" defaultValue={v?.transactions} required

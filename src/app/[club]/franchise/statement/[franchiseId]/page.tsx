@@ -1,5 +1,6 @@
 import { FileDown, FileSpreadsheet } from 'lucide-react';
 import { notFound } from 'next/navigation';
+import { FranchiseSwitcher, franchiseMonth } from '@/components/franchise-switcher';
 import { HubShell } from '@/components/hub-shell';
 import { MsfStatement } from '@/components/msf-statement';
 import { PrintButton } from '@/components/print-button';
@@ -52,6 +53,8 @@ export default async function StatementPage({ params, searchParams }: PageProps<
           <PrintButton label="Print" />
         </div>
       </div>
+      <FranchiseSwitcher base={`/${club.slug}/franchise`} franchiseId={franchise.id} franchiseName={franchise.name} month={month}
+        settings={await franchiseMonth(supabase, club.id, franchise.id, month)} />
       <MsfStatement clubName={club.name} franchiseName={franchise.name} month={month} lines={lines} transactions={transactions} windows={windows}
         trailHref={(monthId, orderNo) => `/${club.slug}/franchise/months/${monthId}?view=all&q=${orderNo}`} />
     </HubShell>

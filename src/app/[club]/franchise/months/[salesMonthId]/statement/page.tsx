@@ -1,5 +1,6 @@
 import { FileDown, FileSpreadsheet } from 'lucide-react';
 import { notFound } from 'next/navigation';
+import { FranchiseSwitcher, franchiseMonth } from '@/components/franchise-switcher';
 import { HubShell } from '@/components/hub-shell';
 import { MsfStatement, type SettingWindow } from '@/components/msf-statement';
 import { PrintButton } from '@/components/print-button';
@@ -23,6 +24,7 @@ export default async function SettingStatementPage({ params }: PageProps<{ club:
   const { data: setting } = await supabase.from('franchise_settings').select('starts_on, ends_on').eq('id', summary.setting_id).maybeSingle();
   const month = summary.month.slice(0, 7);
   const analysis = `/${club.slug}/franchise/months/${salesMonthId}`;
+  const siblings = await franchiseMonth(supabase, club.id, summary.franchise_id, month);
 
   return (
     <HubShell club={club} role={role} email={email} finance={finance} operations={operations} section="franchise">
@@ -34,6 +36,8 @@ export default async function SettingStatementPage({ params }: PageProps<{ club:
           <PrintButton label="Print" />
         </div>
       </div>
+      <FranchiseSwitcher base={`/${club.slug}/franchise`} franchiseId={summary.franchise_id} franchiseName={summary.franchise_name} month={month}
+        settings={siblings} currentSettingId={summary.setting_id} to="statement" />
       <MsfStatement
         clubName={club.name}
         franchiseName={summary.franchise_name}
