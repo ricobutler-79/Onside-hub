@@ -5,7 +5,7 @@
 import { useActionState } from 'react';
 import { importSales, type ImportState } from '../actions';
 
-export function ImportForm({ club, settingId }: { club: string; settingId: string }) {
+export function ImportForm({ club, settingId, month, monthLabel }: { club: string; settingId: string; month: string; monthLabel: string }) {
   const [state, action, pending] = useActionState<ImportState, FormData>(importSales, {});
   const v = state.values;
 
@@ -19,23 +19,24 @@ export function ImportForm({ club, settingId }: { club: string; settingId: strin
         </div>
       )}
       <input type="hidden" name="setting_id" value={settingId} />
+      <input type="hidden" name="month" value={month} />
       <label className="field">
-        <span>Monthly transactions</span>
+        <span>Monthly transactions for {monthLabel}</span>
         <textarea className="template-body" name="transactions" defaultValue={v?.transactions} required
           placeholder={'Date  Order  Order date  Reference  Payment  Name  In  Out\n623  01-11-2026  307  …  Stripe  …  83.5\n…\nSum  £…  -£…\nTotal  £…'} />
         <small>
           On the booking website, open the setting’s monthly transactions, select the whole table from the headings down to
           the Total line, copy and paste it here. The other booking system’s numbered list works too: copy from row 1 down to
-          the figure under Totals. As a back-up, you can paste the orders table instead (Booking ref, Name, Total … Created). The month is read from the dates.
+          the figure under Totals. As a back-up, you can paste the orders table instead (Booking ref, Name, Total … Created). The dates must be in {monthLabel}.
         </small>
       </label>
       <label className="checkbox">
         <input type="checkbox" name="replace" />
-        <span>Replace this month if it has already been imported</span>
+        <span>Replace {monthLabel} if it has already been imported</span>
       </label>
       <div className="button-row">
         <button className="button accent" type="submit" disabled={pending}>
-          {pending ? 'Checking…' : 'Check and import'}
+          {pending ? 'Checking…' : `Check and import ${monthLabel}`}
         </button>
       </div>
     </form>

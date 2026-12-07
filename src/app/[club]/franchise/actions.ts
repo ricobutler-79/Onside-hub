@@ -8,6 +8,7 @@ import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import { requireFinance } from '@/lib/auth';
 import { backWith, fields, friendlyError, parseForm, pathFrom } from '@/lib/actions';
+import { formatMonth } from '@/lib/labels';
 import { readTransactions } from '@/lib/sales-import';
 
 const month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'choose a month');
@@ -134,11 +135,12 @@ export type ImportState = { error?: string; attempt?: number; values?: Record<st
  */
 export async function importSales(previous: ImportState, form: FormData): Promise<ImportState> {
   const attempt = (previous.attempt ?? 0) + 1;
-  const values = Object.fromEntries(['club', 'setting_id', 'transactions'].map((k) => [k, String(form.get(k) ?? '')]));
+  const values = Object.fromEntries(['club', 'setting_id', 'month', 'transactions'].map((k) => [k, String(form.get(k) ?? '')]));
   const input = parseForm(
     z.object({
       club: fields.slug,
       setting_id: fields.uuid,
+      month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
       transactions: z.string().min(1, 'paste the monthly transactions').max(2_000_000),
       replace: z.literal('on').optional(),
     }),
@@ -153,6 +155,13 @@ export async function importSales(previous: ImportState, form: FormData): Promis
     parsed = readTransactions(input.transactions);
   } catch (error) {
     return { error: error instanceof Error ? error.message : 'The export couldn’t be read.', attempt, values };
+  }
+  // The page says which month is being imported; rows for any other month are stopped here.
+  if (parsed.month !== input.month) {
+    return {
+      error: `These rows are dated ${formatMonth(parsed.month)}, but you are importing ${formatMonth(input.month)}. Change the month at the top, or copy the right month.`,
+      attempt, values,
+    };
   }
 
   const { supabase, club } = await requireFinance(input.club);
