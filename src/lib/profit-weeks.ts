@@ -22,6 +22,17 @@ export function weekStart(year: number, week: number): string {
   return iso(Date.parse(`${yearStart(year)}T00:00:00Z`) + (week - 1) * 7 * DAY);
 }
 
+/** The week number of a Monday in a year ("2026-09-07" in 2026 → 2); null if it isn't one of that year's weeks. */
+export function weekNumber(year: number, monday: string): number | null {
+  const weeks = (Date.parse(`${monday}T00:00:00Z`) - Date.parse(`${yearStart(year)}T00:00:00Z`)) / (7 * DAY);
+  return Number.isInteger(weeks) && weeks >= 0 && weeks < weeksInYear(year) ? weeks + 1 : null;
+}
+
+/** The Friday of a week: "2026-08-31" → "2026-09-04". */
+export function fridayOf(monday: string): string {
+  return iso(Date.parse(`${monday}T00:00:00Z`) + 4 * DAY);
+}
+
 /** The September-to-August year a date falls in: "2026-12-06" → 2026, "2027-03-01" → 2026. */
 export function profitYear(day: string): number {
   const [y, m] = day.split('-').map(Number) as [number, number];

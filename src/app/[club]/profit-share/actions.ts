@@ -11,7 +11,7 @@ import { requireFinance } from '@/lib/auth';
 import { backWith, fields, friendlyError, parseForm, pathFrom } from '@/lib/actions';
 import { linkSchoolLogin, sendApplicantLink } from '@/lib/applicant-login';
 import { MONTH, parsePounds, percentToBps } from '@/lib/profit-share';
-import { looksLikeWeekReport, readWeekReport, readWeeklySales, weekStart, weeksInYear } from '@/lib/profit-weeks';
+import { looksLikeWeekReport, readWeekReport, readWeeklySales, weekNumber } from '@/lib/profit-weeks';
 
 const month = z.string().regex(MONTH, 'choose a month');
 const sitePath = (form: FormData) => pathFrom(form, (club, id) => `/${club}/profit-share/${id('site_id')}`);
@@ -301,17 +301,19 @@ export async function saveWeeklySales(form: FormData) {
     z.object({
       club: fields.slug, site_id: fields.uuid, year,
       sales: z.string().min(1).max(8000),
-      first_week: z.coerce.number().int().min(1).max(53).optional(),
+      week_start: fields.date,
     }),
     form,
   );
   if (typeof input === 'string') backWith(back, 'error', input);
-  const first = Math.min(input.first_week ?? 1, weeksInYear(input.year));
+  // The week chosen on the page (by its dates): where a report goes, or where a plain column of amounts starts.
+  const first = weekNumber(input.year, input.week_start);
+  if (first === null) backWith(back, 'error', 'Choose a week from the list.');
   // Either one week's report from the booking system (gross total and the days it traded), or a list of weeks.
   let rows: { week_start: string; amount_pence: number; traded_days?: number[] }[] | string;
   if (looksLikeWeekReport(input.sales)) {
     const report = readWeekReport(input.sales);
-    rows = typeof report === 'string' ? report : [{ week_start: weekStart(input.year, first), ...report }];
+    rows = typeof report === 'string' ? report : [{ week_start: input.week_start, ...report }];
   } else {
     rows = readWeeklySales(input.sales, input.year, first);
   }
@@ -336,19 +338,23 @@ export async function saveWeek(form: FormData) {
       amount: pounds.optional(),
       first_part: pounds.optional(),
       split: z.literal('yes').optional(),
+      report: z.string().max(8000).optional(),
     }),
     form,
   );
   if (typeof input === 'string') backWith(back, 'error', input);
-  if (input.intent === 'save' && input.amount === undefined) backWith(back, 'error', 'Enter the week’s sales.');
+  // A pasted report for this week gives the gross total and the days traded.
+  const report = input.intent === 'save' && input.report ? readWeekReport(input.report) : null;
+  if (typeof report === 'string') backWith(back, 'error', report);
+  if (input.intent === 'save' && !report && input.amount === undefined) backWith(back, 'error', 'Paste the week’s report or enter its sales.');
   // Days traded: none ticked means "the days the club is open".
   const traded = [...new Set(form.getAll('traded_days').map(Number).filter((d) => Number.isInteger(d) && d >= 1 && d <= 5))].sort();
   const row = input.intent === 'clear'
     ? { week_start: input.week_start, remove: true }
     : {
         week_start: input.week_start,
-        amount_pence: input.amount,
-        traded_days: traded.length ? traded : null,
+        amount_pence: report ? report.amount_pence : input.amount,
+        traded_days: report ? report.traded_days : traded.length ? traded : null,
         // a split week's form always sends this: blank means "split it by days open"
         ...(input.split === 'yes' ? { first_part_pence: input.first_part ?? null } : {}),
       };
