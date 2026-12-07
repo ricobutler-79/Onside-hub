@@ -3,6 +3,7 @@ import { ChevronRight, Download, FileText, Settings2, Upload } from 'lucide-reac
 import { HubShell } from '@/components/hub-shell';
 import { Flash, PageHeading, Pill, param, type PageProps } from '@/components/ui';
 import { requireFinance } from '@/lib/auth';
+import { lastMonth } from '@/lib/profit-share';
 import { formatMonth, formatPounds } from '@/lib/labels';
 import type { Franchise, FranchiseSetting, MsfLine } from '@/lib/types';
 import { FranchiseFilters } from './filters';
@@ -41,7 +42,8 @@ export default async function FranchisePage({ params, searchParams }: PageProps<
   const settingParam = param(query.setting) ?? '';
   const settingId = settings.find((s) => s.id === settingParam && (!franchiseId || s.franchise_id === franchiseId))?.id ?? '';
   const monthParam = param(query.month) ?? '';
-  const month = monthParam === 'all' ? 'all' : MONTH.test(monthParam) ? monthParam : (months[0] ?? 'all');
+  // Finance works a month behind: through December the dashboard opens on November, and from 1 January on December.
+  const month = monthParam === 'all' ? 'all' : MONTH.test(monthParam) ? monthParam : lastMonth();
 
   let request = supabase.from('msf_lines').select('*').eq('org_id', club.id).order('month', { ascending: false }).limit(5000);
   if (franchiseId) request = request.eq('franchise_id', franchiseId);
