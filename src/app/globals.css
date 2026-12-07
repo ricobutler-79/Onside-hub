@@ -1478,38 +1478,41 @@ details[open] > :not(summary) { animation: rise 0.18s ease-out both; }
 .ps-side .panel { margin-bottom: 0; }
 
 .ps-card {
-  overflow: hidden; background: var(--white); border: 1px solid var(--line); border-radius: var(--radius);
-  box-shadow: var(--shadow); border-top: 4px solid var(--accent);
+  container-type: inline-size; overflow: hidden;
+  background: var(--white); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 3px 12px #22262f0d;
 }
-.ps-card.is-income { --ps-tone: var(--good); --ps-tone-bg: var(--good-bg); border-top-color: var(--good); }
-.ps-card.is-cost   { --ps-tone: var(--bad);  --ps-tone-bg: var(--bad-bg);  border-top-color: var(--bad); }
+.ps-card.is-income { --ps-tone: var(--good); --ps-tone-deep: #1f4d3a; --ps-tone-bg: var(--good-bg); --ps-tone-mid: #cfe6dc; }
+.ps-card.is-cost   { --ps-tone: var(--bad);  --ps-tone-deep: #8a1222; --ps-tone-bg: var(--bad-bg);  --ps-tone-mid: #f4c9d1; }
 .ps-card-head {
-  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
-  padding: 10px 14px 10px 18px; border-bottom: 1px solid var(--line);
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 14px 12px 18px;
+  background: linear-gradient(100deg, var(--ps-tone-bg), var(--white) 85%); border-bottom: 2px solid var(--ps-tone-mid);
+  box-shadow: inset 5px 0 0 var(--ps-tone);
 }
-.ps-card-head h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-family: var(--display); font-weight: 600; font-size: 19px; }
-.ps-card-head h2 svg { color: var(--ps-tone); }
+.ps-card-head h2 { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--ps-tone-deep); font-family: var(--display); font-weight: 600; font-size: 21px; }
+.ps-card-head h2 svg {
+  width: 30px; height: 30px; padding: 6px; border-radius: 8px; background: var(--ps-tone); color: var(--white);
+}
 .ps-card-total {
-  margin-right: auto; padding: 3px 10px; border-radius: 999px; background: var(--ps-tone-bg); color: var(--ps-tone);
-  font-family: var(--display); font-weight: 600; font-size: 15px; font-variant-numeric: tabular-nums;
+  margin-right: auto; padding: 3px 12px; border-radius: 999px; background: var(--ps-tone); color: var(--white);
+  font-family: var(--display); font-weight: 600; font-size: 16px; font-variant-numeric: tabular-nums;
 }
 
-.ps-empty { margin: 0; padding: 16px 18px; color: var(--muted); font-size: 14px; }
+.ps-empty { margin: 0; padding: 14px 18px; color: var(--muted); font-size: 14px; }
 .ps-lines { margin: 0; padding: 0; list-style: none; }
 .ps-lines li {
   display: grid; grid-template-columns: minmax(0, 1fr) auto 36px; align-items: center; gap: 10px;
-  padding: 8px 10px 8px 18px; border-bottom: 1px solid #eff0f3; transition: background 0.15s;
+  padding: 7px 10px 7px 18px; border-bottom: 1px solid #eff0f3; box-shadow: inset 3px 0 0 var(--ps-tone-mid); transition: background 0.15s;
 }
-.ps-lines li:hover { background: #fafafb; }
-.ps-lines li.is-auto { background: linear-gradient(90deg, var(--ps-tone-bg), transparent 45%); }
-.ps-line-what { display: grid; gap: 1px; min-width: 0; }
+.ps-lines li:nth-child(even) { background: #fbfbfc; }
+.ps-lines li:hover { background: var(--ps-tone-bg); }
+.ps-line-what { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
 .ps-line-what strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; font-size: 15px; }
-.ps-line-what small { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; color: var(--muted); font-size: 12px; }
+.ps-line-what small { display: flex; align-items: center; gap: 6px; flex: none; color: var(--muted); font-size: 12px; white-space: nowrap; }
 .ps-tag {
-  padding: 1px 7px; border-radius: 5px; background: var(--neutral-bg); color: var(--neutral);
+  padding: 1px 7px; border-radius: 5px; background: var(--ps-tone-bg); color: var(--ps-tone-deep);
   font-size: 11px; font-weight: 700; letter-spacing: 0.2px;
 }
-.ps-line-amount { font-family: var(--display); font-weight: 600; font-size: 16px; font-variant-numeric: tabular-nums; text-align: right; }
+.ps-line-amount { color: var(--ps-tone-deep); font-family: var(--display); font-weight: 600; font-size: 16px; font-variant-numeric: tabular-nums; text-align: right; }
 .ps-line-action { display: flex; justify-content: center; }
 .ps-line-action form { display: contents; }
 .ps-line-action a, .ps-line-action button {
@@ -1519,37 +1522,52 @@ details[open] > :not(summary) { animation: rise 0.18s ease-out both; }
 .ps-line-action a:hover { background: var(--accent-soft); color: var(--accent-deep); }
 .ps-line-action button:hover { background: var(--bad-bg); color: var(--bad); }
 
-/* One-line add row */
+/* Add a line: always one row. Income: date, description, amount. Costs: category, description, amount,
+   recurring; the date joins the row only when the card is wide enough. */
 .ps-add {
-  display: grid; grid-template-columns: minmax(0, 1fr) 150px 120px auto; gap: 8px; align-items: center;
-  padding: 12px 14px 12px 18px; background: #fafafb; border-top: 1px dashed var(--rule);
+  display: grid; grid-template-columns: 150px minmax(0, 1fr) 112px 44px; gap: 8px; align-items: center;
+  padding: 10px 12px 10px 18px; background: var(--ps-tone-bg); border-top: 2px solid var(--ps-tone-mid);
 }
-.ps-add.is-cost { grid-template-columns: 140px minmax(0, 1fr) 120px auto; grid-template-areas: 'cat desc amount go' 'date date repeat repeat'; }
+.ps-add.is-cost { grid-template-columns: 132px minmax(0, 1fr) 112px 44px 44px; }
+.ps-add.is-cost .ps-add-date { display: none; }
+@container (min-width: 760px) {
+  .ps-add.is-cost { grid-template-columns: 140px minmax(0, 1fr) 150px 112px 44px 44px; }
+  .ps-add.is-cost .ps-add-date { display: block; grid-column: 3; grid-row: 1; }
+}
+@container (max-width: 460px) {
+  .ps-add { grid-template-columns: 118px minmax(0, 1fr) 84px 40px; gap: 6px; padding-left: 12px; }
+  .ps-add.is-cost { grid-template-columns: 96px minmax(0, 1fr) 84px 40px 40px; }
+}
 .ps-add input, .ps-add select {
-  width: 100%; min-width: 0; min-height: 40px; padding: 7px 10px;
-  border: 1px solid var(--input-border); border-radius: 7px; background: var(--white); color: var(--ink); font-size: 14px;
+  width: 100%; min-width: 0; min-height: 44px; padding: 7px 10px;
+  border: 1px solid var(--ps-tone-mid); border-radius: 8px; background: var(--white); color: var(--ink); font-size: 15px;
 }
-.ps-add input:focus, .ps-add select:focus { border-color: var(--accent); }
-.ps-add.is-cost .ps-add-cat { grid-area: cat; }
-.ps-add.is-cost .ps-add-desc { grid-area: desc; }
-.ps-add.is-cost .ps-add-amount { grid-area: amount; }
-.ps-add.is-cost .ps-add-go { grid-area: go; }
-.ps-add.is-cost .ps-add-date { grid-area: date; max-width: 180px; }
-.ps-add.is-cost .ps-add-repeat { grid-area: repeat; justify-self: end; }
+.ps-add input:focus, .ps-add select:focus { border-color: var(--ps-tone); }
 .ps-add-amount, .ps-add-date { position: relative; display: block; min-width: 0; }
-.ps-add-date svg { display: none; position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+.ps-add-date svg { display: none; position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--ps-tone-deep); pointer-events: none; }
 .ps-add-date input { text-align: left; }
+.ps-add-date input::-webkit-date-and-time-value { text-align: left; }
 /* Phones and tablets show an empty box for a date with no value, so add a calendar icon there. */
 @media (pointer: coarse) {
   .ps-add-date svg { display: block; }
   .ps-add-date input { padding-left: 34px; -webkit-appearance: none; appearance: none; }
 }
-.ps-add-date input::-webkit-date-and-time-value { text-align: left; }
-.ps-add-amount > span { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--muted); font-size: 14px; }
+.ps-add-amount > span { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--ps-tone-deep); font-weight: 700; font-size: 14px; }
 .ps-add-amount input { padding-left: 22px; text-align: right; font-variant-numeric: tabular-nums; }
-.ps-add-go { min-height: 40px; padding: 8px 14px; }
-.ps-add-repeat { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; white-space: nowrap; }
-.ps-add-repeat input { width: 18px; height: 18px; min-height: 0; padding: 0; accent-color: var(--accent); }
+.ps-add-go {
+  display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0;
+  border: 0; border-radius: 10px; background: var(--ps-tone); color: var(--white); cursor: pointer;
+  box-shadow: 0 2px 6px color-mix(in srgb, var(--ps-tone) 35%, transparent); transition: transform 0.12s, background 0.15s;
+}
+.ps-add-go:hover { background: var(--ps-tone-deep); }
+.ps-add-go:active { transform: scale(0.94); }
+.ps-add-repeat {
+  position: relative; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px;
+  border: 1px solid var(--ps-tone-mid); border-radius: 10px; background: var(--white); color: var(--muted); cursor: pointer;
+}
+.ps-add-repeat input { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; margin: 0; opacity: 0; cursor: pointer; }
+.ps-add-repeat:has(input:checked) { background: var(--ps-tone-deep); border-color: var(--ps-tone-deep); color: var(--white); }
+.ps-add-repeat:focus-within { outline: var(--focus); outline-offset: 2px; }
 .ps-forward { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 18px; border-top: 1px solid var(--line); }
 .ps-forward span { color: var(--muted); font-size: 12px; }
 
@@ -1588,12 +1606,7 @@ details[open] > :not(summary) { animation: rise 0.18s ease-out both; }
 .ps-window-step { display: grid; gap: 10px; padding: 12px 20px 18px; font-size: 14px; }
 .ps-window-step p { margin: 0; }
 .ps-window-hint { color: #ffffffb3; font-size: 13px; }
-.ps-checks { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; font-size: 13px; }
-.ps-checks li { display: flex; align-items: center; gap: 8px; }
-.ps-checks svg { flex: none; width: 20px; height: 20px; padding: 3px; border-radius: 50%; }
-.ps-checks .is-ok svg { background: #2fa36b; color: var(--white); }
-.ps-checks .is-missing { color: #ffd2d8; }
-.ps-checks .is-missing svg { background: var(--red); color: var(--white); }
+.ps-window-todo { margin: 0; padding: 10px 12px; border-radius: 8px; background: #ffffff14; color: #ffd2d8; font-size: 13px; }
 .ps-window-form { display: grid; gap: 10px; }
 .ps-window-form .checkbox { color: var(--white); font-size: 13px; }
 .ps-window-field { display: grid; gap: 6px; font-size: 13px; }
@@ -1607,28 +1620,12 @@ details[open] > :not(summary) { animation: rise 0.18s ease-out both; }
 .ps-window-link:hover { color: var(--white); }
 .ps-window :focus-visible { outline-color: var(--white); }
 
-@media (max-width: 1100px) {
-  .ps-month { grid-template-columns: minmax(0, 1fr) 280px; }
-  .ps-window-share { font-size: 36px; }
-  .ps-add, .ps-add.is-cost {
-    grid-template-columns: minmax(0, 1fr) 110px auto;
-    grid-template-areas: 'desc desc desc' 'date amount go';
-  }
-  .ps-add.is-cost { grid-template-areas: 'cat desc desc' 'date amount go' 'repeat repeat repeat'; }
-  .ps-add .ps-add-desc { grid-area: desc; }
-  .ps-add .ps-add-date, .ps-add.is-cost .ps-add-date { grid-area: date; max-width: none; }
-  .ps-add .ps-add-amount { grid-area: amount; }
-  .ps-add .ps-add-go { grid-area: go; }
-  .ps-add.is-cost .ps-add-cat { grid-area: cat; }
-  .ps-add.is-cost .ps-add-repeat { grid-area: repeat; justify-self: start; }
-}
-@media (max-width: 640px) {
+@media (max-width: 1000px) {
   .ps-month { display: flex; flex-direction: column; align-items: stretch; }
   .ps-side { display: contents; }
   .ps-window { order: -1; }
-  .ps-window-share { font-size: 34px; }
-  .ps-add.is-cost { grid-template-areas: 'cat cat cat' 'desc desc desc' 'date amount go' 'repeat repeat repeat'; }
 }
+@media (max-width: 640px) { .ps-window-share { font-size: 34px; } }
 @media print { .ps-month { display: block; } .ps-window { color: var(--ink); background: none; box-shadow: none; } }
 
 /* Month picker that opens the month as soon as one is chosen */
