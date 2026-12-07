@@ -5,9 +5,11 @@ export const COST_CATEGORIES = [
   'Staffing',
   'Employer costs',
   'Premises',
+  'Utilities',
   'Food & drink',
   'Activities & resources',
   'Booking & payment fees',
+  'Corporation tax',
   'Other agreed costs',
 ] as const;
 

@@ -52,6 +52,9 @@ Read README.md (structure, conventions) and SECURITY.md (model, rules) before ch
 - Holiday pay (12.07% for hourly staff: rolled up, or paid termly in the Dec/Apr/Aug periods) is frozen on
   `payroll_entries` by `app.entry_holiday_pay()` and read from `holiday_pay_lines` / `my_holiday_pay()`; never
   calculate it in the app. Salaried staff book leave and are paid as usual.
+- Profit share weekly sales are written only by `save_week_sales()`; the split of a week between months
+  (`profit_week_plan`), the income lines it makes and standing-cost lines (`app.sync_standing_costs`) are worked
+  out in the database. `src/lib/profit-weeks.ts` `yearStart` must match `public.profit_year_start`.
 - Profit share statements and payroll entries/handovers are written only by their database functions; don't
   add table write grants for them.
 - School contacts use the Onside portal (`requireApplicant()`) and must only ever see published statements.
