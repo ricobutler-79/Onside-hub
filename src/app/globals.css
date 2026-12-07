@@ -682,6 +682,83 @@ a.summary-tile:hover { box-shadow: 0 6px 18px #22262f14; }
 }
 @media (prefers-reduced-motion: reduce) { .rc-card-frame::after { animation: none; display: none; } .rc-deck { scroll-behavior: auto; } }
 
+/* Profit share weekly sales, one month at a time: month strip, one focused paste box, a compact ledger. */
+.ws { display: grid; gap: 14px; margin-top: 8px; font-variant-numeric: tabular-nums; }
+.ws-jump { display: flex; align-items: stretch; align-self: stretch; gap: 6px; }
+.ws-jump input { min-height: 44px; }
+.ws-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.ws-strip a {
+  display: grid; justify-items: center; min-width: 50px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--white); color: var(--ink); text-decoration: none; line-height: 1.2;
+}
+.ws-strip a span { font-family: var(--display); font-weight: 600; font-size: 15px; }
+.ws-strip a small { color: var(--muted); font-size: 11px; }
+.ws-strip a.is-started { border-bottom: 3px solid var(--warn); }
+.ws-strip a.is-complete { border-bottom: 3px solid #3fa97b; }
+.ws-strip a[aria-current] { background: var(--charcoal); border-color: var(--charcoal); color: #fff; }
+.ws-strip a[aria-current] small { color: #c9cad0; }
+.ws-strip-total { margin-left: auto; color: var(--muted); font-size: 13px; }
+.ws-strip-total strong { color: var(--ink); }
+
+.ws-next {
+  display: grid; gap: 10px; padding: 14px 16px; background: var(--white);
+  border: 1px solid var(--line); border-left: 4px solid var(--red); border-radius: 12px; box-shadow: var(--shadow);
+}
+.ws-next-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.ws-next-head > span { font-family: var(--display); font-weight: 600; font-size: 18px; }
+.ws-next-head select { flex: 1 1 240px; min-height: 42px; font-weight: 600; }
+.ws-next textarea { width: 100%; min-height: 76px; }
+.ws-next-foot { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px 16px; }
+.ws-next-foot details { flex: 1 1 260px; color: var(--muted); font-size: 13px; }
+.ws-next-foot summary { padding: 11px 0; cursor: pointer; font-weight: 600; }
+.ws-next-foot p { margin: 0 0 4px; }
+
+.ws-month { overflow: hidden; background: var(--white); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); }
+.ws-month > header {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 0 10px;
+  padding: 10px 14px 9px; color: #fff; background: var(--charcoal); border-bottom: 3px solid var(--red);
+}
+.ws-month.is-complete > header { border-bottom-color: #3fa97b; }
+.ws-month > header h2 { margin: 0; color: #fff; font-family: var(--display); font-weight: 600; font-size: 18px; }
+.ws-month > header h2::before { content: none; }
+.ws-month > header a { color: inherit; text-decoration: none; }
+.ws-month > header a:hover { text-decoration: underline; }
+.ws-month > header strong { grid-column: 2; grid-row: 1; font-family: var(--display); font-weight: 600; font-size: 18px; }
+.ws-month > header small { grid-column: 1 / -1; color: #c9cad0; font-size: 12px; }
+.ws-month > header .pill { grid-column: 1 / -1; justify-self: start; margin: 2px 0; }
+.ws-week + .ws-week { border-top: 1px solid #eff0f3; }
+.ws-line {
+  display: grid; grid-template-columns: 30px minmax(0, 1fr) auto 44px; align-items: center; gap: 10px;
+  min-height: 44px; padding: 5px 12px 5px 14px; list-style: none; font-size: 14px;
+}
+summary.ws-line { cursor: pointer; }
+summary.ws-line::-webkit-details-marker { display: none; }
+summary.ws-line:hover, .ws-week[open] > summary { background: #f7f7f9; }
+.ws-no {
+  display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px;
+  background: var(--charcoal); color: #fff; font-family: var(--display); font-weight: 600; font-size: 14px;
+}
+.ws-week.is-empty .ws-no { background: var(--neutral-bg); color: var(--neutral); }
+.ws-dates { min-width: 0; display: flex; flex-direction: column; line-height: 1.25; font-weight: 500; }
+.ws-dates small { color: var(--muted); font-size: 11px; font-weight: 400; }
+.ws-amount { font-weight: 700; text-align: right; }
+.ws-week.is-empty .ws-amount { color: var(--muted); font-weight: 400; }
+.ws-go { color: var(--red-dark); font-size: 12px; font-weight: 700; text-align: right; }
+.ws-edit { gap: 10px; padding: 10px 14px 14px; background: #f7f7f9; border-top: 1px solid var(--line); }
+.ws-edit .field span { font-size: 12px; }
+.ws-edit textarea { min-height: 56px; }
+.ws-days { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: 12px; }
+.ws-days > span { margin-right: 4px; color: var(--muted); font-weight: 600; }
+.ws-days label { position: relative; }
+.ws-days input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.ws-days label span { display: block; min-width: 40px; padding: 8px 6px; border: 1px solid var(--input-border); border-radius: 8px; background: #fff; text-align: center; font-weight: 600; }
+.ws-days input:checked + span { background: var(--charcoal); border-color: var(--charcoal); color: #fff; }
+.ws-days input:focus-visible + span { outline: var(--focus); outline-offset: 2px; }
+.ws-locked { margin: 0; padding: 8px 14px; border-top: 1px solid #eff0f3; color: var(--muted); font-size: 12px; }
+@media (max-width: 700px) {
+  .ws-strip-total { flex: 1 1 100%; margin-left: 0; }
+}
+
 /* Franchise dashboard: filters, totals tiles, month by month, statements list. */
 .fd-filters {
   display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) auto; align-items: end; gap: 10px 14px;

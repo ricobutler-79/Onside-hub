@@ -289,9 +289,8 @@ export async function withdrawStatement(form: FormData) {
 
 const year = z.coerce.number().int().min(2000).max(2100);
 const weeksPath = (form: FormData) => {
-  const value = Number(form.get('year'));
-  return pathFrom(form, (club, id) =>
-    `/${club}/profit-share/${id('site_id')}/weeks${Number.isInteger(value) && value >= 2000 && value <= 2100 ? `?year=${value}` : ''}`);
+  const value = String(form.get('month') ?? '');
+  return pathFrom(form, (club, id) => `/${club}/profit-share/${id('site_id')}/weeks${MONTH.test(value) ? `?month=${value}` : ''}`);
 };
 
 /** Paste a year's (or a few weeks') sales. The database splits weeks between months and writes the income lines. */
