@@ -1499,6 +1499,57 @@ details[open] > :not(summary) { animation: rise 0.18s ease-out both; }
   .document-text { font-size: 11pt; }
 }
 
+/* 11c. Franchise import steps, pick tiles and the quick-link switcher ------------------------ */
+.imp-step { margin-bottom: 18px; }
+.imp-step-title { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; font-family: var(--display); font-weight: 600; font-size: 19px; }
+.imp-step-title span {
+  display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%;
+  background: var(--accent); color: var(--white); font-size: 15px;
+}
+.imp-step-hint { display: flex; align-items: center; gap: 8px; margin: 4px 0 0; padding: 14px 16px; border: 1px dashed var(--rule); border-radius: 12px; color: var(--muted); }
+.imp-step-note { margin: 14px 16px 0; }
+.pick-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
+.pick-tile {
+  position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 12px; align-items: center; height: 100%; min-height: 68px;
+  padding: 12px 14px; background: var(--white); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 3px 12px #22262f0d;
+  color: var(--ink); text-decoration: none; transition: border-color 0.15s, box-shadow 0.15s, background 0.15s, transform 0.12s;
+}
+.pick-tile:hover { border-color: var(--accent); box-shadow: 0 6px 18px #22262f14; }
+.pick-tile:active { transform: scale(0.985); }
+.pick-tile-icon {
+  grid-row: span 2; display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px;
+  border-radius: 11px; background: var(--accent-soft); color: var(--accent-deep);
+}
+.pick-tile strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--display); font-weight: 600; font-size: 18px; line-height: 1.2; }
+.pick-tile small { color: var(--muted); font-size: 13px; }
+.pick-tile meter { grid-column: 1 / -1; width: 100%; height: 6px; margin-top: 8px; border: 0; border-radius: 3px; background: var(--neutral-bg); -webkit-appearance: none; appearance: none; }
+.pick-tile meter::-webkit-meter-bar { height: 6px; border: 0; border-radius: 3px; background: var(--neutral-bg); }
+.pick-tile meter::-webkit-meter-optimum-value { border-radius: 3px; background: var(--good); }
+.pick-tile meter::-moz-meter-bar { border-radius: 3px; background: var(--good); }
+.pick-tile.is-done .pick-tile-icon { background: var(--good-bg); color: var(--good); }
+.pick-tile.is-done small { color: var(--good); font-weight: 600; }
+.pick-tile.is-empty { background: var(--canvas); box-shadow: none; }
+.pick-tile.is-on { background: var(--accent-soft); border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+.pick-tile.is-on .pick-tile-icon { background: var(--accent); color: var(--white); }
+
+.switcher { margin-bottom: 14px; padding: 12px 14px; background: var(--white); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 3px 12px #22262f0d; }
+.switcher-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; }
+.switcher-head > strong { font-family: var(--display); font-weight: 600; font-size: 18px; }
+.switcher-head > span { color: var(--muted); font-size: 13px; }
+.switcher-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+.switcher-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 0; padding: 0; list-style: none; }
+.switcher-chip {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 5px 12px; border: 1px solid var(--line); border-radius: 999px;
+  background: var(--white); color: var(--ink); font-size: 14px; font-weight: 600; text-decoration: none;
+}
+.switcher-chip small { color: var(--muted); font-size: 12px; font-weight: 400; }
+.switcher-chip:hover { border-color: var(--accent); background: var(--accent-soft); }
+.switcher-chip.is-done svg { color: var(--good); }
+.switcher-chip.is-missing { border-style: dashed; color: var(--muted); }
+.switcher-chip.is-missing small { color: var(--accent-deep); font-weight: 700; }
+.switcher-chip.is-on { background: var(--charcoal); border-color: var(--charcoal); color: var(--white); }
+.switcher-chip.is-on small, .switcher-chip.is-on svg { color: #d7d7da; }
+
 /* 12a. A group's own page (Your team, Operations, Finance): big tiles to choose from -------- */
 .group-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); gap: 14px; margin: 0; padding: 0; list-style: none; }
 .group-tile {

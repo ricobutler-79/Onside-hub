@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { FileText, Search, Upload } from 'lucide-react';
+import { FranchiseSwitcher, franchiseMonth } from '@/components/franchise-switcher';
 import { HubShell } from '@/components/hub-shell';
 import { OrderStory } from '@/components/msf-statement';
 import { BackLink, Flash, Pill, param, type PageProps } from '@/components/ui';
@@ -40,6 +41,7 @@ export default async function SalesMonthPage({ params, searchParams }: PageProps
   if (!summary) notFound();
   const lines = (linesResult.data ?? []) as SalesLineRow[];
   const month = summary.month.slice(0, 7);
+  const siblings = await franchiseMonth(supabase, club.id, summary.franchise_id, month);
   const base = `/${club.slug}/franchise`;
   const here = `${base}/months/${salesMonthId}`;
   const ledger = summary.basis === 'ledger';
@@ -87,10 +89,12 @@ export default async function SalesMonthPage({ params, searchParams }: PageProps
         <BackLink href={`${base}?month=${month}`}>Franchises · {formatMonth(month)}</BackLink>
         <div className="button-row">
           <Link className="button accent small" href={`${here}/statement`}><FileText size={14} aria-hidden="true" /> Statement</Link>
-          <Link className="button secondary small" href={`${base}/import?setting=${summary.setting_id}`}><Upload size={14} aria-hidden="true" /> Re-import</Link>
+          <Link className="button secondary small" href={`${base}/import?setting=${summary.setting_id}&month=${month}`}><Upload size={14} aria-hidden="true" /> Re-import</Link>
         </div>
       </div>
       <Flash notice={param(query.notice)} error={param(query.error)} />
+      <FranchiseSwitcher base={base} franchiseId={summary.franchise_id} franchiseName={summary.franchise_name} month={month}
+        settings={siblings} currentSettingId={summary.setting_id} />
 
       <header className="fm-head">
         <h1>{summary.setting_name}</h1>
