@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { CalendarDays, ChevronLeft, ChevronRight, Copy, Pencil, Plus, Receipt, Repeat, TrendingUp, X } from 'lucide-react';
+import { CalendarDays, Check, ChevronLeft, ChevronRight, Copy, Pencil, Plus, Receipt, Repeat, TrendingUp, X } from 'lucide-react';
 import { HubShell } from '@/components/hub-shell';
 import { BackLink, Flash, PageHeading, Panel, Pill, param, type PageProps } from '@/components/ui';
 import { requireFinance } from '@/lib/auth';
@@ -8,7 +8,7 @@ import { formatDate, formatDateTime, formatMonth, formatPounds } from '@/lib/lab
 import { COST_CATEGORIES, MONTH, formatBps, moveMonth, statusPill } from '@/lib/profit-share';
 import type { ProfitLine, ProfitMonthTotals, ProfitStatementRow } from '@/lib/types';
 import {
-  addLine, copyCostsForward, copyRecurring, deleteLine, markReady, openMonth, publishMonth, reopenMonth, saveSchoolNote,
+  addLine, copyCostsForward, copyRecurring, deleteLine, markReady, openMonth, publishMonth, reopenMonth, saveSchoolNote, updateLine,
 } from '../../actions';
 
 export const metadata = { title: 'Profit share month' };
@@ -86,6 +86,11 @@ export default async function ProfitMonthPage({ params, searchParams }: PageProp
     totals.income_lines === 0 && 'Add the month’s income (enter £0.00 for a month with none).',
   ].filter(Boolean) as string[];
 
+  const here = `${base}/${site.id}/${month}`;
+  const editing = param(query.edit);   // the line being changed in place, if any
+  // Pence as the text for an amount box (no £ or commas), e.g. 500000 → "5000.00".
+  const poundsInput = (pence: number) => `${pence < 0 ? '-' : ''}${Math.floor(Math.abs(pence) / 100)}.${String(Math.abs(pence) % 100).padStart(2, '0')}`;
+
   // Bar lengths only: every figure shown comes from profit_month_totals.
   const scale = Math.max(totals.income_pence, totals.cost_pence, 1);
   const loss = totals.profit_pence < 0;
@@ -95,7 +100,34 @@ export default async function ProfitMonthPage({ params, searchParams }: PageProp
       <p className="ps-empty">{kind === 'income' ? 'No income yet. Add weekly sales or a line below.' : 'No costs yet. Add a line below or copy last month’s recurring costs.'}</p>
     ) : (
       <ul className="ps-lines">
-        {rows.map((l) => (
+        {rows.map((l) => draft && l.id === editing && !l.week_start && !l.standing_id ? (
+          <li key={l.id} className="is-editing">
+            <form className={kind === 'cost' ? 'ps-add ps-edit is-cost' : 'ps-add ps-edit'} action={updateLine}>
+              {hidden}
+              <input type="hidden" name="line_id" value={l.id} />
+              <input type="hidden" name="kind" value={kind} />
+              {kind === 'cost' && (
+                <select className="ps-add-cat" name="category" defaultValue={l.category} aria-label="Cost category">
+                  {(COST_CATEGORIES as readonly string[]).includes(l.category) ? null : <option>{l.category}</option>}
+                  {COST_CATEGORIES.map((c) => <option key={c}>{c}</option>)}
+                </select>
+              )}
+              {kind === 'income' && (
+                <span className="ps-add-date"><CalendarDays size={16} aria-hidden="true" /><input name="line_date" type="date" defaultValue={l.line_date ?? ''} aria-label="Date (optional)" /></span>
+              )}
+              <input className="ps-add-desc" name="description" maxLength={160} defaultValue={l.description} aria-label="Description" required />
+              {kind === 'cost' && (
+                <span className="ps-add-date"><CalendarDays size={16} aria-hidden="true" /><input name="line_date" type="date" defaultValue={l.line_date ?? ''} aria-label="Date (optional)" /></span>
+              )}
+              <span className="ps-add-amount"><span aria-hidden="true">£</span><input name="amount" inputMode="decimal" defaultValue={poundsInput(l.amount_pence)} maxLength={20} aria-label="Amount in pounds" required /></span>
+              {kind === 'cost' && (
+                <label className="ps-add-repeat" title="Recurring: copy it into next month"><input type="checkbox" name="recurring" defaultChecked={l.recurring} /><Repeat size={16} aria-hidden="true" /><span className="visually-hidden">Recurring: copy it into next month</span></label>
+              )}
+              <button className="ps-add-go" type="submit" aria-label={`Save ${l.description}`}><Check size={20} aria-hidden="true" /></button>
+              <Link className="ps-edit-cancel" href={here} scroll={false} aria-label="Cancel"><X size={18} aria-hidden="true" /></Link>
+            </form>
+          </li>
+        ) : (
           <li key={l.id} className={l.week_start || l.standing_id ? 'is-auto' : undefined}>
             <span className="ps-line-what">
               <strong>{l.description}</strong>
@@ -113,11 +145,14 @@ export default async function ProfitMonthPage({ params, searchParams }: PageProp
                 ) : l.standing_id ? (
                   <Link href={`${base}/${site.id}`} aria-label={`Change ${l.description}`}><Pencil size={15} aria-hidden="true" /></Link>
                 ) : (
-                  <form action={deleteLine}>
-                    {hidden}
-                    <input type="hidden" name="line_id" value={l.id} />
-                    <button type="submit" aria-label={`Remove ${l.description}`}><X size={16} aria-hidden="true" /></button>
-                  </form>
+                  <>
+                    <Link href={`${here}?edit=${l.id}`} scroll={false} aria-label={`Change ${l.description}`}><Pencil size={15} aria-hidden="true" /></Link>
+                    <form action={deleteLine}>
+                      {hidden}
+                      <input type="hidden" name="line_id" value={l.id} />
+                      <button type="submit" aria-label={`Remove ${l.description}`}><X size={16} aria-hidden="true" /></button>
+                    </form>
+                  </>
                 )}
               </span>
             )}
