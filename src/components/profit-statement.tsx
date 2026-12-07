@@ -1,15 +1,11 @@
 import { formatDate, formatMonth, formatPounds } from '@/lib/labels';
-import {
-  amountBasisLabels,
-  formatBps,
-  incomeBasisLabels,
-  lossRuleText,
-  type StatementSnapshot,
-} from '@/lib/profit-share';
+import { profitAndLoss } from '@/lib/profit-pl';
+import { amountBasisLabels, incomeBasisLabels, lossRuleText, type StatementSnapshot } from '@/lib/profit-share';
 
 /**
- * A published profit share statement, drawn only from its stored snapshot so it
- * reads the same forever, whatever changes in the hub afterwards.
+ * A published profit share statement as a profit and loss account, drawn only from its stored
+ * snapshot so it reads the same forever, whatever changes in the hub afterwards.
+ * The PDF download (src/lib/profit-pdf.ts) follows the same layout.
  */
 export function ProfitStatement({
   snapshot,
@@ -24,73 +20,90 @@ export function ProfitStatement({
   publishedAt: string;
   amendmentReason: string | null;
 }) {
-  const { terms, totals } = snapshot;
-  const showBase = totals.share_base_pence !== totals.profit_pence;
+  const { terms } = snapshot;
+  const pl = profitAndLoss(snapshot);
+  const loss = pl.profitPence < 0;
   return (
-    <article className="panel-body statement">
-      <header className="statement-head">
+    <article className="pl">
+      <header className="pl-head">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/brand/onside-coaching.png" alt={clubName} width={2048} height={884} />
-        <dl className="facts small">
-          <dt>Setting</dt><dd>{snapshot.site}</dd>
-          <dt>Month</dt><dd>{formatMonth(snapshot.month)}</dd>
-          <dt>Issued</dt><dd>{formatDate(publishedAt)}</dd>
-          <dt>Version</dt><dd>{version}</dd>
-        </dl>
+        <div>
+          <h2>Profit share statement</h2>
+          <p>Profit and loss · {formatMonth(snapshot.month)}</p>
+        </div>
       </header>
+      <dl className="pl-meta">
+        <div><dt>Prepared for</dt><dd>{snapshot.site}</dd></div>
+        <div><dt>From</dt><dd>{clubName}</dd></div>
+        <div><dt>Issued</dt><dd>{formatDate(publishedAt)}</dd></div>
+        <div><dt>Version</dt><dd>{version}</dd></div>
+      </dl>
 
       {amendmentReason && (
         <p className="callout warn"><strong>Revised statement.</strong> {amendmentReason}</p>
       )}
 
-      <div className="stat-row">
-        <div className="stat"><span>{incomeBasisLabels[terms.income_basis]}</span><strong>{formatPounds(totals.income_pence)}</strong></div>
-        <div className="stat"><span>Included costs</span><strong>{formatPounds(totals.cost_pence)}</strong></div>
-        <div className="stat"><span>Profit</span><strong>{formatPounds(totals.profit_pence)}</strong></div>
-        <div className="stat">
-          <span>School share</span><strong>{formatPounds(totals.school_share_pence)}</strong>
-          <small>{formatBps(terms.school_share_bps)} of the share base</small>
-        </div>
+      <div className="pl-tiles">
+        <div className="is-in"><span>{incomeBasisLabels[terms.income_basis]}</span><strong>{formatPounds(pl.incomePence)}</strong></div>
+        <div className="is-out"><span>Costs</span><strong>{formatPounds(pl.costPence)}</strong></div>
+        <div className="is-net"><span>{loss ? 'Loss' : 'Profit'}</span><strong>{formatPounds(pl.profitPence)}</strong></div>
+        <div className="is-share"><span>School share at {pl.rate}</span><strong>{formatPounds(pl.schoolSharePence)}</strong></div>
       </div>
 
-      <table className="table">
-        <caption className="visually-hidden">Income and included costs</caption>
-        <thead><tr><th>Income</th><th>Amount</th></tr></thead>
+      <table className="pl-table">
+        <caption className="visually-hidden">Profit and loss for {formatMonth(snapshot.month)}</caption>
+        <thead><tr><th scope="col">Income</th><th scope="col">Amount</th></tr></thead>
         <tbody>
-          {snapshot.income.map((row, i) => (
+          {pl.income.length === 0 && <tr className="is-muted"><td>No income this month</td><td>{formatPounds(0)}</td></tr>}
+          {pl.income.map((row, i) => (
             <tr key={`i${i}`}>
               <td>{row.description}{row.date && <small>{formatDate(row.date)}</small>}</td>
               <td>{formatPounds(row.amount_pence)}</td>
             </tr>
           ))}
+          <tr className="is-total"><td>Total income</td><td>{formatPounds(pl.incomePence)}</td></tr>
         </tbody>
-        <thead><tr><th>{terms.cost_visibility === 'itemised' ? 'Costs' : 'Costs by category'}</th><th>Amount</th></tr></thead>
+        <thead><tr><th scope="col">{pl.taxPence == null ? 'Less costs' : 'Less costs before tax'}</th><th scope="col">Amount</th></tr></thead>
         <tbody>
-          {snapshot.costs.length === 0 ? (
-            <tr><td>No costs included</td><td>{formatPounds(0)}</td></tr>
-          ) : (
-            snapshot.costs.map((row, i) => (
-              <tr key={`c${i}`}>
-                <td>
-                  {row.description}
-                  {terms.cost_visibility === 'itemised' && <small>{row.category}{row.date ? ` · ${formatDate(row.date)}` : ''}</small>}
-                </td>
-                <td>{formatPounds(row.amount_pence)}</td>
+          {pl.costs.length === 0 && <tr className="is-muted"><td>No costs included</td><td>{formatPounds(0)}</td></tr>}
+          {pl.costs.flatMap((group) => [
+            <tr key={group.category}>
+              <td>{group.category}{pl.itemised && <small>{group.items.length} item{group.items.length === 1 ? '' : 's'}</small>}</td>
+              <td>{formatPounds(group.pence)}</td>
+            </tr>,
+            ...(pl.itemised ? group.items.map((item, i) => (
+              <tr key={`${group.category}${i}`} className="is-item">
+                <td>{item.description}{item.date && <small>{formatDate(item.date)}</small>}</td>
+                <td>{formatPounds(item.pence)}</td>
               </tr>
-            ))
+            )) : []),
+          ])}
+          <tr className="is-total">
+            <td>{pl.taxPence == null ? 'Total costs' : 'Total costs before tax'}</td>
+            <td>{formatPounds(pl.costsBeforeTaxPence ?? pl.costPence)}</td>
+          </tr>
+        </tbody>
+        <tbody className="pl-result">
+          {pl.taxPence != null && pl.profitBeforeTaxPence != null && (
+            <>
+              <tr className="is-strong"><td>Profit before tax</td><td>{formatPounds(pl.profitBeforeTaxPence)}</td></tr>
+              <tr><td>Corporation tax allowed for</td><td>−{formatPounds(pl.taxPence)}</td></tr>
+            </>
           )}
+          <tr className={loss ? 'is-strong is-loss' : 'is-strong'}><td>{loss ? 'Loss for the month' : 'Profit for the month'}</td><td>{formatPounds(pl.profitPence)}</td></tr>
+          {pl.showBase && <tr className="is-muted"><td>Share base after the loss rule</td><td>{formatPounds(pl.shareBasePence)}</td></tr>}
         </tbody>
         <tfoot>
-          <tr><td>Income less costs</td><td>{formatPounds(totals.profit_pence)}</td></tr>
-          {showBase && <tr><td>Share base after the loss rule</td><td>{formatPounds(totals.share_base_pence)}</td></tr>}
-          <tr>
-            <td><strong>School share</strong> ({formatPounds(totals.share_base_pence)} × {formatBps(terms.school_share_bps)})</td>
-            <td><strong>{formatPounds(totals.school_share_pence)}</strong></td>
+          <tr className="pl-share">
+            <td><strong>School share</strong><small>{pl.rate} of {formatPounds(pl.shareBasePence)}</small></td>
+            <td>{formatPounds(pl.schoolSharePence)}</td>
           </tr>
-          <tr><td>Onside’s balance</td><td>{formatPounds(totals.onside_pence)}</td></tr>
+          <tr className="is-muted"><td>{clubName}’s balance</td><td>{formatPounds(pl.onsidePence)}</td></tr>
         </tfoot>
       </table>
 
+      <h3 className="pl-sub">How this was worked out</h3>
       <dl className="facts small">
         <dt>Income basis</dt><dd>{incomeBasisLabels[terms.income_basis]}</dd>
         <dt>Figures entered</dt><dd>{amountBasisLabels[terms.amount_basis]}</dd>

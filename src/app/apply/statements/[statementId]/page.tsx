@@ -1,8 +1,9 @@
+import { FileDown } from 'lucide-react';
 import { notFound } from 'next/navigation';
 import { ApplicantShell } from '@/components/applicant-shell';
 import { PrintButton } from '@/components/print-button';
 import { ProfitStatement } from '@/components/profit-statement';
-import { BackLink, PageHeading, Panel, type PageProps } from '@/components/ui';
+import { BackLink, PageHeading, type PageProps } from '@/components/ui';
 import { requireApplicant } from '@/lib/auth';
 import { formatMonth } from '@/lib/labels';
 import type { StatementSnapshot } from '@/lib/profit-share';
@@ -25,13 +26,14 @@ export default async function SchoolStatementPage({ params }: PageProps<{ statem
     <ApplicantShell email={email}>
       <BackLink href="/apply">Onside portal</BackLink>
       <PageHeading tone="neutral" eyebrow="Profit share statement" title={`${statement.snapshot.site} · ${formatMonth(statement.month)}`}>
-        <PrintButton />
+        <a className="button accent small" href={`/apply/statements/${statement.id}/download`} download><FileDown size={14} aria-hidden="true" /> Download PDF</a>
+        <PrintButton label="Print" />
       </PageHeading>
       {statement.superseded_at && <p className="callout warn">A revised version of this statement has been issued.</p>}
-      <Panel title={`Version ${statement.version}`}>
+      <section className="panel">
         <ProfitStatement snapshot={statement.snapshot} clubName={statement.snapshot.club}
           version={statement.version} publishedAt={statement.published_at} amendmentReason={statement.amendment_reason} />
-      </Panel>
+      </section>
     </ApplicantShell>
   );
 }

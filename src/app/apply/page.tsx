@@ -109,7 +109,7 @@ export default async function ApplicantHomePage() {
         </Panel>
       )}
       {statements.length > 0 && (
-        <Panel title="Profit share statements" description="Published statements for your school. Print or save any of them as a PDF.">
+        <Panel title="Profit share statements" description="Published statements for your school. Open one to read it, or download it as a PDF.">
           <table className="table">
             <tbody>
               {statements.map((st) => (
@@ -118,7 +118,8 @@ export default async function ApplicantHomePage() {
                     <Link href={`/apply/statements/${st.id}`}>{st.site} · {formatMonth(st.month)}</Link>
                     <small>Issued {formatDate(st.published_at)}{st.version > 1 ? ` · revised (v${st.version})` : ''}</small>
                   </td>
-                  <td>School share {formatPounds(st.school_share_pence)}</td>
+                  <td>School share <strong>{formatPounds(st.school_share_pence)}</strong></td>
+                  <td><a className="button secondary small" href={`/apply/statements/${st.id}/download`} download>PDF</a></td>
                 </tr>
               ))}
             </tbody>
