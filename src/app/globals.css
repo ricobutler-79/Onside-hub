@@ -1536,7 +1536,15 @@ details[open] > :not(summary) { animation: rise 0.18s ease-out both; }
 .ps-add.is-cost .ps-add-go { grid-area: go; }
 .ps-add.is-cost .ps-add-date { grid-area: date; max-width: 180px; }
 .ps-add.is-cost .ps-add-repeat { grid-area: repeat; justify-self: end; }
-.ps-add-amount { position: relative; display: block; }
+.ps-add-amount, .ps-add-date { position: relative; display: block; min-width: 0; }
+.ps-add-date svg { display: none; position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+.ps-add-date input { text-align: left; }
+/* Phones and tablets show an empty box for a date with no value, so add a calendar icon there. */
+@media (pointer: coarse) {
+  .ps-add-date svg { display: block; }
+  .ps-add-date input { padding-left: 34px; -webkit-appearance: none; appearance: none; }
+}
+.ps-add-date input::-webkit-date-and-time-value { text-align: left; }
 .ps-add-amount > span { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--muted); font-size: 14px; }
 .ps-add-amount input { padding-left: 22px; text-align: right; font-variant-numeric: tabular-nums; }
 .ps-add-go { min-height: 40px; padding: 8px 14px; }
@@ -1608,20 +1616,31 @@ details[open] > :not(summary) { animation: rise 0.18s ease-out both; }
   }
   .ps-add.is-cost { grid-template-areas: 'cat desc desc' 'date amount go' 'repeat repeat repeat'; }
   .ps-add .ps-add-desc { grid-area: desc; }
-  .ps-add .ps-add-date { grid-area: date; max-width: none; }
+  .ps-add .ps-add-date, .ps-add.is-cost .ps-add-date { grid-area: date; max-width: none; }
   .ps-add .ps-add-amount { grid-area: amount; }
   .ps-add .ps-add-go { grid-area: go; }
   .ps-add.is-cost .ps-add-cat { grid-area: cat; }
   .ps-add.is-cost .ps-add-repeat { grid-area: repeat; justify-self: start; }
 }
 @media (max-width: 640px) {
-  .ps-month { display: flex; flex-direction: column; }
+  .ps-month { display: flex; flex-direction: column; align-items: stretch; }
   .ps-side { display: contents; }
   .ps-window { order: -1; }
   .ps-window-share { font-size: 34px; }
   .ps-add.is-cost { grid-template-areas: 'cat cat cat' 'desc desc desc' 'date amount go' 'repeat repeat repeat'; }
 }
 @media print { .ps-month { display: block; } .ps-window { color: var(--ink); background: none; box-shadow: none; } }
+
+/* Month picker that opens the month as soon as one is chosen */
+.month-jump {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 6px 0 12px;
+  border-radius: 8px; background: var(--white); color: var(--accent-deep);
+}
+.month-jump input {
+  min-height: 40px; padding: 6px 8px; border: 0; background: none; color: var(--ink);
+  font-family: var(--display); font-weight: 600; font-size: 16px; -webkit-appearance: none; appearance: none;
+}
+.month-jump:focus-within { outline: var(--focus); outline-offset: 2px; }
 
 /* 13. Small screens -------------------------------------------------------- */
 @media (max-width: 1000px) {
