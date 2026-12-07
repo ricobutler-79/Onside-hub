@@ -3,10 +3,10 @@
 // setting, on screen and printed (A4) to save as a PDF and email.
 // Every figure comes from msf_lines: the app never works out a fee itself.
 import { formatDate, formatMonth, formatPounds } from '@/lib/labels';
+import { incomeOf, rateOf, refundsOf, statementDates, type SettingWindow } from '@/lib/msf';
 import type { MsfLine, SalesLineRow } from '@/lib/types';
 
-/** A setting's dates: lines outside them don't count (as in msf_lines). */
-export type SettingWindow = { starts_on: string | null; ends_on: string | null };
+export { statementDates, type SettingWindow } from '@/lib/msf';
 
 const dayMonth = (iso: string) =>
   new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${iso}T12:00:00Z`));
@@ -121,20 +121,6 @@ function Ledger({ line, moves, window, trailHref }: {
     </table>
   );
 }
-
-/** Issued on the 1st of the following month, due by the end of that month (as in v1). */
-export function statementDates(month: string) {
-  const [year, m] = month.split('-').map(Number) as [number, number];
-  return {
-    issuedOn: new Date(Date.UTC(year, m, 1)).toISOString().slice(0, 10),
-    dueOn: new Date(Date.UTC(year, m + 1, 0)).toISOString().slice(0, 10),
-  };
-}
-
-/** Income before refunds. One-export (ledger) months: sales are net, so add refunds back. */
-const incomeOf = (l: MsfLine) => Number(l.sales_pence) + (l.basis === 'ledger' ? Number(l.refund_pence) : 0);
-const refundsOf = (l: MsfLine) => (l.basis === 'ledger' ? Number(l.refund_pence) : 0);
-const rateOf = (l: MsfLine) => (l.msf_exempt ? 'Exempt' : l.rate_percent == null ? 'No rate' : `${l.rate_percent}%`);
 
 export function MsfStatement({
   clubName,
