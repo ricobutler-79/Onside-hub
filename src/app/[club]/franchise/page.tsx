@@ -5,6 +5,7 @@ import { Flash, PageHeading, Pill, param, type PageProps } from '@/components/ui
 import { requireFinance } from '@/lib/auth';
 import { formatMonth, formatPounds } from '@/lib/labels';
 import type { Franchise, FranchiseSetting, MsfLine } from '@/lib/types';
+import { FranchiseFilters } from './filters';
 
 export const metadata = { title: 'Franchises' };
 
@@ -85,33 +86,13 @@ export default async function FranchisePage({ params, searchParams }: PageProps<
       </PageHeading>
       <Flash notice={param(query.notice)} error={param(query.error)} />
 
-      <form className="fd-filters" method="get">
-        <label className="field">
-          <span>Franchise</span>
-          <select name="franchise" defaultValue={franchiseId}>
-            <option value="">All franchises</option>
-            {franchises.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
-          </select>
-        </label>
-        <label className="field">
-          <span>Setting</span>
-          <select name="setting" defaultValue={settingId}>
-            <option value="">All settings</option>
-            {settings.filter((s) => !franchiseId || s.franchise_id === franchiseId).map((s) => (
-              <option key={s.id} value={s.id}>{s.name}{franchiseId ? '' : ` (${franchises.find((f) => f.id === s.franchise_id)?.name ?? ''})`}</option>
-            ))}
-          </select>
-        </label>
-        <label className="field">
-          <span>Month</span>
-          <select name="month" defaultValue={month}>
-            <option value="all">All months</option>
-            {months.map((m) => <option key={m} value={m}>{formatMonth(m)}</option>)}
-            {month !== 'all' && !months.includes(month) && <option value={month}>{formatMonth(month)}</option>}
-          </select>
-        </label>
-        <button className="button accent" type="submit">Show</button>
-      </form>
+      <FranchiseFilters
+        key={`${franchiseId}|${settingId}|${month}`}
+        franchises={franchises.map((f) => ({ id: f.id, name: f.name }))}
+        settings={settings.map((s) => ({ id: s.id, name: s.name, franchise_id: s.franchise_id }))}
+        months={[...months, ...(month !== 'all' && !months.includes(month) ? [month] : [])].map((m) => ({ value: m, label: formatMonth(m) }))}
+        franchise={franchiseId} setting={settingId} month={month}
+      />
 
       <p className="fd-scope">{scopeLabel}</p>
       <section className="msf-sums fd-tiles" aria-label="Totals">
