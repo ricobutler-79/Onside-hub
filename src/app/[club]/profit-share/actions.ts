@@ -63,7 +63,7 @@ export async function saveAgreement(form: FormData) {
     { onConflict: 'site_id' },
   );
   if (error) backWith(back, 'error', friendlyError(error));
-  revalidatePath(back.split('?')[0]);
+  revalidatePath(back.replace(/\?.*$/, ''));
   backWith(back, 'notice', 'Agreement saved. Published statements keep the terms they were issued under.');
 }
 
@@ -84,7 +84,7 @@ export async function addRate(form: FormData) {
     school_share_bps: bps,
   });
   if (error) backWith(back, 'error', error.code === '23505' ? 'There’s already a rate from that month. Remove it first.' : friendlyError(error));
-  revalidatePath(back.split('?')[0]);
+  revalidatePath(back.replace(/\?.*$/, ''));
   backWith(back, 'notice', 'Rate saved. Months from then on use it.');
 }
 
@@ -95,7 +95,7 @@ export async function deleteRate(form: FormData) {
   const { supabase, club } = await requireFinance(input.club);
   const { error } = await supabase.from('profit_rates').delete().eq('id', input.rate_id).eq('org_id', club.id);
   if (error) backWith(back, 'error', friendlyError(error));
-  revalidatePath(back.split('?')[0]);
+  revalidatePath(back.replace(/\?.*$/, ''));
   backWith(back, 'notice', 'Rate removed.');
 }
 
@@ -125,7 +125,7 @@ export async function addContact(form: FormData) {
     await supabase.from('school_contacts').delete().eq('id', data.id);
     backWith(back, 'error', 'That email belongs to a team member. School contacts need their own email address.');
   }
-  revalidatePath(back.split('?')[0]);
+  revalidatePath(back.replace(/\?.*$/, ''));
   backWith(back, 'notice', `${input.name} can now sign in to the Onside portal at /apply with ${email}.`);
 }
 
@@ -136,7 +136,7 @@ export async function removeContact(form: FormData) {
   const { supabase, club } = await requireFinance(input.club);
   const { error } = await supabase.from('school_contacts').delete().eq('id', input.contact_id).eq('org_id', club.id);
   if (error) backWith(back, 'error', friendlyError(error));
-  revalidatePath(back.split('?')[0]);
+  revalidatePath(back.replace(/\?.*$/, ''));
   backWith(back, 'notice', 'Contact removed. They can no longer see statements.');
 }
 
@@ -204,7 +204,7 @@ export async function addLine(form: FormData) {
     recurring: input.kind === 'cost' && input.recurring === 'on',
   });
   if (error) backWith(back, 'error', friendlyError(error));
-  revalidatePath(back.split('?')[0]);
+  revalidatePath(back.replace(/\?.*$/, ''));
   backWith(back, 'notice', input.kind === 'income' ? 'Income added.' : 'Cost added.');
 }
 
@@ -239,7 +239,7 @@ export async function updateLine(form: FormData) {
     .select('id');
   if (error) backWith(back, 'error', friendlyError(error));
   if (!data?.length) backWith(back, 'error', 'That line couldn’t be found. It may have been removed.');
-  revalidatePath(back.split('?')[0]);
+  revalidatePath(back.replace(/\?.*$/, ''));
   backWith(back, 'notice', input.kind === 'income' ? 'Income updated.' : 'Cost updated.');
 }
 
@@ -250,7 +250,7 @@ export async function deleteLine(form: FormData) {
   const { supabase, club } = await requireFinance(input.club);
   const { error } = await supabase.from('profit_lines').delete().eq('id', input.line_id).eq('org_id', club.id);
   if (error) backWith(back, 'error', friendlyError(error));
-  revalidatePath(back.split('?')[0]);
+  revalidatePath(back.replace(/\?.*$/, ''));
   backWith(back, 'notice', 'Line removed.');
 }
 
@@ -261,7 +261,7 @@ export async function copyRecurring(form: FormData) {
   const { supabase } = await requireFinance(input.club);
   const { data, error } = await supabase.rpc('copy_recurring_costs', { p_month: input.month_id });
   if (error) backWith(back, 'error', friendlyError(error));
-  revalidatePath(back.split('?')[0]);
+  revalidatePath(back.replace(/\?.*$/, ''));
   backWith(back, 'notice', data ? `Copied ${data} recurring cost${data === 1 ? '' : 's'} from last month.` : 'No new recurring costs to copy.');
 }
 
@@ -273,7 +273,7 @@ export async function saveSchoolNote(form: FormData) {
   const { error } = await supabase.from('profit_months').update({ school_note: input.school_note ?? '' })
     .eq('id', input.month_id).eq('org_id', club.id);
   if (error) backWith(back, 'error', friendlyError(error));
-  revalidatePath(back.split('?')[0]);
+  revalidatePath(back.replace(/\?.*$/, ''));
   backWith(back, 'notice', 'Note saved.');
 }
 
@@ -284,7 +284,7 @@ export async function markReady(form: FormData) {
   const { supabase } = await requireFinance(input.club);
   const { error } = await supabase.rpc('mark_profit_ready', { p_month: input.month_id, p_confirmed: input.confirmed === 'on' });
   if (error) backWith(back, 'error', friendlyError(error));
-  revalidatePath(back.split('?')[0]);
+  revalidatePath(back.replace(/\?.*$/, ''));
   backWith(back, 'notice', 'Marked as ready. Someone else with finance access can now publish it.');
 }
 
@@ -295,7 +295,7 @@ export async function reopenMonth(form: FormData) {
   const { supabase } = await requireFinance(input.club);
   const { error } = await supabase.rpc('reopen_profit_month', { p_month: input.month_id });
   if (error) backWith(back, 'error', friendlyError(error));
-  revalidatePath(back.split('?')[0]);
+  revalidatePath(back.replace(/\?.*$/, ''));
   backWith(back, 'notice', 'Reopened. The school still sees the last published statement until you publish again.');
 }
 
@@ -317,7 +317,7 @@ export async function withdrawStatement(form: FormData) {
   const { supabase } = await requireFinance(input.club);
   const { error } = await supabase.rpc('withdraw_profit_statement', { p_statement: input.statement_id, p_reason: input.reason });
   if (error) backWith(back, 'error', friendlyError(error));
-  revalidatePath(back.split('?')[0]);
+  revalidatePath(back.replace(/\?.*$/, ''));
   backWith(back, 'notice', 'Withdrawn. The school can no longer see it.');
 }
 
@@ -427,7 +427,7 @@ export async function addStandingCost(form: FormData) {
     amount_pence: amount, rate_bps: rate, from_month: `${input.from_month}-01`,
   });
   if (error) backWith(back, 'error', friendlyError(error));
-  revalidatePath(back.split('?')[0]);
+  revalidatePath(back.replace(/\?.*$/, ''));
   backWith(back, 'notice', 'Standing cost added to every draft month from then on. Published statements are unchanged.');
 }
 
@@ -438,7 +438,7 @@ export async function removeStandingCost(form: FormData) {
   const { supabase, club } = await requireFinance(input.club);
   const { error } = await supabase.from('profit_standing_costs').delete().eq('id', input.standing_id).eq('org_id', club.id);
   if (error) backWith(back, 'error', friendlyError(error));
-  revalidatePath(back.split('?')[0]);
+  revalidatePath(back.replace(/\?.*$/, ''));
   backWith(back, 'notice', 'Removed from draft months. Published statements keep it.');
 }
 
@@ -449,6 +449,6 @@ export async function copyCostsForward(form: FormData) {
   const { supabase } = await requireFinance(input.club);
   const { data, error } = await supabase.rpc('copy_costs_to_next_month', { p_month: input.month_id });
   if (error) backWith(back, 'error', friendlyError(error));
-  revalidatePath(back.split('?')[0]);
+  revalidatePath(back.replace(/\?.*$/, ''));
   backWith(back, 'notice', data ? `${data} cost${data === 1 ? '' : 's'} copied into next month.` : 'Next month already has these costs.');
 }
