@@ -207,6 +207,41 @@ export async function addLine(form: FormData) {
   backWith(back, 'notice', input.kind === 'income' ? 'Income added.' : 'Cost added.');
 }
 
+/** Change a hand-entered line. The database refuses weekly-sales and standing-cost lines, and any month that isn't a draft. */
+export async function updateLine(form: FormData) {
+  const back = monthPath(form);
+  const input = parseForm(
+    z.object({
+      club: fields.slug,
+      line_id: fields.uuid,
+      kind: z.enum(['income', 'cost']),
+      line_date: fields.date.optional(),
+      category: z.string().min(1).max(80).optional(),
+      description: z.string().min(1).max(160),
+      amount: pounds,
+      recurring: z.literal('on').optional(),
+    }),
+    form,
+  );
+  if (typeof input === 'string') backWith(back, 'error', input);
+  if (input.kind === 'cost' && !input.category) backWith(back, 'error', 'Choose a cost category.');
+  const { supabase, club } = await requireFinance(input.club);
+  const { data, error } = await supabase.from('profit_lines')
+    .update({
+      line_date: input.line_date ?? null,
+      category: input.kind === 'income' ? 'Income' : input.category,
+      description: input.description,
+      amount_pence: input.amount,
+      recurring: input.kind === 'cost' && input.recurring === 'on',
+    })
+    .eq('id', input.line_id).eq('org_id', club.id).eq('kind', input.kind)
+    .select('id');
+  if (error) backWith(back, 'error', friendlyError(error));
+  if (!data?.length) backWith(back, 'error', 'That line couldn’t be found. It may have been removed.');
+  revalidatePath(back);
+  backWith(back, 'notice', input.kind === 'income' ? 'Income updated.' : 'Cost updated.');
+}
+
 export async function deleteLine(form: FormData) {
   const back = monthPath(form);
   const input = parseForm(z.object({ club: fields.slug, line_id: fields.uuid }), form);
