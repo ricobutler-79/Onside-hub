@@ -1,13 +1,14 @@
 import Link from 'next/link';
 import { Activity, ArrowRight, CalendarRange, CircleCheck, Grid2X2, PoundSterling, BookUser, CalendarDays, ClipboardList, FileSignature, School, Settings2, UsersRound, Wallet } from 'lucide-react';
 import { HubShell } from '@/components/hub-shell';
-import { themeClass, type Theme } from '@/lib/themes';
+import { groupFromSlug, themeClass, type Theme } from '@/lib/themes';
 import { canRecruit, isHr, isOwner, requireMember } from '@/lib/auth';
 import { expiringBy, staffPassport } from '@/lib/compliance';
-import type { PageProps } from '@/components/ui';
+import { param, type PageProps } from '@/components/ui';
 
-export default async function ClubHomePage({ params }: PageProps<{ club: string }>) {
+export default async function ClubHomePage({ params, searchParams }: PageProps<{ club: string }>) {
   const { club: slug } = await params;
+  const query = await searchParams;
   const { supabase, club, role, email, finance, operations } = await requireMember(slug);
 
   // "Needs action" counts for the strip and the badges. Row level security limits
@@ -218,6 +219,38 @@ export default async function ClubHomePage({ params }: PageProps<{ club: string 
 
   const groups = [...new Set(areas.map((area) => area.group))];
   const waiting = (items: typeof areas) => items.reduce((sum, area) => sum + area.badge, 0);
+
+  // A toolbar tab (Your team, Operations, Finance) opens just that group, as tiles to choose from.
+  const tab = groupFromSlug(param(query.group));
+  const tiles = tab ? areas.filter((area) => area.group === tab) : [];
+  if (tab && tiles.length > 0) {
+    return (
+      <HubShell club={club} role={role} email={email} finance={finance} operations={operations} section="home" group={tab}>
+        <div className="intro">
+          <span className="eyebrow">{club.name.toUpperCase()}</span>
+          <h1>
+            {tab}<span className="stop">.</span>
+          </h1>
+        </div>
+        <ul className="group-tiles">
+          {tiles.map((area) => (
+            <li key={area.href}>
+              <Link href={area.href} className={`group-tile ${themeClass(area.theme)}`}>
+                <span className="group-tile-icon"><area.icon size={26} aria-hidden="true" /></span>
+                <strong>{area.title}</strong>
+                <small>{area.text}</small>
+                {area.badge > 0 ? (
+                  <span className="group-tile-badge">{area.badge} waiting</span>
+                ) : (
+                  <span className="group-tile-go">Open <ArrowRight size={16} aria-hidden="true" /></span>
+                )}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </HubShell>
+    );
+  }
 
   return (
     <HubShell club={club} role={role} email={email} finance={finance} operations={operations} section="home">

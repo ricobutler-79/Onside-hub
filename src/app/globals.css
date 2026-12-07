@@ -1499,6 +1499,31 @@ details[open] > :not(summary) { animation: rise 0.18s ease-out both; }
   .document-text { font-size: 11pt; }
 }
 
+/* 12a. A group's own page (Your team, Operations, Finance): big tiles to choose from -------- */
+.group-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); gap: 14px; margin: 0; padding: 0; list-style: none; }
+.group-tile {
+  position: relative; display: grid; align-content: start; gap: 6px; height: 100%; min-height: 176px; padding: 18px 18px 16px; overflow: hidden;
+  background: var(--white); border: 1px solid var(--line); border-radius: 16px; border-bottom: 4px solid var(--accent);
+  box-shadow: 0 3px 12px #22262f0d; color: var(--ink); text-decoration: none; transition: transform 0.15s, box-shadow 0.15s, border-color 0.15s;
+}
+.group-tile::after {
+  content: ''; position: absolute; right: -46px; top: -46px; width: 130px; height: 130px; border-radius: 50%;
+  background: var(--accent-soft); transition: transform 0.25s;
+}
+.group-tile:hover { transform: translateY(-2px); border-color: var(--accent); box-shadow: 0 10px 26px #22262f1a; }
+.group-tile:hover::after { transform: scale(1.25); }
+.group-tile:active { transform: scale(0.99); }
+.group-tile > * { position: relative; z-index: 1; }
+.group-tile-icon {
+  display: inline-flex; align-items: center; justify-content: center; width: 52px; height: 52px; margin-bottom: 8px;
+  border-radius: 14px; background: var(--accent); color: var(--white); box-shadow: 0 4px 10px color-mix(in srgb, var(--accent) 35%, transparent);
+}
+.group-tile strong { font-family: var(--display); font-weight: 600; font-size: 22px; line-height: 1.15; }
+.group-tile small { color: var(--muted); font-size: 14px; line-height: 1.4; }
+.group-tile-go, .group-tile-badge { display: inline-flex; align-items: center; gap: 6px; align-self: end; margin-top: 10px; font-size: 13px; font-weight: 700; }
+.group-tile-go { color: var(--accent-deep); }
+.group-tile-badge { justify-self: start; padding: 3px 10px; border-radius: 999px; background: var(--red); color: var(--white); }
+
 /* 12b. Profit share month: ledger on the left, live profit window on the right ------- */
 .ps-month { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; align-items: start; }
 .ps-ledger, .ps-side { display: grid; gap: 16px; min-width: 0; }
