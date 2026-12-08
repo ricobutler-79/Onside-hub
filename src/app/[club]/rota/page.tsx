@@ -9,7 +9,7 @@ import { Field, Flash, Panel, Pill, param, type PageProps } from '@/components/u
 import { requireOperations } from '@/lib/auth';
 import { formatDate } from '@/lib/labels';
 import { addWeeks, isMonday, mondayOf } from '@/lib/pulse/weeks';
-import { BANDS, BAND_LABEL, sessionBand, sessionDetail, shiftStream, timeText, type Band } from '@/lib/rota';
+import { BANDS, bandLabel, sessionBand, sessionDetail, shiftStream, timeText, type Band } from '@/lib/rota';
 import type { Shift, Site } from '@/lib/types';
 import { addShift, changeShift, confirmProvider, linkName } from './actions';
 
@@ -154,13 +154,15 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
       </Link>
     );
   };
-  const bandHead = (b: Band, list: Shift[], aside?: string) => {
+  /** The kinds of shift in a list (wraparound, schools), for naming a session. */
+  const streamsIn = (list: Shift[]) => [...new Set(list.map(kindOf))];
+  const bandHead = (b: Band, list: Shift[], aside?: string, named: Shift[] = list) => {
     const Icon = BAND_ICON[b];
     const open = list.filter(needsCover).length;
     return (
       <header className={`rb-band is-${b}`}>
         <Icon size={15} aria-hidden="true" />
-        <strong>{BAND_LABEL[b]}</strong>
+        <strong>{bandLabel(b, streamsIn(named))}</strong>
         {open > 0 && <span className="rb-alert">{open} need{open === 1 ? 's' : ''} cover</span>}
         {aside && <span className="rb-band-kind">{aside}</span>}
       </header>
@@ -227,13 +229,13 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
             <div className="rb-filters-wide">
               <RotaFilters keep={keep} site={siteParam ?? ''} band={band ?? ''} q={q}
               sites={sites.filter((site) => !kind || allShifts.some((s) => s.site_id === site.id && kindOf(s) === kind)).map((s) => ({ value: s.id, label: s.name }))}
-              bands={BANDS.map((b) => ({ value: b, label: BAND_LABEL[b] }))} />
+              bands={BANDS.map((b) => ({ value: b, label: bandLabel(b, kind ? [kind] : ['wraparound', 'schools']) }))} />
             </div>
             <details className="rb-filters-phone" open={filterCount > 0}>
               <summary><SlidersHorizontal size={15} aria-hidden="true" /> Search and filters{filterCount > 0 && <span>{filterCount}</span>}</summary>
               <RotaFilters keep={keep} site={siteParam ?? ''} band={band ?? ''} q={q}
               sites={sites.filter((site) => !kind || allShifts.some((s) => s.site_id === site.id && kindOf(s) === kind)).map((s) => ({ value: s.id, label: s.name }))}
-              bands={BANDS.map((b) => ({ value: b, label: BAND_LABEL[b] }))} />
+              bands={BANDS.map((b) => ({ value: b, label: bandLabel(b, kind ? [kind] : ['wraparound', 'schools']) }))} />
             </details>
           </div>
         )}
@@ -335,7 +337,7 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
                 <th scope="col">School</th>
                 {dayBands.map((b) => {
                   const Icon = BAND_ICON[b];
-                  return <th key={b} scope="col" className={`is-${b}`}><Icon size={14} aria-hidden="true" /> {BAND_LABEL[b]}</th>;
+                  return <th key={b} scope="col" className={`is-${b}`}><Icon size={14} aria-hidden="true" /> {bandLabel(b, streamsIn(dayShifts.filter((s) => bandOf(s) === b)))}</th>;
                 })}
               </tr>
             </thead>
@@ -407,7 +409,7 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
               const inBand = own.filter((s) => bandOf(s) === b);
               return (
                 <div key={b} className={`rb-block is-${b}`}>
-                  {bandHead(b, [], inBand[0] ? KIND_LABEL[kindOf(inBand[0])] : undefined)}
+                  {bandHead(b, [], inBand[0] ? KIND_LABEL[kindOf(inBand[0])] : undefined, inBand)}
                   {byTime(inBand).map(([time, list]) => (
                     <div key={time} className="rb-row">
                       <span className="rb-time">{time}</span>
