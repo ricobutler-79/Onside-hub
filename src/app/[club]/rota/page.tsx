@@ -19,6 +19,7 @@ type Person = { id: string; first_name: string; last_name: string };
 type Cover = { id: string; shift_date: string; starts_at: string; ends_at: string; label: string; site_name: string; reason: 'open' | 'on_leave' };
 type Kind = 'wraparound' | 'schools';
 type Unlinked = { name: string; shifts: number; upcoming: number; first_day: string; last_day: string; sites: string };
+type State = 'open' | 'on' | 'leave' | 'asked' | 'unmatched' | 'provider';
 type View = 'school' | 'session' | 'week';
 
 const KIND_LABEL: Record<Kind, string> = { wraparound: 'Wraparound', schools: 'Schools' };
@@ -52,7 +53,7 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London' }).format(new Date());
   const fortnight = addWeeks(today, 2);
 
-  const [shiftsResult, sitesResult, peopleResult, coverResult, unlinkedResult] = await Promise.all([
+  const [shiftsResult, sitesResult, peopleResult, coverResult, unlinkedResult, pendingResult] = await Promise.all([
     supabase.from('shifts').select('*').eq('org_id', club.id).eq('status', 'planned')
       .gte('shift_date', week).lt('shift_date', weekEnd).order('shift_date').order('starts_at').order('label').limit(3000),
     supabase.from('sites').select('id, name, kind').eq('org_id', club.id).eq('is_active', true).order('name'),
@@ -62,8 +63,11 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
       .gte('shift_date', today < week ? today : week).lt('shift_date', fortnight > weekEnd ? fortnight : weekEnd).order('shift_date').order('starts_at'),
     supabase.from('rota_unlinked').select('name, shifts, upcoming, first_day, last_day, sites').eq('org_id', club.id)
       .order('shifts', { ascending: false }).order('name'),
+    supabase.from('rota_leave_pending').select('id').eq('org_id', club.id).gte('shift_date', week).lt('shift_date', weekEnd),
   ]);
   const unlinked = (unlinkedResult.data ?? []) as Unlinked[];
+  // Shifts whose person has asked for leave that day and is waiting for a decision.
+  const leaveAsked = new Set(((pendingResult.data ?? []) as { id: string }[]).map((r) => r.id));
   const allShifts = (shiftsResult.data ?? []) as Shift[];
   const sites = (sitesResult.data ?? []) as Pick<Site, 'id' | 'name' | 'kind'>[];
   const people = (peopleResult.data ?? []) as Person[];
@@ -103,6 +107,12 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
   const day = days.find((d) => d === dayParam) ?? days.find((d) => d === today) ?? week;
   const isOpen = (s: Shift) => !s.person_id && !s.provider;
   const needsCover = (s: Shift) => isOpen(s) || onLeave.has(s.id);
+  // One state per shift, shown by colour: green working, orange absence requested, red needs cover.
+  const stateOf = (s: Shift): State => (isOpen(s) ? 'open' : onLeave.has(s.id) ? 'leave' : !s.person_id ? (s.provider_confirmed ? 'provider' : 'unmatched')
+    : leaveAsked.has(s.id) ? 'asked' : 'on');
+  const STATE_NOTE: Record<State, string> = {
+    open: '', on: '', leave: 'On leave · needs cover', asked: 'Absence requested', unmatched: 'Not matched · review', provider: 'Outside provider',
+  };
   const filterCount = [siteParam, band, q].filter(Boolean).length;
   const dayShifts = shifts.filter((s) => s.shift_date === day);
   const dayGaps = (d: string) => shifts.filter((s) => s.shift_date === d && needsCover(s)).length;
@@ -137,11 +147,9 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
     const detail = sessionDetail(s.label, bandOf(s));
     return (
       <Link key={s.id} href={`${href({ edit: s.id })}#edit`} scroll={false} title={s.note ?? undefined}
-        className={`rb-chip${isOpen(s) ? ' is-open' : onLeave.has(s.id) ? ' is-leave' : !s.person_id ? (s.provider_confirmed ? ' is-provider' : ' is-unmatched') : ''}${s.is_draft ? ' is-draft' : ''}`}>
+        className={`rb-chip is-${stateOf(s)}${s.is_draft ? ' is-draft' : ''}`}>
         <strong>{isOpen(s) ? <><AlertTriangle size={13} aria-hidden="true" /> Needs cover</> : s.person_id ? nameOf(s.person_id) : s.provider}</strong>
-        {(detail || onLeave.has(s.id) || (!s.person_id && s.provider)) && (
-          <small>{[onLeave.has(s.id) ? 'On leave' : '', !s.person_id && s.provider ? (s.provider_confirmed ? 'Outside provider' : 'Not matched · review') : '', detail].filter(Boolean).join(' · ')}</small>
-        )}
+        {(detail || STATE_NOTE[stateOf(s)]) && <small>{[STATE_NOTE[stateOf(s)], detail].filter(Boolean).join(' · ')}</small>}
         <span className="visually-hidden">, {span(s)}. Change</span>
       </Link>
     );
@@ -348,14 +356,13 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
                             <span className="rg-time">{time}</span>
                             {list.map((s) => {
                               const detail = sessionDetail(s.label, b);
-                              const state = isOpen(s) ? ' is-open' : onLeave.has(s.id) ? ' is-leave' : !s.person_id && !s.provider_confirmed ? ' is-unmatched' : '';
+                              const state = stateOf(s);
+                              const note = [STATE_NOTE[state], detail].filter(Boolean).join(' · ');
                               return (
                                 <Link key={s.id} href={`${href({ edit: s.id })}#edit`} scroll={false} title={s.note ?? undefined}
-                                  className={`rg-name${state}${s.is_draft ? ' is-draft' : ''}`}>
-                                  {isOpen(s) ? 'Needs cover' : s.person_id ? nameOf(s.person_id) : s.provider}
-                                  {(detail || state === ' is-leave' || state === ' is-unmatched') && (
-                                    <small>{[state === ' is-leave' ? 'on leave' : '', state === ' is-unmatched' ? 'not matched' : '', detail].filter(Boolean).join(' · ')}</small>
-                                  )}
+                                  className={`rg-name is-${state}${s.is_draft ? ' is-draft' : ''}`}>
+                                  {state === 'open' ? 'Needs cover' : s.person_id ? nameOf(s.person_id) : s.provider}
+                                  {note && <small>{note}</small>}
                                 </Link>
                               );
                             })}
@@ -369,6 +376,16 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
             </tbody>
           </table>
         </div>
+      )}
+
+      {tab === 'rota' && view !== 'week' && dayShifts.length > 0 && (
+        <p className="rb-key">
+          <span className="rb-chip is-on"><strong>Working</strong></span>
+          <span className="rb-chip is-asked"><strong>Absence requested</strong></span>
+          <span className="rb-chip is-leave"><strong>On leave</strong></span>
+          <span className="rb-chip is-open"><strong>Needs cover</strong></span>
+          <span className="rb-chip is-unmatched"><strong>Not matched</strong></span>
+        </p>
       )}
 
       {/* Phones: the same day stacked, a card per school. */}
