@@ -123,11 +123,13 @@ export async function addShift(form: FormData) {
       person_id: fields.uuid.optional(),
       break_minutes: z.coerce.number().int().min(0).max(240).default(0),
       repeat_until: fields.date.optional(),
+      provider: z.string().trim().max(80).optional(),
     }),
     form,
   );
   if (typeof input === 'string') backWith(back, 'error', input);
   if (input.ends_at <= input.starts_at) backWith(back, 'error', 'The shift must end after it starts.');
+  if (input.provider && input.person_id) backWith(back, 'error', 'Choose a member of staff or an outside provider, not both.');
   // One shift, or the same shift every week up to a date (at most a year). All added together or not at all.
   const dates = [input.shift_date];
   if (input.repeat_until) {
@@ -144,6 +146,7 @@ export async function addShift(form: FormData) {
   const { error } = await supabase.from('shifts').insert(dates.map((shift_date) => ({
     org_id: club.id, site_id: input.site_id, shift_date, starts_at: input.starts_at,
     ends_at: input.ends_at, label: input.label, person_id: input.person_id ?? null, break_minutes: input.break_minutes,
+    ...(input.provider ? { provider: input.provider } : {}),
   })));
   if (error) backWith(back, 'error', friendlyError(error));
   revalidatePath(back.replace(/\?.*$/, ''));

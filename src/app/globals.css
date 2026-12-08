@@ -1733,6 +1733,8 @@ a.rb-chip:hover { border-color: var(--band); background: var(--band-soft); }
 a.rb-chip.is-open:hover { background: var(--bad); }
 .rb-chip.is-leave { background: var(--warn-bg); border-color: var(--warn); box-shadow: none; color: var(--warn); }
 .rb-chip.is-leave small { color: var(--warn); }
+.rb-chip.is-provider { background: var(--band-soft); border-color: var(--band); box-shadow: none; color: var(--band); }
+.rb-chip.is-provider small { color: var(--band); }
 .rb-chip.is-draft { border-style: dashed; border-color: var(--muted); opacity: 0.85; }
 
 /* Changing a shift: a sheet over the page (a link behind it closes it; no script needed). */

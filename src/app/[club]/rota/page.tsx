@@ -85,7 +85,7 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
     (!kind || kindOf(s.site_id) === kind)
     && (!siteParam || s.site_id === siteParam)
     && (!band || bandOf(s) === band)
-    && (!needle || [s.person_id ? nameOf(s.person_id) : 'needs cover', siteById.get(s.site_id)?.name ?? '', s.label]
+    && (!needle || [s.person_id ? nameOf(s.person_id) : s.provider ?? 'needs cover', siteById.get(s.site_id)?.name ?? '', s.label]
       .some((text) => text.toLowerCase().includes(needle))));
 
   // Monday to Friday always; Saturday and Sunday only when something is on.
@@ -96,7 +96,8 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
   }).filter((d, i) => i < 5 || allShifts.some((s) => s.shift_date === d));
   const dayParam = param(query.day);
   const day = days.find((d) => d === dayParam) ?? days.find((d) => d === today) ?? week;
-  const needsCover = (s: Shift) => !s.person_id || onLeave.has(s.id);
+  const isOpen = (s: Shift) => !s.person_id && !s.provider;
+  const needsCover = (s: Shift) => isOpen(s) || onLeave.has(s.id);
   const dayShifts = shifts.filter((s) => s.shift_date === day);
   const dayOpen = dayShifts.filter(needsCover).length;
   const editing = allShifts.find((s) => s.id === param(query.edit));
@@ -124,9 +125,11 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
     const detail = sessionDetail(s.label, bandOf(s));
     return (
       <Link key={s.id} href={`${href({ edit: s.id })}#edit`} scroll={false} title={s.note ?? undefined}
-        className={`rb-chip${!s.person_id ? ' is-open' : onLeave.has(s.id) ? ' is-leave' : ''}${s.is_draft ? ' is-draft' : ''}`}>
-        <strong>{!s.person_id ? <><AlertTriangle size={13} aria-hidden="true" /> Needs cover</> : nameOf(s.person_id)}</strong>
-        {(detail || onLeave.has(s.id)) && <small>{[onLeave.has(s.id) ? 'On leave' : '', detail].filter(Boolean).join(' · ')}</small>}
+        className={`rb-chip${isOpen(s) ? ' is-open' : onLeave.has(s.id) ? ' is-leave' : !s.person_id ? ' is-provider' : ''}${s.is_draft ? ' is-draft' : ''}`}>
+        <strong>{isOpen(s) ? <><AlertTriangle size={13} aria-hidden="true" /> Needs cover</> : s.person_id ? nameOf(s.person_id) : s.provider}</strong>
+        {(detail || onLeave.has(s.id) || (!s.person_id && s.provider)) && (
+          <small>{[onLeave.has(s.id) ? 'On leave' : '', !s.person_id && s.provider ? 'Outside provider' : '', detail].filter(Boolean).join(' · ')}</small>
+        )}
         <span className="visually-hidden">, {span(s)}. Change</span>
       </Link>
     );
@@ -152,7 +155,7 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
       const own = shifts.filter((s) => s.site_id === site.id);
       const rows = [...new Map(own.map((s) => [`${s.starts_at}|${s.ends_at}|${s.label}`, s])).values()]
         .sort((a, b) => a.starts_at.localeCompare(b.starts_at) || a.ends_at.localeCompare(b.ends_at) || a.label.localeCompare(b.label));
-      return { site, own, rows, open: own.filter((s) => !s.person_id).length };
+      return { site, own, rows, open: own.filter(isOpen).length };
     })
     .filter((g) => g.own.length > 0);
 
@@ -228,7 +231,7 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
           <section role="dialog" aria-label="Change this shift">
             <header>
               <div>
-                <h2>{editing.person_id ? nameOf(editing.person_id) : 'Needs cover'}</h2>
+                <h2>{editing.person_id ? nameOf(editing.person_id) : editing.provider ?? 'Needs cover'}</h2>
                 <p><strong>{siteById.get(editing.site_id)?.name ?? 'Site'}</strong> · {KIND_LABEL[kindOf(editing.site_id)]}</p>
                 <p>{utc(editing.shift_date, { weekday: 'short', day: 'numeric', month: 'short' })} · {span(editing)} · {editing.label}</p>
               </div>
@@ -237,9 +240,9 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
             <form action={changeShift}>
               {hidden}
               <input type="hidden" name="shift_id" value={editing.id} />
-              <Field label={editing.person_id ? 'Move or swap to' : 'Who covers it'}>
+              <Field label={editing.person_id ? 'Move or swap to' : editing.provider ? 'Give to a member of staff instead' : 'Who covers it'}>
                 <select name="person_id" defaultValue={editing.person_id ?? ''}>
-                  <option value="">Needs cover (nobody yet)</option>
+                  <option value="">{editing.provider ? `${editing.provider} (outside provider)` : 'Needs cover (nobody yet)'}</option>
                   {people.map((p) => <option key={p.id} value={p.id}>{p.first_name} {p.last_name}</option>)}
                 </select>
               </Field>
@@ -370,8 +373,8 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
                       <td key={d} className={d === today ? 'is-today' : undefined}>
                         {g.own.filter((s) => s.shift_date === d && s.starts_at === row.starts_at && s.ends_at === row.ends_at && s.label === row.label).map((s) => (
                           <Link key={s.id} href={`${href({ edit: s.id })}#edit`} scroll={false} title={s.note ?? undefined}
-                            className={`rota-chip${!s.person_id ? ' is-open' : onLeave.has(s.id) ? ' is-leave' : ''}${s.is_draft ? ' is-draft' : ''}`}>
-                            {!s.person_id ? <><AlertTriangle size={12} aria-hidden="true" /> Needs cover</> : nameOf(s.person_id)}
+                            className={`rota-chip${isOpen(s) ? ' is-open' : onLeave.has(s.id) ? ' is-leave' : ''}${s.is_draft ? ' is-draft' : ''}`}>
+                            {isOpen(s) ? <><AlertTriangle size={12} aria-hidden="true" /> Needs cover</> : s.person_id ? nameOf(s.person_id) : s.provider}
                             <span className="visually-hidden">, {longDay(d)}, {s.label}. Change</span>
                           </Link>
                         ))}
@@ -439,9 +442,14 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
               </Field>
               <Field label="Unpaid break (minutes)"><input name="break_minutes" type="number" min={0} max={240} defaultValue={0} /></Field>
             </div>
-            <Field label="Repeat every week until (optional)" hint="Leave empty for a one-off shift.">
-              <input name="repeat_until" type="date" />
-            </Field>
+            <div className="form-row">
+              <Field label="Repeat every week until (optional)" hint="Leave empty for a one-off shift.">
+                <input name="repeat_until" type="date" />
+              </Field>
+              <Field label="Outside provider (optional)" hint="A business that runs this session for you. Leave “Who” open. It won’t need cover or be paid.">
+                <input name="provider" maxLength={80} placeholder="Bounce & Beat" />
+              </Field>
+            </div>
             <button className="button primary" type="submit">Add shift</button>
           </form>
         </Panel>
