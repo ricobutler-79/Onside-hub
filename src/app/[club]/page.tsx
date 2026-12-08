@@ -283,23 +283,28 @@ export default async function ClubHomePage({ params, searchParams }: PageProps<{
   if (tab && tiles.length > 0) {
     return (
       <HubShell club={club} role={role} email={email} finance={finance} operations={operations} section="home" group={tab}>
-        <div className="intro">
-          <span className="eyebrow">{club.name.toUpperCase()}</span>
-          <h1>
-            {tab}<span className="stop">.</span>
-          </h1>
-        </div>
-        <ul className="group-tiles">
+        <section className={`board is-group ${themeClass(tiles[0]?.theme ?? 'brand')}`} aria-label={tab}>
+          <div className="board-head">
+            <p className="board-club">{club.name}</p>
+            <h1>
+              {tab}
+              {waiting(tiles) > 0 && <span>{waiting(tiles)} waiting</span>}
+            </h1>
+          </div>
+        </section>
+        <ul className="fixtures">
           {tiles.map((area) => (
             <li key={area.href}>
-              <Link href={area.href} className={`group-tile ${themeClass(area.theme)}`}>
-                <span className="group-tile-icon"><area.icon size={26} aria-hidden="true" /></span>
-                <strong>{area.title}</strong>
-                <small>{area.text}</small>
+              <Link href={area.href} className={`fixture ${themeClass(area.theme)}`}>
+                <span className="fixture-icon"><area.icon size={22} aria-hidden="true" /></span>
+                <span>
+                  <strong>{area.title}</strong>
+                  <small>{area.text}</small>
+                </span>
                 {area.badge > 0 ? (
-                  <span className="group-tile-badge">{area.badge} waiting</span>
+                  <span className="squad-badge">{area.badge}<span className="visually-hidden"> waiting</span></span>
                 ) : (
-                  <span className="group-tile-go">Open <ArrowRight size={16} aria-hidden="true" /></span>
+                  <span className="fixture-go">Open <ArrowRight size={16} aria-hidden="true" /></span>
                 )}
               </Link>
             </li>

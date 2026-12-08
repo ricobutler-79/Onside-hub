@@ -190,21 +190,21 @@ button, input, select, textarea { font: inherit; color: inherit; }
   position: relative; isolation: isolate; overflow: hidden;
   display: flex; justify-content: space-between; align-items: flex-end; gap: 20px; flex-wrap: wrap;
   margin-bottom: 16px; padding: 16px 22px;
+  /* The matchday board: charcoal with a halfway line and centre circle, underlined in the module's colour. */
   background:
-    radial-gradient(circle at 100% 0%, color-mix(in srgb, var(--accent) 55%, transparent), transparent 60%),
-    linear-gradient(120deg, var(--charcoal) 35%, var(--accent-deep));
-  border-radius: 14px; border-bottom: 4px solid var(--accent); color: var(--white); box-shadow: 0 5px 18px #22262f14;
+    linear-gradient(90deg, transparent calc(100% - 151px), #ffffff1c calc(100% - 151px) calc(100% - 149px), transparent calc(100% - 149px)),
+    var(--charcoal);
+  border-radius: 14px; border-bottom: 4px solid var(--accent); color: var(--white);
 }
 
-.page-heading.neutral { background: var(--charcoal); border-left: 4px solid var(--red); }
+.page-heading.neutral { border-bottom-color: var(--red); }
 .page-heading::after {
-  content: ''; position: absolute; right: 30px; top: -95px; z-index: -1; pointer-events: none;
-  width: 240px; height: 240px; border-radius: 50%;
-  border: 1px solid #ffffff12; box-shadow: 0 0 0 38px #ffffff05;
+  content: ''; position: absolute; right: 64px; top: 50%; z-index: -1; pointer-events: none;
+  width: 172px; height: 172px; margin-top: -86px; border-radius: 50%; border: 2px solid #ffffff1c;
 }
 .page-heading .eyebrow {
   display: flex; align-items: center; gap: 10px; margin-bottom: 8px; color: #ffffffd0;
-  font-size: 12px; font-weight: 700; letter-spacing: 1.4px; text-transform: uppercase;
+  font-size: 13px; font-weight: 500;
 }
 .page-heading .eyebrow::before {   /* Onside logo, then a red rule, then the section name */
   content: ''; flex: 0 0 auto; width: 58px; height: 25px; padding-right: 12px; border-right: 2px solid var(--red);
@@ -228,13 +228,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .back-link:hover { color: var(--ink); }
 
 /* 5. Home overview ------------------------------------------------------------ */
-.intro { max-width: 720px; margin: 2px 0 16px; }
-.intro .eyebrow { display: block; margin-bottom: 4px; color: #646b76; font-size: 12px; font-weight: 700; letter-spacing: 1.6px; }
-.intro h1 { font-size: 34px; line-height: 1.12; letter-spacing: -1.8px; }
-.intro h1 .stop { color: var(--red); }
 
 /* Group headings and the "Needs action" strip */
-.group-title { margin-bottom: 12px; color: #646b76; font-size: 12px; font-weight: 700; letter-spacing: 1.4px; text-transform: uppercase; }
 
 /* Overview: one full-width card per group. The left third is a bold Onside brand panel
    (charcoal, red slash, white type); the right two thirds list the group's pages. */
@@ -1402,13 +1397,18 @@ details[open] > :not(summary) { animation: rise 0.18s ease-out both; }
 
 /* Display type: Roboto Condensed semi-bold for headings and buttons (normal capitalisation),
    with a red slash on panel titles. Body text stays regular Roboto. Kept after the component rules so it wins. */
-.page-heading h1, .panel-head h2, .intro h1, .gate-card h1, .passport-head p,
+.page-heading h1, .panel-head h2, .gate-card h1, .passport-head p,
 .stage-name, .button, .summary-tile strong, .stat strong {
   font-family: var(--display); font-weight: 600; letter-spacing: 0;
 }
 .page-heading h1 { font-size: 28px; }
 .panel-head h2 { font-size: 19px; }
 @media (max-width: 800px) { .page-heading h1 { font-size: 23px; } }
+.page-heading h1::before {
+  content: ''; display: inline-block; width: 8px; height: 0.8em; margin-right: 11px; vertical-align: -1px;
+  background: color-mix(in srgb, var(--accent) 72%, var(--white)); border-radius: 1px; transform: skewX(-18deg);
+}
+.page-heading.neutral h1::before { background: var(--red); }
 .panel-head h2::before {
   content: ''; display: inline-block; width: 5px; height: 0.85em; margin-right: 9px; vertical-align: -1px;
   background: var(--red); border-radius: 1px; transform: skewX(-14deg);
@@ -2413,30 +2413,19 @@ button[aria-busy='true'] { opacity: 0.7; cursor: progress; }
   .my-pay-figures strong { font-size: 22px; }
 }
 
-/* 12a. A group's own page (Your team, Operations, Finance): big tiles to choose from -------- */
-.group-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); gap: 14px; margin: 0; padding: 0; list-style: none; }
-.group-tile {
-  position: relative; display: grid; align-content: start; gap: 6px; height: 100%; min-height: 176px; padding: 18px 18px 16px; overflow: hidden;
-  background: var(--white); border: 1px solid var(--line); border-radius: 16px; border-bottom: 4px solid var(--accent);
-  box-shadow: 0 3px 12px #22262f0d; color: var(--ink); text-decoration: none; transition: transform 0.15s, box-shadow 0.15s, border-color 0.15s;
-}
-.group-tile::after {
-  content: ''; position: absolute; right: -46px; top: -46px; width: 130px; height: 130px; border-radius: 50%;
-  background: var(--accent-soft); transition: transform 0.25s;
-}
-.group-tile:hover { transform: translateY(-2px); border-color: var(--accent); box-shadow: 0 10px 26px #22262f1a; }
-.group-tile:hover::after { transform: scale(1.25); }
-.group-tile:active { transform: scale(0.99); }
-.group-tile > * { position: relative; z-index: 1; }
-.group-tile-icon {
-  display: inline-flex; align-items: center; justify-content: center; width: 52px; height: 52px; margin-bottom: 8px;
-  border-radius: 14px; background: var(--accent); color: var(--white); box-shadow: 0 4px 10px color-mix(in srgb, var(--accent) 35%, transparent);
-}
-.group-tile strong { font-family: var(--display); font-weight: 600; font-size: 22px; line-height: 1.15; }
-.group-tile small { color: var(--muted); font-size: 14px; line-height: 1.4; }
-.group-tile-go, .group-tile-badge { display: inline-flex; align-items: center; gap: 6px; align-self: end; margin-top: 10px; font-size: 13px; font-weight: 700; }
-.group-tile-go { color: var(--accent-deep); }
-.group-tile-badge { justify-self: start; padding: 3px 10px; border-radius: 999px; background: var(--red); color: var(--white); }
+/* 12a. A group's own page (Your team, Operations, Finance): the board in the group's colour,
+        then its areas as a fixture list. ------------------------------------------------------ */
+.board.is-group { padding-bottom: 20px; border-bottom: 4px solid var(--accent); }
+.board.is-group::after { background: color-mix(in srgb, var(--accent) 72%, var(--white)); }
+.board.is-group .board-head { padding-bottom: 0; }
+.fixtures { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 0 28px; margin: 0; padding: 0; list-style: none; border-top: 2px solid var(--charcoal); }
+.fixture { display: grid; grid-template-columns: 46px minmax(0, 1fr) auto; align-items: center; gap: 14px; height: 100%; padding: 14px 6px; border-bottom: 1px solid var(--rule); color: var(--ink); text-decoration: none; }
+.fixture:hover { background: var(--white); }
+.fixture-icon { display: grid; place-items: center; width: 46px; height: 46px; background: var(--accent); color: var(--white); clip-path: polygon(9px 0, 100% 0, calc(100% - 9px) 100%, 0 100%); }
+.fixture strong { display: block; font-family: var(--display); font-weight: 600; font-size: 21px; line-height: 1.15; }
+.fixture small { display: block; color: var(--muted); font-size: 14px; line-height: 1.4; }
+.fixture-go { display: inline-flex; align-items: center; gap: 6px; color: var(--accent-deep); font-size: 14px; font-weight: 600; }
+.fixture .squad-badge { font-size: 15px; }
 
 /* 12d. Profit share statement as a profit and loss account ---------------------------------- */
 .pl { padding: 22px 24px 24px; }
@@ -2788,7 +2777,6 @@ button[aria-busy='true'] { opacity: 0.7; cursor: progress; }
   .brand-lockup { padding-left: 12px; }
   .account button { padding: 0 6px; }
   .main { padding: 12px 12px 28px; }
-  .intro h1 { font-size: 28px; }
   .form-row, .form-row.three, .signature-block { grid-template-columns: 1fr; }
   .stat-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .form-section { padding: 16px; }
