@@ -14,10 +14,20 @@ const week = (form: FormData) => {
   const value = String(form.get('week') ?? '');
   return /^\d{4}-\d{2}-\d{2}$/.test(value) ? `?week=${value}` : '';
 };
-/** Back to the week (and site) the form was sent from. */
+/** Back to the week, day and filters the form was sent from. */
 const rotaPath = (form: FormData) => pathFrom(form, (club) => {
-  const site = String(form.get('site') ?? '');
-  const query = [week(form).slice(1), /^[0-9a-f-]{36}$/i.test(site) ? `site=${site}` : ''].filter(Boolean).join('&');
+  const value = (name: string, pattern: RegExp) => {
+    const v = String(form.get(name) ?? '');
+    return pattern.test(v) ? `${name}=${v}` : '';
+  };
+  const query = [
+    week(form).slice(1),
+    value('day', /^\d{4}-\d{2}-\d{2}$/),
+    value('view', /^(session|week)$/),
+    value('kind', /^(wraparound|schools)$/),
+    value('site', /^[0-9a-f-]{36}$/i),
+    value('band', /^[a-z_]{3,12}$/),
+  ].filter(Boolean).join('&');
   return `/${club}/rota${query ? `?${query}` : ''}`;
 });
 const sessionsPath = (form: FormData) => pathFrom(form, (club) => `/${club}/rota/sessions`);
@@ -175,7 +185,7 @@ export async function changeShift(form: FormData) {
       club: fields.slug,
       shift_id: fields.uuid,
       scope: z.enum(['one', 'future']),
-      intent: z.enum(['save', 'remove']),
+      intent: z.enum(['save', 'remove', 'open']),
       person_id: fields.uuid.optional(),
       starts_at: time,
       ends_at: time,
@@ -188,13 +198,14 @@ export async function changeShift(form: FormData) {
   const { supabase } = await requireOperations(input.club);
   const { data, error } = await supabase.rpc('change_shift', {
     p_shift: input.shift_id, p_scope: input.scope, p_cancel: input.intent === 'remove',
-    p_person: input.person_id ?? null, p_starts: input.starts_at, p_ends: input.ends_at, p_label: input.label, p_note: input.note ?? '',
+    p_person: input.intent === 'open' ? null : input.person_id ?? null, p_starts: input.starts_at, p_ends: input.ends_at, p_label: input.label, p_note: input.note ?? '',
   });
   if (error) backWith(back, 'error', friendlyError(error));
   revalidatePath(back.replace(/\?.*$/, ''));
   const count = Number(data ?? 0);
   const many = `${count} session${count === 1 ? '' : 's'}`;
-  backWith(back, 'notice', input.intent === 'remove' ? `${many} removed from the rota.` : `${many} updated.`);
+  backWith(back, 'notice', input.intent === 'remove' ? `${many} removed from the rota.`
+    : input.intent === 'open' ? `${many} now need${count === 1 ? 's' : ''} cover.` : `${many} updated.`);
 }
 
 // ------------------------------------------------------------- new term --
