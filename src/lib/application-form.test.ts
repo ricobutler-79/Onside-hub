@@ -48,4 +48,6 @@ test('submitting lists what is missing, including unexplained gaps', () => {
   assert.ok(problems.some((p) => p.startsWith('An explanation of the gaps')));
   assert.ok(problems.includes('Two referees with names and email addresses'));
   assert.ok(problems.includes('Your address'));
+  assert.ok(problems.includes('Your agreement to us contacting your referees'));
+  assert.ok(!submitProblems({ ...answers, referees_consent: true }, today).includes('Your agreement to us contacting your referees'));
 });

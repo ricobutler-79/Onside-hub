@@ -113,6 +113,7 @@ export function ApplicationFields({ answers }: { answers: ApplicationAnswers }) 
         <legend>Referees</legend>
         <p className="muted small">
           Two people who can comment on your work, ideally your current or most recent employer. They can’t be relatives.
+          We’ll email each of them a short online form to fill in.
         </p>
         {Array.from({ length: REFEREES }, (_, i) => {
           const r = a.referees?.[i];
@@ -135,6 +136,10 @@ export function ApplicationFields({ answers }: { answers: ApplicationAnswers }) 
             </div>
           );
         })}
+        <label className="checkbox">
+          <input type="checkbox" name="referees_consent" defaultChecked={a.referees_consent} />
+          <span>I’ve told my referees I’m giving their details, and I agree to Onside contacting them for a reference.</span>
+        </label>
       </fieldset>
 
       <fieldset className="form-section">

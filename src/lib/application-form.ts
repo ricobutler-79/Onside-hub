@@ -41,6 +41,8 @@ export type ApplicationFields = {
   gaps: string;
   qualifications: Qualification[];
   referees: Referee[];
+  /** They have told their referees and agree to us contacting them. */
+  referees_consent?: boolean;
   statement: string;
   confirm_true: boolean;
   confirm_checks: boolean;
@@ -120,6 +122,7 @@ export function parseApplicationForm(form: FormData): ApplicationAnswers {
     qualifications,
     referees,
     statement: get('statement'),
+    referees_consent: form.get('referees_consent') === 'on',
     confirm_true: form.get('confirm_true') === 'on',
     confirm_checks: form.get('confirm_checks') === 'on',
   };
@@ -172,6 +175,7 @@ export function submitProblems(a: ApplicationAnswers, today = new Date()): strin
   if (referees.length < REFEREES || referees.some((r) => !r.name || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(r.email))) {
     problems.push('Two referees with names and email addresses');
   }
+  if (!a.referees_consent) problems.push('Your agreement to us contacting your referees');
   if (!a.statement || a.statement.length < 50) problems.push('Your personal statement (at least a few sentences)');
   if (!a.confirm_true || !a.confirm_checks) problems.push('The two confirmations at the end');
   return problems;
