@@ -9,7 +9,7 @@ import { Field, Flash, Panel, Pill, param, type PageProps } from '@/components/u
 import { requireOperations } from '@/lib/auth';
 import { formatDate } from '@/lib/labels';
 import { addWeeks, isMonday, mondayOf } from '@/lib/pulse/weeks';
-import { BANDS, bandLabel, sessionBand, sessionDetail, shiftStream, timeText, type Band } from '@/lib/rota';
+import { BANDS, bandLabel, durationText, minutesBetween, sessionBand, sessionDetail, shiftStream, timeText, type Band } from '@/lib/rota';
 import type { Shift, Site } from '@/lib/types';
 import { addShift, changeShift, confirmProvider, linkName } from './actions';
 
@@ -76,6 +76,18 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
   const siteById = new Map(sites.map((s) => [s.id, s]));
   const personName = new Map(people.map((p) => [p.id, `${p.first_name} ${p.last_name}`]));
   const nameOf = (id: string) => personName.get(id) ?? 'Former staff';
+  // "Gillian R." in the grid; two people who would shorten to the same thing keep their full names.
+  const shortCount = new Map<string, number>();
+  for (const p of people) {
+    const short = `${p.first_name} ${p.last_name.slice(0, 1)}.`;
+    shortCount.set(short, (shortCount.get(short) ?? 0) + 1);
+  }
+  const shortName = (id: string) => {
+    const p = people.find((x) => x.id === id);
+    if (!p) return 'Former staff';
+    const short = `${p.first_name} ${p.last_name.slice(0, 1)}.`;
+    return shortCount.get(short) === 1 ? short : `${p.first_name} ${p.last_name}`;
+  };
   const onLeave = new Set(coverAll.filter((c) => c.reason === 'on_leave').map((c) => c.id));
   const bandOf = (s: Shift) => sessionBand(s.label, s.starts_at);
   // Wraparound or schools is decided per shift: school-day sessions at a wraparound site are schools.
@@ -110,6 +122,8 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
   // One state per shift, shown by colour: green working, orange absence requested, red needs cover.
   const stateOf = (s: Shift): State => (isOpen(s) ? 'open' : onLeave.has(s.id) ? 'leave' : !s.person_id ? (s.provider_confirmed ? 'provider' : 'unmatched')
     : leaveAsked.has(s.id) ? 'asked' : 'on');
+  // Shorter wording for the compact grid.
+  const GRID_NOTE: Record<State, string> = { open: '', on: '', leave: 'on leave', asked: 'absence requested', unmatched: 'to match', provider: 'provider' };
   const STATE_NOTE: Record<State, string> = {
     open: '', on: '', leave: 'On leave · needs cover', asked: 'Absence requested', unmatched: 'Not matched · review', provider: 'Outside provider',
   };
@@ -345,31 +359,59 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
               {daySites.map((site) => {
                 const own = dayShifts.filter((s) => s.site_id === site.id);
                 const open = own.filter(needsCover).length;
+                const review = own.filter((s) => stateOf(s) === 'unmatched').length;
+                const peopleOn = new Set(own.map((s) => s.person_id).filter(Boolean)).size;
+                const minutes = own.reduce((n, s) => n + minutesBetween(s.starts_at, s.ends_at) - s.break_minutes, 0);
+                const kinds = (Object.keys(KIND_LABEL) as Kind[]).filter((k) => own.some((s) => kindOf(s) === k)).map((k) => KIND_LABEL[k]).join(' + ');
                 return (
                   <tr key={site.id}>
-                    <th scope="row">
+                    {/* The setting's card: who and how much today, what needs attention, and quick ways in. */}
+                    <th scope="row" className="rg-site">
                       <strong>{site.name}</strong>
-                      {open > 0 && <span className="rb-alert">{open} to cover</span>}
+                      <small>{kinds}</small>
+                      <span className="rg-site-figures">
+                        <span><b>{peopleOn}</b> staff</span>
+                        <span><b>{own.length}</b> shifts</span>
+                        <span><b>{durationText(minutes)}</b></span>
+                      </span>
+                      <span className="rg-site-status">
+                        {open > 0
+                          ? <span className="rb-alert"><AlertTriangle size={12} aria-hidden="true" /> {open} to cover</span>
+                          : <span className="rg-ok"><CircleCheck size={13} aria-hidden="true" /> Covered</span>}
+                        {review > 0 && <Link className="rg-review" href={href({ tab: 'link' })}>{review} to match</Link>}
+                      </span>
+                      <span className="rg-site-actions">
+                        <Link href={href({ tab: 'add', site: site.id })}><Plus size={13} aria-hidden="true" /> Add</Link>
+                        <Link href={href({ view: 'week', site: site.id })}><CalendarDays size={13} aria-hidden="true" /> Week</Link>
+                      </span>
                     </th>
                     {dayBands.map((b) => (
                       <td key={b} className={`is-${b}`}>
-                        {byTime(own.filter((s) => bandOf(s) === b)).map(([time, list]) => (
-                          <div key={time} className="rg-slot">
-                            <span className="rg-time">{time}</span>
-                            {list.map((s) => {
-                              const detail = sessionDetail(s.label, b);
-                              const state = stateOf(s);
-                              const note = [STATE_NOTE[state], detail].filter(Boolean).join(' · ');
-                              return (
-                                <Link key={s.id} href={`${href({ edit: s.id })}#edit`} scroll={false} title={s.note ?? undefined}
-                                  className={`rg-name is-${state}${s.is_draft ? ' is-draft' : ''}`}>
-                                  {state === 'open' ? 'Needs cover' : s.person_id ? nameOf(s.person_id) : s.provider}
-                                  {note && <small>{note}</small>}
-                                </Link>
-                              );
-                            })}
-                          </div>
-                        ))}
+                        {byTime(own.filter((s) => bandOf(s) === b)).map(([time, list]) => {
+                          // A detail everyone in the slot shares (say "Curriculum PE") is said once, beside the time.
+                          const details = list.map((s) => sessionDetail(s.label, b));
+                          const shared = details[0] && details.every((d) => d === details[0]) ? details[0] : '';
+                          return (
+                            <div key={time} className="rg-slot">
+                              <span className="rg-time">{time}{shared && <em> · {shared}</em>}<i>{list.length}</i></span>
+                              <div className="rg-names">
+                                {list.map((s, n) => {
+                                  const state = stateOf(s);
+                                  const note = [GRID_NOTE[state], shared ? '' : details[n]].filter(Boolean).join(' · ');
+                                  const full = state === 'open' ? 'Needs cover' : s.person_id ? nameOf(s.person_id) : s.provider ?? '';
+                                  return (
+                                    <Link key={s.id} href={`${href({ edit: s.id })}#edit`} scroll={false}
+                                      title={[full, note, s.note].filter(Boolean).join(' · ')}
+                                      className={`rg-name is-${state}${s.is_draft ? ' is-draft' : ''}`}>
+                                      {s.person_id && state !== 'open' ? shortName(s.person_id) : full}
+                                      {note && <small>{note}</small>}
+                                    </Link>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          );
+                        })}
                       </td>
                     ))}
                   </tr>
