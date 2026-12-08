@@ -51,18 +51,18 @@ export function PulseImportForm({ club, sites, week, siteId }: { club: string; s
           )}
         </div>
       )}
-      {p && (
-        <label className="checkbox">
-          <input type="checkbox" name="replace" />
-          <span>Replace the existing report for this week, if there is one</span>
-        </label>
+      {p?.replaces && (
+        <p className="callout warn">
+          <input type="hidden" name="replace" value="on" />
+          <strong>This setting already has a report for this week.</strong> Saving replaces it with the figures above. Nothing is added together.
+        </p>
       )}
       <div className="button-row">
         <button className="button secondary" type="submit" name="intent" value="check" disabled={pending}>
           {pending ? 'Reading…' : 'Check'}
         </button>
         {p && (
-          <button className="button accent" type="submit" name="intent" value="save" disabled={pending}>Save report</button>
+          <button className="button accent" type="submit" name="intent" value="save" disabled={pending}>{p.replaces ? 'Replace report' : 'Save report'}</button>
         )}
       </div>
     </form>

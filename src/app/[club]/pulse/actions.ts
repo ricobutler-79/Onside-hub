@@ -17,6 +17,8 @@ export type PulsePreview = {
   grossPence: number;
   warnings: string[];
   adjustments: string[];
+  /** This setting already has a report for the week: saving replaces it, it never adds to it. */
+  replaces: boolean;
 };
 export type PulseImportState = {
   error?: string;
@@ -59,6 +61,8 @@ export async function importReport(_previous: PulseImportState, form: FormData):
   const valid = reportRowsSchema.safeParse(parsed.rows);
   if (!valid.success) return { error: formatReportValidationError(valid.error, parsed.rows), values };
 
+  const { data: existing } = await supabase.from('weekly_reports').select('id')
+    .eq('site_id', site.id).eq('week_start', input.week).maybeSingle();
   const totals = summarise(valid.data);
   const preview: PulsePreview = {
     activities: valid.data.length,
@@ -66,13 +70,12 @@ export async function importReport(_previous: PulseImportState, form: FormData):
     grossPence: Math.round(totals.gross * 100),
     warnings: parsed.warnings,
     adjustments: parsed.adjustments ?? [],
+    replaces: Boolean(existing),
   };
   if (input.intent === 'check') return { preview, values };
 
-  const { data: existing } = await supabase.from('weekly_reports').select('id')
-    .eq('site_id', site.id).eq('week_start', input.week).maybeSingle();
   if (existing && input.replace !== 'on') {
-    return { error: 'This site already has a report for that week. Tick “replace” to overwrite it.', preview, values };
+    return { error: 'This setting already has a report for that week. Check it again, then press Replace report.', preview, values };
   }
   const { error } = await supabase.from('weekly_reports').upsert(
     { org_id: club.id, site_id: site.id, week_start: input.week, rows: valid.data, notes: input.notes ?? '' },
