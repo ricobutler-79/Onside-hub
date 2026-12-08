@@ -1738,15 +1738,18 @@ a.rb-chip.is-open:hover { background: var(--bad); }
 .rb-chip.is-leave small { color: var(--warn); }
 .rb-chip.is-provider { background: var(--band-soft); border-color: var(--band); box-shadow: none; color: var(--band); }
 .rb-chip.is-provider small { color: var(--band); }
+.rb-chip.is-unmatched { background: var(--warn-bg); border: 1px dashed var(--warn); box-shadow: none; color: var(--ink); }
+.rb-chip.is-unmatched small { color: var(--warn); font-weight: 600; }
 .rb-chip.is-draft { border-style: dashed; border-color: var(--muted); opacity: 0.85; }
 
 .rb-link { margin: 0; padding: 0; list-style: none; }
-.rb-link li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(220px, 320px); align-items: center; gap: 8px 14px; padding: 9px 14px; border-top: 1px solid var(--line); }
+.rb-link li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 420px); align-items: center; gap: 8px 14px; padding: 9px 14px; border-top: 1px solid var(--line); }
 .rb-link li:first-child { border-top: 0; }
 .rb-link strong { display: block; font-family: var(--display); font-weight: 600; font-size: 17px; }
 .rb-link small { display: block; color: var(--muted); font-size: 12px; }
 .rb-link div a { font-size: 12px; }
-.rb-link form { display: flex; gap: 6px; }
+.rb-link form { display: flex; flex-wrap: wrap; gap: 6px; }
+.rb-link form .button { white-space: nowrap; }
 .rb-link select { flex: 1; min-width: 0; min-height: 36px; margin: 0; }
 @media (max-width: 640px) { .rb-link li { grid-template-columns: minmax(0, 1fr); } }
 

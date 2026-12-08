@@ -11,7 +11,7 @@ import { formatDate } from '@/lib/labels';
 import { addWeeks, isMonday, mondayOf } from '@/lib/pulse/weeks';
 import { BANDS, BAND_LABEL, sessionBand, sessionDetail, timeText, type Band } from '@/lib/rota';
 import type { Shift, Site } from '@/lib/types';
-import { addShift, changeShift, linkName } from './actions';
+import { addShift, changeShift, confirmProvider, linkName } from './actions';
 
 export const metadata = { title: 'Rota' };
 
@@ -134,10 +134,10 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
     const detail = sessionDetail(s.label, bandOf(s));
     return (
       <Link key={s.id} href={`${href({ edit: s.id })}#edit`} scroll={false} title={s.note ?? undefined}
-        className={`rb-chip${isOpen(s) ? ' is-open' : onLeave.has(s.id) ? ' is-leave' : !s.person_id ? ' is-provider' : ''}${s.is_draft ? ' is-draft' : ''}`}>
+        className={`rb-chip${isOpen(s) ? ' is-open' : onLeave.has(s.id) ? ' is-leave' : !s.person_id ? (s.provider_confirmed ? ' is-provider' : ' is-unmatched') : ''}${s.is_draft ? ' is-draft' : ''}`}>
         <strong>{isOpen(s) ? <><AlertTriangle size={13} aria-hidden="true" /> Needs cover</> : s.person_id ? nameOf(s.person_id) : s.provider}</strong>
         {(detail || onLeave.has(s.id) || (!s.person_id && s.provider)) && (
-          <small>{[onLeave.has(s.id) ? 'On leave' : '', !s.person_id && s.provider ? 'Name only' : '', detail].filter(Boolean).join(' · ')}</small>
+          <small>{[onLeave.has(s.id) ? 'On leave' : '', !s.person_id && s.provider ? (s.provider_confirmed ? 'Outside provider' : 'Not matched · review') : '', detail].filter(Boolean).join(' · ')}</small>
         )}
         <span className="visually-hidden">, {span(s)}. Change</span>
       </Link>
@@ -257,7 +257,7 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
               <input type="hidden" name="shift_id" value={editing.id} />
               <Field label={editing.person_id ? 'Move or swap to' : editing.provider ? 'Give to a member of staff instead' : 'Who covers it'}>
                 <select name="person_id" defaultValue={editing.person_id ?? ''}>
-                  <option value="">{editing.provider ? `${editing.provider} (name only, not on the staff list)` : 'Needs cover (nobody yet)'}</option>
+                  <option value="">{editing.provider ? `${editing.provider} (${editing.provider_confirmed ? 'outside provider' : 'not matched to staff yet'})` : 'Needs cover (nobody yet)'}</option>
                   {people.map((p) => <option key={p.id} value={p.id}>{p.first_name} {p.last_name}</option>)}
                 </select>
               </Field>
@@ -434,7 +434,7 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
 
       {tab === 'link' && (
         <Panel title={unlinked.length ? `${unlinked.length} name${unlinked.length === 1 ? '' : 's'} not linked to staff` : 'Names to link'}
-          description="Names from the rota that aren’t matched to a staff record. They show on the rota, but don’t reach payroll until linked. Leave outside providers as they are.">
+          description="Names from the rota that aren’t matched to a staff record. They show on the rota marked “Not matched”, and don’t reach payroll until linked.">
           {unlinked.length === 0 ? (
             <p className="empty">Every name on the rota is linked to a member of staff.</p>
           ) : (
@@ -457,6 +457,7 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
                       {people.map((p) => <option key={p.id} value={p.id}>{p.first_name} {p.last_name}</option>)}
                     </select>
                     <button className="button accent small" type="submit">Link</button>
+                    <button className="button secondary small" type="submit" formAction={confirmProvider} formNoValidate>Outside provider</button>
                   </form>
                 </li>
               ))}
@@ -527,7 +528,7 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
               <Field label="Repeat every week until (optional)" hint="Leave empty for a one-off shift.">
                 <input name="repeat_until" type="date" />
               </Field>
-              <Field label="Name only (optional)" hint="Someone not on the staff list, such as an outside provider. Leave “Who” open. It won’t need cover or be paid through the hub.">
+              <Field label="Outside provider (optional)" hint="A business that runs this session for you. Leave “Who” open. It won’t need cover or be paid.">
                 <input name="provider" maxLength={80} placeholder="Bounce & Beat" />
               </Field>
             </div>

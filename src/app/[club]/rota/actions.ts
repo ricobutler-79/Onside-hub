@@ -146,7 +146,7 @@ export async function addShift(form: FormData) {
   const { error } = await supabase.from('shifts').insert(dates.map((shift_date) => ({
     org_id: club.id, site_id: input.site_id, shift_date, starts_at: input.starts_at,
     ends_at: input.ends_at, label: input.label, person_id: input.person_id ?? null, break_minutes: input.break_minutes,
-    ...(input.provider ? { provider: input.provider } : {}),
+    ...(input.provider ? { provider: input.provider, provider_confirmed: true } : {}),
   })));
   if (error) backWith(back, 'error', friendlyError(error));
   revalidatePath(back.replace(/\?.*$/, ''));
@@ -228,6 +228,19 @@ export async function linkName(form: FormData) {
   const skipped = Number(result?.skipped ?? 0);
   backWith(back, 'notice', `${linked} shift${linked === 1 ? '' : 's'} linked.${skipped
     ? ` ${skipped} left as ${skipped === 1 ? 'it is' : 'they are'}: they already have a shift at that time.` : ''}`);
+}
+
+/** Say that a name on the rota is an outside provider, so it stops being listed for review. */
+export async function confirmProvider(form: FormData) {
+  const back = pathFrom(form, (club) => `/${club}/rota?tab=link`);
+  const input = parseForm(z.object({ club: fields.slug, name: z.string().min(1).max(80) }), form);
+  if (typeof input === 'string') backWith(back, 'error', input);
+  const { supabase, club } = await requireOperations(input.club);
+  const { error } = await supabase.from('shifts').update({ provider_confirmed: true })
+    .eq('org_id', club.id).eq('provider', input.name).is('person_id', null).eq('status', 'planned');
+  if (error) backWith(back, 'error', friendlyError(error));
+  revalidatePath(`/${club.slug}/rota`);
+  backWith(back, 'notice', `${input.name} is marked as an outside provider.`);
 }
 
 // ------------------------------------------------------------- new term --
