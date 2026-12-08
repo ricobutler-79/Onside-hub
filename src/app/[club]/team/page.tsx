@@ -1,7 +1,8 @@
 import Link from 'next/link';
-import { Activity, Crown, PoundSterling, Search, Send, ShieldCheck, User } from 'lucide-react';
+import { Activity, ChevronDown, Crown, KeyRound, Mail, PoundSterling, Search, Send, ShieldCheck, User, UserPlus } from 'lucide-react';
 import { HubShell } from '@/components/hub-shell';
 import { Field, Flash, PageHeading, Panel, Pill, param, type PageProps } from '@/components/ui';
+import { SubmitButton } from '@/components/submit-button';
 import { requireMember } from '@/lib/auth';
 import { formatDate, roleLabels } from '@/lib/labels';
 import type { Role } from '@/lib/types';
@@ -24,17 +25,19 @@ type Member = { user_id: string; email: string; role: Role; can_finance: boolean
 
 const roleHelp: Record<Role, string> = {
   owner: 'Everything, including team and access.',
-  hr_manager: 'Verifies checks, sees identity documents and safeguarding records, approves starts.',
+  hr_manager: 'Everything a recruiter can do, plus: verifies checks, sees identity documents and safeguarding records, approves starts.',
   recruiter: 'Manages applicants, references and recruitment steps. Can’t verify checks or see identity documents.',
   staff: 'Can see their own record only.',
 };
+
+const roleIcon: Record<Role, typeof User> = { owner: Crown, hr_manager: ShieldCheck, recruiter: Search, staff: User };
 
 // Shown as cards on the invitation, lightest access first.
 const inviteRoles = [
   { value: 'staff', icon: User, text: 'Their own record only. Add Finance or Operations below if that’s all they need.' },
   { value: 'recruiter', icon: Search, text: 'Applicants, references and recruitment steps. No identity documents.' },
-  { value: 'hr_manager', icon: ShieldCheck, text: 'Verifies checks, sees identity documents, approves starts.' },
-  { value: 'owner', icon: Crown, text: 'Everything, including finance, operations and who has access.' },
+  { value: 'hr_manager', icon: ShieldCheck, text: 'Everything a recruiter can do, plus verifying checks, identity documents and approving starts.' },
+  { value: 'owner', icon: Crown, text: 'Everything HR can do, plus finance, operations and who has access.' },
 ] as const satisfies readonly { value: Role; icon: typeof User; text: string }[];
 
 const TABS = [
@@ -50,14 +53,15 @@ export default async function TeamPage({ params, searchParams }: PageProps<{ clu
   const query = await searchParams;
   const { supabase, club, role, email, userId, finance, operations } = await requireMember(slug, ['owner']);
 
-  const { data } = await supabase.rpc('team_members', { p_org: club.id });
-  const members = (data ?? []) as Member[];
-
-  const { data: zincRow } = await supabase
-    .from('zinc_connections')
-    .select('package_id, package_name, connected_at')
-    .eq('org_id', club.id)
-    .maybeSingle();
+  // Both lookups at once rather than one after the other.
+  const [{ data }, { data: zincRow }] = await Promise.all([
+    supabase.rpc('team_members', { p_org: club.id }),
+    supabase.from('zinc_connections').select('package_id, package_name, connected_at').eq('org_id', club.id).maybeSingle(),
+  ]);
+  // Most access first, then by email, so the people who can see the most are at the top.
+  const order: Role[] = ['owner', 'hr_manager', 'recruiter', 'staff'];
+  const members = ((data ?? []) as Member[]).sort(
+    (a, b) => order.indexOf(a.role) - order.indexOf(b.role) || a.email.localeCompare(b.email));
   const zinc = zincRow as { package_id: string | null; package_name: string | null; connected_at: string } | null;
   let packages: ZincPackage[] = [];
   let packageError: string | null = null;
@@ -120,83 +124,86 @@ export default async function TeamPage({ params, searchParams }: PageProps<{ clu
       </nav>
 
       {tab === 'team' && (
-        <Panel title={`${members.length} team member${members.length === 1 ? '' : 's'}`}
-          actions={<Link className="button accent small" href="?tab=invite">Invite someone</Link>}>
-          <div className="table-scroll">
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>Person</th>
-                  <th>Role</th>
-                  <th>Extra access</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {members.map((m) => (
-                  <tr key={m.user_id}>
-                    <td>
-                      {m.email}
-                      <small>Added {formatDate(m.added_at)}</small>
-                    </td>
-                    <td>
-                      <form className="button-row" action={changeRole}>
+        <section className="tm" aria-label="Team members">
+          <header className="tm-head">
+            <h2>{members.length} team member{members.length === 1 ? '' : 's'}</h2>
+            <Link className="button accent small" href="?tab=invite"><UserPlus size={15} aria-hidden="true" /> Invite someone</Link>
+          </header>
+          <ul className="tm-list">
+            {members.map((m) => {
+              const admin = m.role !== 'staff';
+              const RoleIcon = roleIcon[m.role];
+              const name = m.email.split('@')[0] ?? m.email;
+              return (
+                <li key={m.user_id} className={`tm-row is-${m.role}`}>
+                  <span className="avatar" aria-hidden="true">{name.slice(0, 2).toUpperCase()}</span>
+                  <div className="tm-who">
+                    <strong>{m.email}{m.user_id === userId && <Pill>You</Pill>}</strong>
+                    <small>
+                      {admin
+                        ? <><KeyRound size={12} aria-hidden="true" /> Password and authenticator</>
+                        : <><Mail size={12} aria-hidden="true" /> Emailed sign-in code</>}
+                      <span> · added {formatDate(m.added_at)}</span>
+                    </small>
+                  </div>
+                  <span className="tm-role"><RoleIcon size={14} aria-hidden="true" /> {roleLabels[m.role]}</span>
+                  <div className="tm-access">
+                    {m.role === 'owner' ? (
+                      <span className="tm-all">Finance and operations included</span>
+                    ) : (
+                      (['finance', 'operations'] as const).map((area) => {
+                        const allowed = area === 'finance' ? m.can_finance : m.can_operations;
+                        return (
+                          <form key={area} action={setAccess}>
+                            {hidden}
+                            <input type="hidden" name="user_id" value={m.user_id} />
+                            <input type="hidden" name="area" value={area} />
+                            <input type="hidden" name="allowed" value={allowed ? 'false' : 'true'} />
+                            <button className={`tm-switch t-${area === 'finance' ? 'finance' : 'pulse'}`} type="submit" aria-pressed={allowed}
+                              title={area === 'finance' ? 'Franchises, profit share and payroll' : 'Pulse and the rota'}>
+                              <span className="tm-knob" aria-hidden="true" />
+                              {area === 'finance' ? 'Finance' : 'Operations'}
+                              <span className="visually-hidden">: {allowed ? 'on, press to turn off' : 'off, press to turn on'}</span>
+                            </button>
+                          </form>
+                        );
+                      })
+                    )}
+                  </div>
+                  <details className="tm-manage">
+                    <summary>Manage <ChevronDown size={15} aria-hidden="true" /></summary>
+                    <div className="tm-panel">
+                      <form className="tm-field" action={changeRole}>
                         {hidden}
                         <input type="hidden" name="user_id" value={m.user_id} />
-                        <label className="visually-hidden" htmlFor={`role-${m.user_id}`}>Role</label>
+                        <label htmlFor={`role-${m.user_id}`}>Role</label>
                         <select id={`role-${m.user_id}`} name="role" defaultValue={m.role}>
                           {Object.entries(roleLabels).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
                         </select>
-                        <button className="button secondary small" type="submit">Save</button>
+                        <SubmitButton className="button secondary small" pendingText="Saving…">Save role</SubmitButton>
                       </form>
-                    </td>
-                    <td>
-                      {m.role === 'owner' ? (
-                        <Pill tone="good">Everything</Pill>
-                      ) : (
-                        <div className="button-row">
-                          {(['finance', 'operations'] as const).map((area) => {
-                            const allowed = area === 'finance' ? m.can_finance : m.can_operations;
-                            return (
-                              <form key={area} action={setAccess}>
-                                {hidden}
-                                <input type="hidden" name="user_id" value={m.user_id} />
-                                <input type="hidden" name="area" value={area} />
-                                <input type="hidden" name="allowed" value={allowed ? 'false' : 'true'} />
-                                <button className={`button small ${allowed ? 'accent' : 'secondary'}`} type="submit"
-                                  title={area === 'finance' ? 'Franchises, profit share and payroll' : 'Pulse and the rota'}>
-                                  {area === 'finance' ? 'Finance' : 'Operations'}: {allowed ? 'on' : 'off'}
-                                </button>
-                              </form>
-                            );
-                          })}
-                        </div>
-                      )}
-                    </td>
-                    <td>
-                      {m.user_id === userId ? (
-                        <Pill>You</Pill>
-                      ) : (
-                        <div className="button-row">
+                      {m.user_id !== userId && (
+                        <div className="tm-danger">
                           <form action={resetTwoStep}>
                             {hidden}
                             <input type="hidden" name="user_id" value={m.user_id} />
-                            <button className="button secondary small" type="submit">Reset two-step</button>
+                            <SubmitButton className="button secondary small" pendingText="Resetting…"
+                              title="Removes their authenticator so they can set up a new one">Reset authenticator</SubmitButton>
                           </form>
                           <form action={removeMember}>
                             {hidden}
                             <input type="hidden" name="user_id" value={m.user_id} />
-                            <button className="button secondary small" type="submit">Remove</button>
+                            <SubmitButton className="button danger small" pendingText="Removing…">Remove from team</SubmitButton>
                           </form>
                         </div>
                       )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </Panel>
+                    </div>
+                  </details>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
       )}
 
       {tab === 'invite' && (
@@ -240,7 +247,7 @@ export default async function TeamPage({ params, searchParams }: PageProps<{ clu
               <p className="small muted">Owners can always open both. For someone who only looks after the money, choose Staff and tick Finance.</p>
             </fieldset>
 
-            <button className="button accent" type="submit"><Send size={16} aria-hidden="true" /> Send invitation</button>
+            <SubmitButton className="button accent" pendingText="Sending the invitation…"><Send size={16} aria-hidden="true" /> Send invitation</SubmitButton>
           </form>
         </Panel>
       )}
