@@ -1718,6 +1718,9 @@ a.rota-chip.is-open:hover { background: var(--bad); color: var(--white); }
 .rb-band-kind { margin-left: auto; font-size: 12px; opacity: 0.85; }
 section.rb-school > .rb-band { padding: 9px 12px; border-top: 0; background: var(--band); box-shadow: none; color: var(--white); }
 section.rb-school > .rb-band strong { font-size: 18px; }
+section.rb-school > .rb-band .rb-band-kind { display: inline-flex; align-items: center; gap: 4px; }
+.rb-school > .empty { margin: 0; padding: 12px; }
+.rb-tabs a[aria-current] span { background: var(--red); }
 .rb-site { border-top: 1px solid var(--line); }
 .rb-site h3 { margin: 0; padding: 6px 12px 0; font-family: var(--display); font-weight: 600; font-size: 15px; color: var(--band); }
 .rb-row { display: grid; grid-template-columns: 96px minmax(0, 1fr); align-items: start; gap: 8px; padding: 5px 10px 5px 12px; border-top: 1px solid #eff0f3; }
@@ -1733,6 +1736,8 @@ a.rb-chip:hover { border-color: var(--band); background: var(--band-soft); }
 a.rb-chip.is-open:hover { background: var(--bad); }
 .rb-chip.is-leave { background: var(--warn-bg); border-color: var(--warn); box-shadow: none; color: var(--warn); }
 .rb-chip.is-leave small { color: var(--warn); }
+.rb-chip.is-provider { background: var(--band-soft); border-color: var(--band); box-shadow: none; color: var(--band); }
+.rb-chip.is-provider small { color: var(--band); }
 .rb-chip.is-draft { border-style: dashed; border-color: var(--muted); opacity: 0.85; }
 
 /* Changing a shift: a sheet over the page (a link behind it closes it; no script needed). */

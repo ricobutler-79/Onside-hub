@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import {
-  AlertTriangle, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Clock, CopyPlus, Moon, Plus, School, Settings2,
+  AlertTriangle, BellRing, CalendarDays, CircleCheck, ChevronDown, ChevronLeft, ChevronRight, Clock, CopyPlus, Moon, Plus, School, Settings2,
   Shapes, Sun, UserMinus, Utensils, Wallet, X,
 } from 'lucide-react';
 import { HubShell } from '@/components/hub-shell';
@@ -73,7 +73,7 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
   const bandOf = (s: Shift) => sessionBand(s.label, s.starts_at);
 
   // What is being looked at: all of it comes from the address, so links and Back work.
-  const tab = (['cover', 'add'] as const).find((t) => t === param(query.tab)) ?? 'rota';
+  const tab = (['today', 'cover', 'add'] as const).find((t) => t === param(query.tab)) ?? 'rota';
   const view = VIEWS.find((v) => v.key === param(query.view))?.key ?? 'school';
   const kind = (['wraparound', 'schools'] as const).find((k) => k === param(query.kind));
   const siteParam = sites.some((s) => s.id === param(query.site)) ? param(query.site) : undefined;
@@ -85,7 +85,7 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
     (!kind || kindOf(s.site_id) === kind)
     && (!siteParam || s.site_id === siteParam)
     && (!band || bandOf(s) === band)
-    && (!needle || [s.person_id ? nameOf(s.person_id) : 'needs cover', siteById.get(s.site_id)?.name ?? '', s.label]
+    && (!needle || [s.person_id ? nameOf(s.person_id) : s.provider ?? 'needs cover', siteById.get(s.site_id)?.name ?? '', s.label]
       .some((text) => text.toLowerCase().includes(needle))));
 
   // Monday to Friday always; Saturday and Sunday only when something is on.
@@ -96,11 +96,17 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
   }).filter((d, i) => i < 5 || allShifts.some((s) => s.shift_date === d));
   const dayParam = param(query.day);
   const day = days.find((d) => d === dayParam) ?? days.find((d) => d === today) ?? week;
-  const needsCover = (s: Shift) => !s.person_id || onLeave.has(s.id);
+  const isOpen = (s: Shift) => !s.person_id && !s.provider;
+  const needsCover = (s: Shift) => isOpen(s) || onLeave.has(s.id);
   const dayShifts = shifts.filter((s) => s.shift_date === day);
   const dayOpen = dayShifts.filter(needsCover).length;
   const editing = allShifts.find((s) => s.id === param(query.edit));
   const draftCount = allShifts.filter((s) => s.is_draft).length;
+  // Today's alerts, and the next day that has a gap, for the Today tab.
+  const todayCover = cover.filter((c) => c.shift_date === today);
+  const nextGapDay = cover.find((c) => c.shift_date > today)?.shift_date;
+  const alertDays = [{ date: today, title: 'Today', list: todayCover }]
+    .concat(nextGapDay ? [{ date: nextGapDay, title: 'Next gap', list: cover.filter((c) => c.shift_date === nextGapDay) }] : []);
 
   const state: Record<string, string | undefined> = {
     week, day, view: view === 'school' ? undefined : view, kind, site: siteParam, band, q: q || undefined,
@@ -124,9 +130,11 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
     const detail = sessionDetail(s.label, bandOf(s));
     return (
       <Link key={s.id} href={`${href({ edit: s.id })}#edit`} scroll={false} title={s.note ?? undefined}
-        className={`rb-chip${!s.person_id ? ' is-open' : onLeave.has(s.id) ? ' is-leave' : ''}${s.is_draft ? ' is-draft' : ''}`}>
-        <strong>{!s.person_id ? <><AlertTriangle size={13} aria-hidden="true" /> Needs cover</> : nameOf(s.person_id)}</strong>
-        {(detail || onLeave.has(s.id)) && <small>{[onLeave.has(s.id) ? 'On leave' : '', detail].filter(Boolean).join(' · ')}</small>}
+        className={`rb-chip${isOpen(s) ? ' is-open' : onLeave.has(s.id) ? ' is-leave' : !s.person_id ? ' is-provider' : ''}${s.is_draft ? ' is-draft' : ''}`}>
+        <strong>{isOpen(s) ? <><AlertTriangle size={13} aria-hidden="true" /> Needs cover</> : s.person_id ? nameOf(s.person_id) : s.provider}</strong>
+        {(detail || onLeave.has(s.id) || (!s.person_id && s.provider)) && (
+          <small>{[onLeave.has(s.id) ? 'On leave' : '', !s.person_id && s.provider ? 'Outside provider' : '', detail].filter(Boolean).join(' · ')}</small>
+        )}
         <span className="visually-hidden">, {span(s)}. Change</span>
       </Link>
     );
@@ -152,7 +160,7 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
       const own = shifts.filter((s) => s.site_id === site.id);
       const rows = [...new Map(own.map((s) => [`${s.starts_at}|${s.ends_at}|${s.label}`, s])).values()]
         .sort((a, b) => a.starts_at.localeCompare(b.starts_at) || a.ends_at.localeCompare(b.ends_at) || a.label.localeCompare(b.label));
-      return { site, own, rows, open: own.filter((s) => !s.person_id).length };
+      return { site, own, rows, open: own.filter(isOpen).length };
     })
     .filter((g) => g.own.length > 0);
 
@@ -172,6 +180,9 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
           </div>
           <nav className="rb-tabs" aria-label="Rota sections">
             <Link href={href()} aria-current={tab === 'rota' ? 'page' : undefined}>Rota</Link>
+            <Link href={href({ tab: 'today' })} aria-current={tab === 'today' ? 'page' : undefined}>
+              <BellRing size={15} aria-hidden="true" /> Today{todayCover.length > 0 && <span>{todayCover.length}</span>}
+            </Link>
             <Link href={href({ tab: 'cover' })} aria-current={tab === 'cover' ? 'page' : undefined}>
               Cover{cover.length > 0 && <span>{cover.length}</span>}
             </Link>
@@ -228,7 +239,7 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
           <section role="dialog" aria-label="Change this shift">
             <header>
               <div>
-                <h2>{editing.person_id ? nameOf(editing.person_id) : 'Needs cover'}</h2>
+                <h2>{editing.person_id ? nameOf(editing.person_id) : editing.provider ?? 'Needs cover'}</h2>
                 <p><strong>{siteById.get(editing.site_id)?.name ?? 'Site'}</strong> · {KIND_LABEL[kindOf(editing.site_id)]}</p>
                 <p>{utc(editing.shift_date, { weekday: 'short', day: 'numeric', month: 'short' })} · {span(editing)} · {editing.label}</p>
               </div>
@@ -237,9 +248,9 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
             <form action={changeShift}>
               {hidden}
               <input type="hidden" name="shift_id" value={editing.id} />
-              <Field label={editing.person_id ? 'Move or swap to' : 'Who covers it'}>
+              <Field label={editing.person_id ? 'Move or swap to' : editing.provider ? 'Give to a member of staff instead' : 'Who covers it'}>
                 <select name="person_id" defaultValue={editing.person_id ?? ''}>
-                  <option value="">Needs cover (nobody yet)</option>
+                  <option value="">{editing.provider ? `${editing.provider} (outside provider)` : 'Needs cover (nobody yet)'}</option>
                   {people.map((p) => <option key={p.id} value={p.id}>{p.first_name} {p.last_name}</option>)}
                 </select>
               </Field>
@@ -370,8 +381,8 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
                       <td key={d} className={d === today ? 'is-today' : undefined}>
                         {g.own.filter((s) => s.shift_date === d && s.starts_at === row.starts_at && s.ends_at === row.ends_at && s.label === row.label).map((s) => (
                           <Link key={s.id} href={`${href({ edit: s.id })}#edit`} scroll={false} title={s.note ?? undefined}
-                            className={`rota-chip${!s.person_id ? ' is-open' : onLeave.has(s.id) ? ' is-leave' : ''}${s.is_draft ? ' is-draft' : ''}`}>
-                            {!s.person_id ? <><AlertTriangle size={12} aria-hidden="true" /> Needs cover</> : nameOf(s.person_id)}
+                            className={`rota-chip${isOpen(s) ? ' is-open' : onLeave.has(s.id) ? ' is-leave' : ''}${s.is_draft ? ' is-draft' : ''}`}>
+                            {isOpen(s) ? <><AlertTriangle size={12} aria-hidden="true" /> Needs cover</> : s.person_id ? nameOf(s.person_id) : s.provider}
                             <span className="visually-hidden">, {longDay(d)}, {s.label}. Change</span>
                           </Link>
                         ))}
@@ -382,6 +393,35 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
               </tbody>
             </table>
           </div>
+        </section>
+      ))}
+
+      {tab === 'today' && alertDays.map(({ date, title, list }) => (
+        <section key={date} className="rb-school rb-block">
+          <header className="rb-band">
+            <strong>{title} · {longDay(date)}</strong>
+            {list.length > 0
+              ? <span className="rb-alert"><AlertTriangle size={13} aria-hidden="true" /> {list.length} need{list.length === 1 ? 's' : ''} cover</span>
+              : <span className="rb-band-kind"><CircleCheck size={14} aria-hidden="true" /> All covered</span>}
+          </header>
+          {list.length === 0 && <p className="empty">Nothing needs cover today. Every shift has someone on it and nobody on the rota is on leave.</p>}
+          {[...new Set(list.map((c) => c.site_name))].map((siteName) => (
+            <div key={siteName} className="rb-site">
+              <h3>{siteName}</h3>
+              {list.filter((c) => c.site_name === siteName).map((c) => (
+                <div key={c.id} className="rb-row">
+                  <span className="rb-time">{timeText(c.starts_at)}–{timeText(c.ends_at)}</span>
+                  <div className="rb-people">
+                    <Link className={`rb-chip ${c.reason === 'open' ? 'is-open' : 'is-leave'}`}
+                      href={`?week=${mondayOf(new Date(`${date}T12:00:00Z`))}&day=${date}&edit=${c.id}#edit`}>
+                      <strong>{c.reason === 'open' ? <><AlertTriangle size={13} aria-hidden="true" /> Needs cover</> : 'On leave'}</strong>
+                      <small>{c.label} · tap to cover</small>
+                    </Link>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ))}
         </section>
       ))}
 
@@ -439,9 +479,14 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
               </Field>
               <Field label="Unpaid break (minutes)"><input name="break_minutes" type="number" min={0} max={240} defaultValue={0} /></Field>
             </div>
-            <Field label="Repeat every week until (optional)" hint="Leave empty for a one-off shift.">
-              <input name="repeat_until" type="date" />
-            </Field>
+            <div className="form-row">
+              <Field label="Repeat every week until (optional)" hint="Leave empty for a one-off shift.">
+                <input name="repeat_until" type="date" />
+              </Field>
+              <Field label="Outside provider (optional)" hint="A business that runs this session for you. Leave “Who” open. It won’t need cover or be paid.">
+                <input name="provider" maxLength={80} placeholder="Bounce & Beat" />
+              </Field>
+            </div>
             <button className="button primary" type="submit">Add shift</button>
           </form>
         </Panel>

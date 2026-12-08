@@ -468,6 +468,8 @@ export type Shift = {
   note: string | null;
   /** Not published yet: staff can't see it and payroll ignores it. */
   is_draft?: boolean;
+  /** An outside business running this session: no member of staff, never needs cover, never paid. */
+  provider?: string | null;
 };
 
 export type PayrollLineRow = {
