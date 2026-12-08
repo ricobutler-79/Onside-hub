@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import {
   AlertTriangle, BellRing, CalendarDays, CircleCheck, ChevronDown, ChevronLeft, ChevronRight, Clock, CopyPlus, Link2, Moon, Plus, School, Settings2,
-  Shapes, Sun, UserMinus, Utensils, Wallet, X,
+  Shapes, SlidersHorizontal, Sun, UserMinus, Utensils, Wallet, X,
 } from 'lucide-react';
 import { HubShell } from '@/components/hub-shell';
 import { RotaFilters } from '@/components/rota-filters';
@@ -103,7 +103,9 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
   const day = days.find((d) => d === dayParam) ?? days.find((d) => d === today) ?? week;
   const isOpen = (s: Shift) => !s.person_id && !s.provider;
   const needsCover = (s: Shift) => isOpen(s) || onLeave.has(s.id);
+  const filterCount = [siteParam, band, q].filter(Boolean).length;
   const dayShifts = shifts.filter((s) => s.shift_date === day);
+  const dayGaps = (d: string) => shifts.filter((s) => s.shift_date === d && needsCover(s)).length;
   const dayOpen = dayShifts.filter(needsCover).length;
   const editing = allShifts.find((s) => s.id === param(query.edit));
   const draftCount = allShifts.filter((s) => s.is_draft).length;
@@ -203,19 +205,6 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
 
         {tab === 'rota' && (
           <div className="rb-controls">
-            {view !== 'week' && (
-              <nav className="rb-days" aria-label="Day">
-                {days.map((d) => {
-                  const open = shifts.filter((s) => s.shift_date === d && needsCover(s)).length;
-                  return (
-                    <Link key={d} href={href({ day: d })} scroll={false} aria-current={d === day ? 'date' : undefined} className={d === today ? 'is-today' : undefined}>
-                      {shortDay(d)}
-                      {open > 0 ? <span>{open}</span> : <i aria-hidden="true" />}
-                    </Link>
-                  );
-                })}
-              </nav>
-            )}
             <div className="rb-kinds">
               <Link href={href({ kind: undefined, site: undefined })} scroll={false} aria-current={!kind ? 'true' : undefined}>All</Link>
               {(Object.keys(KIND_LABEL) as Kind[]).map((k) => (
@@ -227,9 +216,17 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
                 ))}
               </span>
             </div>
-            <RotaFilters keep={keep} site={siteParam ?? ''} band={band ?? ''} q={q}
+            <div className="rb-filters-wide">
+              <RotaFilters keep={keep} site={siteParam ?? ''} band={band ?? ''} q={q}
               sites={sites.filter((site) => !kind || allShifts.some((s) => s.site_id === site.id && kindOf(s) === kind)).map((s) => ({ value: s.id, label: s.name }))}
               bands={BANDS.map((b) => ({ value: b, label: BAND_LABEL[b] }))} />
+            </div>
+            <details className="rb-filters-phone" open={filterCount > 0}>
+              <summary><SlidersHorizontal size={15} aria-hidden="true" /> Search and filters{filterCount > 0 && <span>{filterCount}</span>}</summary>
+              <RotaFilters keep={keep} site={siteParam ?? ''} band={band ?? ''} q={q}
+              sites={sites.filter((site) => !kind || allShifts.some((s) => s.site_id === site.id && kindOf(s) === kind)).map((s) => ({ value: s.id, label: s.name }))}
+              bands={BANDS.map((b) => ({ value: b, label: BAND_LABEL[b] }))} />
+            </details>
           </div>
         )}
       </section>
@@ -307,6 +304,7 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
                 <Link key={d} href={href({ day: d })} scroll={false} aria-current={d === day ? 'date' : undefined}
                   className={d === today ? 'is-today' : undefined} title={longDay(d)}>
                   {utc(d, { weekday: 'short' })}
+                  {dayGaps(d) > 0 && <span>{dayGaps(d)}</span>}
                 </Link>
               ))}
             </nav>
@@ -320,6 +318,61 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
         </>
       )}
 
+      {/* Tablet and desktop: the whole day as one grid, schools down the side and sessions across. */}
+      {tab === 'rota' && view === 'school' && daySites.length > 0 && (
+        <div className="rg-card">
+          <table className="rg">
+            <thead>
+              <tr>
+                <th scope="col">School</th>
+                {dayBands.map((b) => {
+                  const Icon = BAND_ICON[b];
+                  return <th key={b} scope="col" className={`is-${b}`}><Icon size={14} aria-hidden="true" /> {BAND_LABEL[b]}</th>;
+                })}
+              </tr>
+            </thead>
+            <tbody>
+              {daySites.map((site) => {
+                const own = dayShifts.filter((s) => s.site_id === site.id);
+                const open = own.filter(needsCover).length;
+                return (
+                  <tr key={site.id}>
+                    <th scope="row">
+                      <strong>{site.name}</strong>
+                      {open > 0 && <span className="rb-alert">{open} to cover</span>}
+                    </th>
+                    {dayBands.map((b) => (
+                      <td key={b}>
+                        {byTime(own.filter((s) => bandOf(s) === b)).map(([time, list]) => (
+                          <div key={time} className="rg-slot">
+                            <span className="rg-time">{time}</span>
+                            {list.map((s) => {
+                              const detail = sessionDetail(s.label, b);
+                              const state = isOpen(s) ? ' is-open' : onLeave.has(s.id) ? ' is-leave' : !s.person_id && !s.provider_confirmed ? ' is-unmatched' : '';
+                              return (
+                                <Link key={s.id} href={`${href({ edit: s.id })}#edit`} scroll={false} title={s.note ?? undefined}
+                                  className={`rg-name${state}${s.is_draft ? ' is-draft' : ''}`}>
+                                  {isOpen(s) ? 'Needs cover' : s.person_id ? nameOf(s.person_id) : s.provider}
+                                  {(detail || state === ' is-leave' || state === ' is-unmatched') && (
+                                    <small>{[state === ' is-leave' ? 'on leave' : '', state === ' is-unmatched' ? 'not matched' : '', detail].filter(Boolean).join(' · ')}</small>
+                                  )}
+                                </Link>
+                              );
+                            })}
+                          </div>
+                        ))}
+                      </td>
+                    ))}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {/* Phones: the same day stacked, a card per school. */}
+      <div className="rb-stack">
       {tab === 'rota' && view === 'school' && daySites.map((site) => {
         const own = dayShifts.filter((s) => s.site_id === site.id);
         const open = own.filter(needsCover).length;
@@ -351,6 +404,7 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
           </details>
         );
       })}
+      </div>
 
       {tab === 'rota' && view === 'session' && dayBands.map((b) => {
         const inBand = dayShifts.filter((s) => bandOf(s) === b);
