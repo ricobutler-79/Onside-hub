@@ -2,20 +2,20 @@
 // and how; training and documents sit beside it. What actually blocks a start comes from the
 // database (start_blockers), so this page can never say "ready" when the hub would refuse.
 import Link from 'next/link';
-import { Check, CircleAlert, FileSignature, GraduationCap, ShieldCheck, TriangleAlert } from 'lucide-react';
+import { Check, CircleAlert, FileSignature, GraduationCap, Minus, ShieldCheck, TriangleAlert } from 'lucide-react';
 import { formatDate } from '@/lib/labels';
 
 export type StartLine = {
   label: string;
-  /** done: in place. todo: needed before they start. warn: missing, but doesn't stop a start. off: not required. */
-  state: 'done' | 'todo' | 'warn' | 'off';
+  /** done: in place. todo: stops a start. open: still to do, but doesn't stop a start. warn: missing and worth a warning. off: not required. */
+  state: 'done' | 'todo' | 'open' | 'warn' | 'off';
   detail: string;
 };
 
-const icon = { done: Check, todo: CircleAlert, warn: TriangleAlert, off: Check } as const;
+const icon = { done: Check, todo: CircleAlert, open: Minus, warn: TriangleAlert, off: Check } as const;
 
 function Column({ title, Icon, lines, href, action }: { title: string; Icon: typeof Check; lines: StartLine[]; href: string; action: string }) {
-  const left = lines.filter((l) => l.state === 'todo').length;
+  const left = lines.filter((l) => l.state === 'todo' || l.state === 'open').length;
   return (
     <section className="sf-col" aria-label={title}>
       <h3><Icon size={16} aria-hidden="true" /> {title} <small>{left === 0 ? 'All in place' : `${left} to do`}</small></h3>

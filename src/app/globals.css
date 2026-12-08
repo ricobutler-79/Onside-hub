@@ -2193,6 +2193,7 @@ button[aria-busy='true'] { opacity: 0.7; cursor: progress; }
 .sf-col li small { grid-column: 2; color: var(--muted); font-size: 12.5px; overflow-wrap: anywhere; }
 .sf-col li.is-todo .sf-mark { background: var(--bad-bg); color: var(--bad); }
 .sf-col li.is-todo small { color: var(--bad); }
+.sf-col li.is-open .sf-mark { background: var(--neutral-bg); color: var(--neutral); }
 .sf-col li.is-warn .sf-mark { background: var(--warn-bg); color: var(--warn); }
 .sf-col li.is-warn small { color: var(--warn); font-weight: 600; }
 .sf-col li.is-off .sf-mark { background: var(--neutral-bg); color: var(--neutral); }

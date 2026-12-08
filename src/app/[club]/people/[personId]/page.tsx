@@ -152,11 +152,11 @@ export default async function PersonPage({ params, searchParams }: PageProps<Par
   const contractSigned = signatures.some((r) => /contract/i.test(r.title) && r.status === 'completed');
   const contractSent = signatures.some((r) => /contract/i.test(r.title) && (r.status === 'awaiting_employee' || r.status === 'awaiting_employer'));
   const startDocuments: StartLine[] = [
-    { label: 'Employment contract', state: contractSigned ? 'done' : 'todo',
+    { label: 'Employment contract', state: contractSigned ? 'done' : 'open',
       detail: contractSigned ? 'Signed' : contractSent ? 'Waiting for signature' : 'Not sent yet' },
     ...STARTER_POLICIES.map((name): StartLine => {
       const state = policyState(name, Boolean(findPolicy(name, policyTemplates)), signatures);
-      return { label: name, state: state === 'signed' ? 'done' : 'todo', detail: documentDetail[state] };
+      return { label: name, state: state === 'signed' ? 'done' : 'open', detail: documentDetail[state] };
     }),
   ];
   // The checks tab shows the four start checks and anything in motion; the rest sit behind a link.
