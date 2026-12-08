@@ -32,9 +32,16 @@ import {
 import { ApplicationFormPanel, type ApplicationFormRow } from './application-form-panel';
 import { ApplicantFilesPanel } from './applicant-files-panel';
 import { requestTraining } from '../applicant-actions';
+import { sendStarterPolicies } from '../../people/agreement-actions';
+import { SubmitButton } from '@/components/submit-button';
+import { STARTER_POLICIES, findPolicy, policyState, type PolicyState } from '@/lib/starter-policies';
 import type { ApplicantFile } from '@/lib/applicant-files';
 
 export const metadata = { title: 'Application' };
+
+const policyStateLabels: Record<PolicyState, string> = {
+  missing: 'Awaiting document', ready: 'Ready to send', sent: 'Waiting for signature', signed: 'Signed',
+};
 
 type Params = { club: string; applicationId: string };
 type ApplicationRow = Application & {
@@ -88,6 +95,22 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
   const applicantFiles = (fileRows ?? []) as ApplicantFile[];
 
   // Training portal set-up: who gets asked, and when they were last asked about this person.
+  // Starter policies: what is uploaded, and what this person has been sent. HR only (row level security agrees).
+  const [{ data: policyRows }, { data: sentRows }] = hr
+    ? await Promise.all([
+        supabase.from('document_templates').select('id, title, version')
+          .eq('org_id', club.id).eq('kind', 'policy').eq('is_active', true),
+        supabase.from('signature_requests').select('title, status').eq('org_id', club.id).eq('person_id', application.people.id),
+      ])
+    : [{ data: null }, { data: null }];
+  const policyTemplates = (policyRows ?? []) as { id: string; title: string; version: number }[];
+  const policySent = (sentRows ?? []) as { title: string; status: string }[];
+  const policies = STARTER_POLICIES.map((name) => ({
+    name,
+    state: policyState(name, Boolean(findPolicy(name, policyTemplates)), policySent),
+  }));
+  const policiesReady = policies.filter((p) => p.state === 'ready').length;
+
   const [{ data: orgRow }, { data: trainingRows }] = await Promise.all([
     supabase.from('organisations').select('training_contact_name, training_contact_email').eq('id', club.id).maybeSingle(),
     supabase.from('training_requests').select('sent_at, sent_to').eq('org_id', club.id).eq('application_id', applicationId)
@@ -433,6 +456,35 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
               openHref={(id) => `/${club.slug}/people/${person.id}/documents/${id}`}
               hr={hr}
             />
+          )}
+
+          {hr && (
+            <Panel
+              title="Policies to sign"
+              description={`${policies.filter((p) => p.state === 'signed').length} of ${policies.length} signed`}
+            >
+              <ul className="pol-list">
+                {policies.map((p) => (
+                  <li key={p.name} className={`is-${p.state}`}>
+                    <span>{p.name}</span>
+                    {p.state === 'missing' ? (
+                      <Link href={`/${club.slug}/documents?tab=upload`}>Awaiting document</Link>
+                    ) : (
+                      <em>{policyStateLabels[p.state]}</em>
+                    )}
+                  </li>
+                ))}
+              </ul>
+              {policiesReady > 0 && (
+                <form className="panel-body" action={sendStarterPolicies}>
+                  {hidden}
+                  <input type="hidden" name="person_id" value={application.people.id} />
+                  <SubmitButton className="button accent small" pendingText="Sending…">
+                    <Send size={14} aria-hidden="true" /> Send {policiesReady} for signature
+                  </SubmitButton>
+                </form>
+              )}
+            </Panel>
           )}
 
           <Panel title="Training set-up (SSCPD)" description="KCSIE and Allergies and Anaphylaxis, needed before they can start.">

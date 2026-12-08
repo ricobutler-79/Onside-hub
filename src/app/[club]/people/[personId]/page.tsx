@@ -27,6 +27,8 @@ import { PassportIcons, StaffPassport } from '@/components/staff-passport';
 import { QUALIFICATION_CATEGORIES, TRAINING_ITEMS, categoryExpires, staffPassport } from '@/lib/compliance';
 import type { ScreeningRow } from '@/lib/zinc-labels';
 import { BackgroundChecks } from './background-checks';
+import { StartFile, type StartLine } from '@/components/start-file';
+import { STARTER_POLICIES, findPolicy, policyState } from '@/lib/starter-policies';
 import { AgreementsPanel } from './agreements-panel';
 import type { DocumentTemplate, SignatureRequest } from '@/lib/types';
 
@@ -109,6 +111,60 @@ export default async function PersonPage({ params, searchParams }: PageProps<Par
     const mine = opens.filter((o) => o.document_id === id);
     return mine.length ? `Opened ${mine.length} time${mine.length === 1 ? '' : 's'} · last ${formatDate(mine[0]?.opened_at)}` : 'Not opened yet';
   };
+  // Before they start (new starters): one page of checks, training and documents.
+  const openApplication = applications.find((a) => a.outcome === 'active');
+  const { data: blockerRows } = person.status === 'applicant' && openApplication
+    ? await supabase.rpc('start_blockers', { p_application: openApplication.id })
+    : { data: null };
+  const blockers = blockerRows === null ? null : (blockerRows as string[]);
+  const blocked = (word: RegExp) => (blockers ?? []).some((b) => word.test(b));
+  const START_CHECKS = ['identity', 'right_to_work', 'dbs', 'barred_list'] as const;
+  const startChecks: StartLine[] = START_CHECKS.map((type) => {
+    const check = checks.find((c) => c.type === type);
+    const verified = check?.status === 'verified';
+    return {
+      label: checkTypeLabels[type],
+      state: verified ? 'done' : 'todo',
+      detail: verified
+        ? [`Verified ${formatDate(check?.checked_on)}`, check?.method, check?.reference && `Ref ${check.reference}`].filter(Boolean).join(' · ')
+        : check?.status === 'requested' ? 'Requested, not verified yet' : 'Not verified yet',
+    };
+  });
+  const passportLine = (key: string) => passportItems.find((item) => item.key === key);
+  const trainingDetail = (key: string) => {
+    const item = passportLine(key);
+    if (!item) return 'Not recorded';
+    if (item.state === 'valid') return item.date ? `In date until ${formatDate(item.date)}` : 'In place, no expiry';
+    if (item.state === 'expired') return `Expired ${formatDate(item.date)}`;
+    return item.state === 'not_required' ? 'Not required' : 'Not gained yet';
+  };
+  const startTraining: StartLine[] = [
+    { label: 'KCSIE', state: blockers ? (blocked(/kcsie/i) ? 'todo' : 'done') : passportLine('safeguarding')?.ok ? 'done' : 'todo',
+      detail: blocked(/kcsie/i) ? 'Needs completing in the last 12 months' : trainingDetail('safeguarding') },
+    { label: 'Allergies and anaphylaxis', state: blockers ? (blocked(/allerg/i) ? 'todo' : 'done') : passportLine('allergy')?.ok ? 'done' : 'todo',
+      detail: blocked(/allerg/i) ? 'Needs to be in date' : trainingDetail('allergy') },
+    { label: 'Paediatric first aid',
+      state: passportLine('first_aid')?.state === 'not_required' ? 'off' : passportLine('first_aid')?.ok ? 'done' : 'warn',
+      detail: trainingDetail('first_aid') },
+  ];
+  const policyTemplates = templates.filter((t) => t.kind === 'policy');
+  const documentDetail = { missing: 'Awaiting document', ready: 'Ready to send', sent: 'Waiting for signature', signed: 'Signed' } as const;
+  const contractSigned = signatures.some((r) => /contract/i.test(r.title) && r.status === 'completed');
+  const contractSent = signatures.some((r) => /contract/i.test(r.title) && (r.status === 'awaiting_employee' || r.status === 'awaiting_employer'));
+  const startDocuments: StartLine[] = [
+    { label: 'Employment contract', state: contractSigned ? 'done' : 'open',
+      detail: contractSigned ? 'Signed' : contractSent ? 'Waiting for signature' : 'Not sent yet' },
+    ...STARTER_POLICIES.map((name): StartLine => {
+      const state = policyState(name, Boolean(findPolicy(name, policyTemplates)), signatures);
+      return { label: name, state: state === 'signed' ? 'done' : 'open', detail: documentDetail[state] };
+    }),
+  ];
+  // The checks tab shows the four start checks and anything in motion; the rest sit behind a link.
+  const showAllChecks = param(query.all) === '1';
+  const shownChecks = showAllChecks
+    ? checks
+    : checks.filter((c) => (START_CHECKS as readonly string[]).includes(c.type) || c.status === 'needs_action' || c.status === 'requested');
+  const tuckedChecks = checks.length - shownChecks.length;
   const checksOpen = checks.filter((c) => c.status !== 'verified' && c.status !== 'not_required').length;
   const tabs: { key: (typeof tabKeys)[number]; label: string; count?: number; alert?: boolean }[] = [
     { key: 'overview', label: 'Overview' },
@@ -170,7 +226,19 @@ export default async function PersonPage({ params, searchParams }: PageProps<Par
 
       {tab === 'overview' && (
         <>
-      <StaffPassport items={passportItems} onsideId={onsideId} />
+      {person.status === 'applicant' ? (
+        <StartFile
+          firstName={person.first_name}
+          blockers={blockers}
+          hasApplication={Boolean(openApplication)}
+          checks={startChecks}
+          training={startTraining}
+          documents={startDocuments}
+          base={base}
+        />
+      ) : (
+        <StaffPassport items={passportItems} onsideId={onsideId} />
+      )}
       {hr && (
         <details className="inline-edit passport-manage">
           <summary>Training not required for {person.first_name}?</summary>
@@ -319,7 +387,7 @@ export default async function PersonPage({ params, searchParams }: PageProps<Par
                   </tr>
                 </thead>
                 <tbody>
-                  {checks.map((check) => {
+                  {shownChecks.map((check) => {
                     const locked = !hr && (check.status === 'verified' || check.status === 'not_required');
                     return (
                       <tr key={check.id}>
@@ -380,6 +448,13 @@ export default async function PersonPage({ params, searchParams }: PageProps<Par
                 </tbody>
               </table>
             </div>
+            {(tuckedChecks > 0 || showAllChecks) && (
+              <p className="panel-body small">
+                {showAllChecks
+                  ? <Link href={`${base}?tab=checks`}>Show only the start checks</Link>
+                  : <Link href={`${base}?tab=checks&all=1`}>Show the other {tuckedChecks} checks (references, history, qualifications and more)</Link>}
+              </p>
+            )}
           </Panel>
           </div>
           <div>
