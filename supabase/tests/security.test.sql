@@ -269,11 +269,34 @@ select tests.equals($$ select count(*) from public.document_opens $$, 0, 'other 
 
 -- ------------------------------------------------------ approval end-to-end ----
 select tests.login(:hr);
--- Only identity, right to work and DBS are needed; the barred list counts once the DBS is verified.
+-- Identity, right to work and DBS are needed (the barred list counts once the DBS is verified),
+-- plus KCSIE in the last 12 months and allergies and anaphylaxis training in date.
 update public.checks set status = 'verified', checked_on = current_date
   where person_id = (select person from ids) and type in ('identity', 'right_to_work', 'dbs') and status <> 'verified';
+delete from public.qualifications where person_id = (select person from ids);
+select tests.equals($$ select cardinality(public.start_blockers((select application from ids))) $$, 2,
+  'with the three checks verified, the two training courses still block the start');
+select tests.fails($$ select public.approve_start((select application from ids)) $$, 'Training: KCSIE');
+insert into public.qualifications (org_id, person_id, title, completed_on)
+  select org_a, person, 'KCSIE Part 1', current_date - 400 from ids;
+insert into public.qualifications (org_id, person_id, category, title, completed_on, expires_on)
+  select org_a, person, 'Allergy & anaphylaxis', 'EpiPen awareness', current_date - 800, current_date - 70 from ids;
+select tests.equals($$ select cardinality(public.start_blockers((select application from ids))) $$, 2,
+  'KCSIE older than a year and expired allergies training don''t count');
+insert into public.passport_exemptions (org_id, person_id, item, reason)
+  select org_a, person, item, 'Test: not required' from ids, unnest(array['safeguarding', 'allergy']) item;
+select tests.equals($$ select cardinality(public.start_blockers((select application from ids))) $$, 2,
+  'marking training not required on the passport doesn''t waive it for starting');
+delete from public.passport_exemptions where person_id = (select person from ids);
+insert into public.qualifications (org_id, person_id, title, completed_on)
+  select org_a, person, 'Keeping Children Safe in Education 2026', current_date - 30 from ids;
+select tests.equals($$ select cardinality(public.start_blockers((select application from ids))) $$, 1,
+  'a KCSIE course from the last 12 months counts');
+insert into public.qualifications (org_id, person_id, category, title, completed_on, expires_on)
+  select org_a, person, 'Allergy & anaphylaxis', 'Allergies and anaphylaxis', current_date - 10, current_date + 355 from ids;
 select tests.equals($$ select cardinality(public.start_blockers((select application from ids))) $$, 0,
-  'ID, right to work and DBS are enough to start, with steps and references still open');
+  'checks and both courses are enough to start, with steps and references still open');
+select tests.fails($$ select app.start_training_missing((select person from ids)) $$, 'permission denied');
 update public.referee_requests set status = 'verified', review_notes = 'Confirmed by phone';
 update public.application_tasks set status = 'done', result = case when decision then 'pass'::public.task_result else 'pending' end
   where application_id = (select application from ids);

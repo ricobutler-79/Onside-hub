@@ -228,7 +228,7 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
 
       <div className="grid-sidebar">
         <div>
-          <Panel title="Recruitment steps" description="The main steps, with the current stage open. Starting needs only ID, right to work and DBS.">
+          <Panel title="Recruitment steps" description="The main steps, with the current stage open. Starting needs ID, right to work and DBS verified, plus KCSIE and allergies training in date.">
             {stageInfo.map((s) => (
               <details
                 className={`stage ${s.complete ? 'is-done' : s.stage === current ? 'is-current' : ''}`}
@@ -366,7 +366,7 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
                   )}
                   {blockers.length > 0 ? (
                     <>
-                      <p className="muted small">Needed before this person can start (ID, right to work, DBS):</p>
+                      <p className="muted small">Needed before this person can start (ID, right to work, DBS, KCSIE in the last 12 months, allergies and anaphylaxis):</p>
                       <ul className="blockers small">
                         {blockers.map((b) => <li key={b}>{b}</li>)}
                       </ul>

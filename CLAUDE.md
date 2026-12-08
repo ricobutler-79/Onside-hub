@@ -35,8 +35,11 @@ Read README.md (structure, conventions) and SECURITY.md (model, rules) before ch
   headings and buttons use `var(--display)`, Roboto Condensed semi-bold, normal capitalisation). Module colours come from
   `src/lib/themes.ts` and the `.t-*` classes: use `var(--accent)` etc., never hard-code a module's colour.
 - Wording for enum values lives in `src/lib/labels.ts`. UK English, plain language.
-- Starting work needs only the checks in `app.start_check()` (ID, right to work, DBS; barred list counts once DBS is
-  verified) — the owner's decision. Recruitment steps, references and declarations are tracked, not blocking.
+- Starting work needs the checks in `app.start_check()` (ID, right to work, DBS; barred list counts once DBS is
+  verified) and two courses from `app.start_training_missing()`: KCSIE completed in the last 12 months, and allergies
+  and anaphylaxis in date — the owner's decision. Passport "not required" marks don't waive them for starting. Its
+  matching must stay the same as `src/lib/compliance.ts`. The training rule is for new starters only: it is not part
+  of `app.is_cleared()`. Recruitment steps, references and declarations are tracked, not blocking.
 - Keep `labels.ts` `mandatoryChecks` / `restrictedDocuments` in sync with
   `app.mandatory_check()` / `app.restricted_document()`.
 - Applicant portal (`src/app/apply`): use `requireApplicant()`; applicants are aal1 users with no
@@ -66,7 +69,7 @@ Read README.md (structure, conventions) and SECURITY.md (model, rules) before ch
   add table write grants for them.
 - School contacts use the Onside portal (`requireApplicant()`) and must only ever see published statements.
 - Never log or print personal data. Never commit `.env*` files.
-- OnsideID: "cleared" is `app.is_cleared()` and must match `app.start_check()`. The school check
+- OnsideID: "cleared" is `app.is_cleared()` and must match `app.start_check()` (the three checks; not the start training). The school check
   (`src/app/check/[club]`) goes only through `check_staff_id()`; never show a school more than it returns.
   Staff photos are served through our own routes (`src/lib/photos.ts`), never by Supabase links (CSP).
 - The vault: restricted documents need a recent authenticator code (`app.recent_mfa()`, `VAULT_MINUTES` in
