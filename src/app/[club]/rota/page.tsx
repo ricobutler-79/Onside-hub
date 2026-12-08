@@ -296,10 +296,20 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
 
       {tab === 'rota' && view !== 'week' && (
         <>
+          {/* Stays at the top while the page scrolls, so it's always clear which day is showing. */}
           <div className="rb-dayhead">
             <h2>{longDay(day)}</h2>
+            {day === today && <span className="rb-today">Today</span>}
             <span>{dayShifts.length} shift{dayShifts.length === 1 ? '' : 's'}</span>
             {dayOpen > 0 && <span className="rb-alert"><AlertTriangle size={13} aria-hidden="true" /> {dayOpen} need{dayOpen === 1 ? 's' : ''} cover</span>}
+            <nav className="rb-dayjump" aria-label="Change day">
+              {days.map((d) => (
+                <Link key={d} href={href({ day: d })} scroll={false} aria-current={d === day ? 'date' : undefined}
+                  className={d === today ? 'is-today' : undefined} title={longDay(d)}>
+                  {utc(d, { weekday: 'short' })}
+                </Link>
+              ))}
+            </nav>
           </div>
           {dayShifts.length === 0 && (
             <p className="empty">
@@ -322,6 +332,7 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
               {open > 0 && <span className="rb-alert">{open} need{open === 1 ? 's' : ''} cover</span>}
               <ChevronDown className="rb-chevron" size={18} aria-hidden="true" />
             </summary>
+            <div className="rb-bands">
             {BANDS.filter((b) => own.some((s) => bandOf(s) === b)).map((b) => {
               const inBand = own.filter((s) => bandOf(s) === b);
               return (
@@ -336,6 +347,7 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
                 </div>
               );
             })}
+            </div>
           </details>
         );
       })}
@@ -345,6 +357,7 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
         return (
           <section key={b} className={`rb-school rb-block is-${b}`}>
             {bandHead(b, inBand, `${inBand.length} shift${inBand.length === 1 ? '' : 's'}`)}
+            <div className="rb-bands">
             {sites.filter((site) => inBand.some((s) => s.site_id === site.id)).map((site) => (
               <div key={site.id} className="rb-site">
                 <h3>{site.name}</h3>
@@ -356,6 +369,7 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
                 ))}
               </div>
             ))}
+            </div>
           </section>
         );
       })}
