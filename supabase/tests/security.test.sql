@@ -1375,6 +1375,31 @@ select tests.equals($$ select count(*) from public.documents where review_status
   'the applicant sees why a file was sent back');
 reset role;
 
+-- ---------------------------------------------------------------------------
+-- Training set-up requests (the email to whoever enrols new starters on the training portal)
+-- ---------------------------------------------------------------------------
+reset role;
+set local role authenticated;
+select tests.login(:hr);
+select tests.equals($$ with u as (update public.organisations set training_contact_email = 'x@club-a.test' returning 1) select count(*) from u $$, 0,
+  'only the owner can set the training contact');
+select tests.login(:owner);
+update public.organisations set training_contact_name = 'Training Lead', training_contact_email = 'training@club-a.test' where id = (select org_a from ids);
+select tests.fails($$ update public.organisations set training_contact_email = 'not an email' where id = (select org_a from ids) $$, 'violates check constraint');
+select tests.login(:recr);
+insert into public.training_requests (org_id, application_id, sent_to) select org_a, application, 'training@club-a.test' from ids;
+select tests.equals($$ select count(*) from public.training_requests where sent_by = auth.uid() $$, 1, 'recruiters can record a training request');
+select tests.fails($$ update public.training_requests set sent_to = 'other@club-a.test' $$, 'permission denied');
+select tests.fails($$ delete from public.training_requests $$, 'permission denied');
+select tests.login(:staff, 'aal1');
+select tests.equals($$ select count(*) from public.training_requests $$, 0, 'staff can''t see training requests');
+select tests.fails($$ insert into public.training_requests (org_id, application_id, sent_to) select org_a, application, 'x@club-a.test' from ids $$, 'row-level security');
+select tests.login(:applicant, 'aal1');
+select tests.equals($$ select count(*) from public.training_requests $$, 0, 'applicants can''t see training requests');
+select tests.login(:outsider);
+select tests.equals($$ select count(*) from public.training_requests $$, 0, 'other clubs can''t see training requests');
+reset role;
+
 \o
 \echo 'All security tests passed.'
 rollback;

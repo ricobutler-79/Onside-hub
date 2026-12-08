@@ -4,14 +4,17 @@ import { escapeHtml } from '@/lib/email';
 
 /**
  * Onside-branded email: charcoal header with the logo and red rule, a heading, short
- * paragraphs, one button and a small footer. Table layout and inline styles, because
+ * paragraphs, an optional box of facts, an optional button and a small footer. Table layout and inline styles, because
  * email apps ignore stylesheets. All text passed in is escaped here.
  */
 export function brandedEmail(message: {
   heading: string;
   paragraphs: string[];
-  button: { label: string; url: string };
+  /** Leave out when there is nothing for the reader to open. */
+  button?: { label: string; url: string };
   steps?: string[];
+  /** Label and value pairs shown in a tinted box, e.g. a name and an email address. */
+  facts?: [label: string, value: string][];
   footnote?: string;
 }): string {
   const font = "font-family:Roboto,'Helvetica Neue',Arial,sans-serif;";
@@ -26,6 +29,22 @@ export function brandedEmail(message: {
           <td valign="top" style="${font}padding:3px 0 10px;font-size:15px;line-height:1.45;color:#202126;">${escapeHtml(step)}</td>
         </tr>`).join('')}</table>`
     : '';
+  const facts = message.facts?.length
+    ? `<table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="margin:4px 0 20px;background:#f5f5f6;border-radius:10px;">${message.facts.map(([label, value]) => `
+        <tr>
+          <td style="${font}padding:10px 14px 0;font-size:12px;font-weight:700;color:#56585f;">${escapeHtml(label)}</td>
+        </tr>
+        <tr>
+          <td style="${font}padding:1px 14px 10px;font-size:17px;font-weight:700;line-height:1.35;color:#202126;word-break:break-word;">${escapeHtml(value)}</td>
+        </tr>`).join('')}</table>`
+    : '';
+  const button = message.button
+    ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:6px 0 20px;"><tr>
+          <td style="border-radius:8px;background:#d21e33;">
+            <a href="${escapeHtml(message.button.url)}" style="${font}display:inline-block;padding:13px 24px;font-size:16px;font-weight:700;color:#ffffff;text-decoration:none;">${escapeHtml(message.button.label)}</a>
+          </td>
+        </tr></table>`
+    : '';
   return `<!doctype html>
 <html lang="en">
 <body style="margin:0;padding:0;background:#f5f5f6;">
@@ -38,12 +57,9 @@ export function brandedEmail(message: {
       <tr><td style="padding:28px 28px 8px;">
         <h1 style="${font}margin:0 0 14px;font-size:24px;line-height:1.25;color:#202126;">${escapeHtml(message.heading)}</h1>
         ${message.paragraphs.map(p).join('')}
+        ${facts}
         ${steps}
-        <table role="presentation" cellpadding="0" cellspacing="0" style="margin:6px 0 20px;"><tr>
-          <td style="border-radius:8px;background:#d21e33;">
-            <a href="${escapeHtml(message.button.url)}" style="${font}display:inline-block;padding:13px 24px;font-size:16px;font-weight:700;color:#ffffff;text-decoration:none;">${escapeHtml(message.button.label)}</a>
-          </td>
-        </tr></table>
+        ${button}
         ${message.footnote ? `<p style="${font}margin:0 0 14px;font-size:13px;line-height:1.5;color:#56585f;">${escapeHtml(message.footnote)}</p>` : ''}
       </td></tr>
       <tr><td style="padding:16px 28px 22px;border-top:1px solid #e8e9ec;">

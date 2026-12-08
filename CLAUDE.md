@@ -51,6 +51,9 @@ Read README.md (structure, conventions) and SECURITY.md (model, rules) before ch
   qualification; keep `src/lib/applicant-files.ts` in sync) and never a DBS certificate. The database marks them
   (`from_applicant`, `review_status`); only `review_applicant_file()` changes a review, and accepting a file never
   verifies a check. Applicants get no read or delete on the storage bucket.
+- Training set-up email: accepting an application form emails the club's training contact
+  (`organisations.training_contact_*`, owner-set) via `src/lib/training-request.ts`, with only the candidate's
+  name, email and role; each send is recorded in `training_requests`. It must never block the accept.
 - Contracts/e-signatures: never edit `document_templates` content or `signature_requests` rows; only the
   database functions `send_document`, `sign_document`, `decline_document` and `void_document` change them.
 - Franchise: pages use `requireFinance()`. Fees are calculated only in the `msf_lines` view; never compute or
