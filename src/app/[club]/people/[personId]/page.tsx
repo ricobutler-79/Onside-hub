@@ -163,7 +163,9 @@ export default async function PersonPage({ params, searchParams }: PageProps<Par
   const showAllChecks = param(query.all) === '1';
   const shownChecks = showAllChecks
     ? checks
-    : checks.filter((c) => (START_CHECKS as readonly string[]).includes(c.type) || c.status === 'needs_action' || c.status === 'requested');
+    : checks.filter((c) => (START_CHECKS as readonly string[]).includes(c.type)
+        || c.type === 'references' || c.type === 'safeguarding_training'   // the owner wants these always in view
+        || c.status === 'needs_action' || c.status === 'requested');
   const tuckedChecks = checks.length - shownChecks.length;
   const checksOpen = checks.filter((c) => c.status !== 'verified' && c.status !== 'not_required').length;
   const tabs: { key: (typeof tabKeys)[number]; label: string; count?: number; alert?: boolean }[] = [
@@ -452,7 +454,7 @@ export default async function PersonPage({ params, searchParams }: PageProps<Par
               <p className="panel-body small">
                 {showAllChecks
                   ? <Link href={`${base}?tab=checks`}>Show only the start checks</Link>
-                  : <Link href={`${base}?tab=checks&all=1`}>Show the other {tuckedChecks} checks (references, history, qualifications and more)</Link>}
+                  : <Link href={`${base}?tab=checks&all=1`}>Show the other {tuckedChecks} checks (history, qualifications, overseas and more)</Link>}
               </p>
             )}
           </Panel>
