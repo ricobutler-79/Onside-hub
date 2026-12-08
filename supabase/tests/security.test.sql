@@ -1421,6 +1421,20 @@ select tests.equals($$ select count(*) from public.recruitment_digest() d where 
   'the update goes to HR and recruiters, not the owner, when a club has them');
 reset role;
 
+-- ---------------------------------------------------------------------------
+-- login_exists(): server only
+-- ---------------------------------------------------------------------------
+reset role;
+set local role authenticated;
+select tests.login(:owner);
+select tests.fails($$ select public.login_exists('owner@club-a.test') $$, 'permission denied');
+reset role;
+set local role service_role;
+select set_config('request.jwt.claims', '{"role":"service_role"}', true);
+select tests.equals($$ select count(*) from ids where public.login_exists(' Alex@Applicant.test ') $$, 1, 'an invited applicant has a login');
+select tests.equals($$ select count(*) from ids where public.login_exists('nobody@nowhere.test') $$, 0, 'an unknown address has no login');
+reset role;
+
 \o
 \echo 'All security tests passed.'
 rollback;

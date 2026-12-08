@@ -1405,11 +1405,6 @@ details.stage.is-optional .stage-name { color: var(--muted); font-weight: 500; }
   position: sticky; bottom: 0; z-index: 10; display: flex; gap: 10px; flex-wrap: wrap; justify-content: flex-end;
   margin: 0 -4px; padding: 14px 4px; background: linear-gradient(transparent, var(--canvas) 30%);
 }
-.summary { display: grid; gap: 22px; }
-.summary h3 { margin-bottom: 10px; color: var(--muted); font-size: 12px; letter-spacing: 1.2px; text-transform: uppercase; }
-.entries { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; font-size: 14px; }
-.entries small { display: block; color: var(--muted); font-size: 12px; }
-.statement { white-space: pre-wrap; font-size: 14px; }
 
 /* Stat tiles */
 .stat-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
@@ -2052,7 +2047,6 @@ button[aria-busy='true'] { opacity: 0.7; cursor: progress; }
 .todo-col > p { color: var(--muted); font-size: 14px; }
 .prompts { margin: 0 0 12px; padding-left: 20px; }
 .prompts li { margin: 2px 0; }
-.entries small.entry-summary { margin-top: 2px; color: var(--ink); font-size: 13px; }
 @media (max-width: 760px) { .todo { grid-template-columns: 1fr; } }
 
 /* Add and invite in one step. */
@@ -2157,7 +2151,6 @@ button[aria-busy='true'] { opacity: 0.7; cursor: progress; }
 .af-pills input:checked + span { border-color: var(--red); background: var(--red); color: var(--white); }
 .af-pills input:focus-visible + span { outline: 3px solid var(--focus, #2b5fb8); outline-offset: 2px; }
 .checkbox.af-agree { padding: 10px 12px; border-radius: 10px; background: var(--canvas); }
-.entry-kind { margin-left: 8px; padding: 1px 8px; border-radius: 999px; background: var(--neutral-bg); color: var(--neutral); font-size: 11.5px; font-weight: 600; }
 @media (max-width: 900px) {
   .af-grid.is-history { grid-template-columns: 130px minmax(0, 1fr) minmax(0, 1fr); }
 }
@@ -2184,6 +2177,69 @@ button[aria-busy='true'] { opacity: 0.7; cursor: progress; }
   .af-grid.is-referee > :nth-child(5) { order: 5; }
   .af-grid.is-referee > :nth-child(6) { order: 6; }
   .af-grid.is-two > * { grid-column: 1 / -1; }
+}
+
+/* 11q. A sent application, read back: facts as tiles, experience as a dated timeline with a red
+        rail, referees as cards and the personal statement as a quote. Used by the applicant's
+        "Your answers" and HR's application form panel. ----------------------------------- */
+.sum { display: grid; gap: 22px; }
+.sum-section { display: grid; gap: 10px; min-width: 0; }
+.sum-section > h3 { display: flex; align-items: center; gap: 10px; font-family: var(--display); font-weight: 600; font-size: 19px; color: var(--ink); }
+.sum-section > h3::after { content: ''; flex: 1; height: 2px; border-radius: 2px; background: linear-gradient(90deg, var(--red), transparent 70%); }
+.sum-muted { color: var(--muted); font-size: 14px; }
+.sum-facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 0; }
+.sum-facts > div { display: grid; gap: 2px; align-content: start; padding: 10px 12px; border-radius: 10px; background: var(--canvas); }
+.sum-facts > div.is-wide { grid-column: span 2; }
+.sum-facts dt { color: var(--muted); font-size: 12px; font-weight: 600; }
+.sum-facts dd { margin: 0; font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+.sum-facts dd small { display: block; margin-top: 4px; color: var(--muted); font-size: 13px; font-weight: 400; }
+.sum-days { display: flex; flex-wrap: wrap; gap: 4px; }
+.sum-days span { padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--white); color: #9a9da6; font-size: 12.5px; font-weight: 600; }
+.sum-days span.is-on { border-color: var(--red); background: var(--red); color: var(--white); }
+.sum-timeline { display: grid; margin: 0; padding: 0; list-style: none; }
+.sum-timeline li { position: relative; display: grid; grid-template-columns: 84px 30px minmax(0, 1fr); gap: 0 10px; padding-bottom: 16px; }
+.sum-timeline li:last-child { padding-bottom: 0; }
+.sum-timeline li::before { content: ''; position: absolute; left: 108px; top: 30px; bottom: 0; width: 2px; background: var(--line); }
+.sum-timeline li:last-child::before { display: none; }
+.sum-when { display: grid; align-content: start; padding-top: 4px; text-align: right; }
+.sum-when b { font-family: var(--display); font-weight: 600; font-size: 16px; line-height: 1.15; }
+.sum-when small { color: var(--muted); font-size: 12px; }
+.sum-node { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--red); color: var(--white); }
+.sum-what { display: grid; gap: 2px; min-width: 0; padding-top: 3px; }
+.sum-what strong { font-size: 16px; }
+.sum-what > span { font-size: 14px; }
+.sum-what p { margin-top: 4px; font-size: 14px; line-height: 1.45; }
+.sum-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 3px; }
+.sum-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border-radius: 999px; background: var(--neutral-bg); color: var(--neutral); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.sum-chip.is-good { background: var(--good-bg); color: var(--good); }
+.sum-chip.is-warn { background: var(--warn-bg); color: var(--warn); }
+.sum-rows { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.sum-rows li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 10px 12px; border-radius: 10px; background: var(--canvas); }
+.sum-rows strong { font-size: 15px; }
+.sum-rows small { margin-left: auto; color: var(--muted); font-size: 13px; }
+.sum-referees { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.sum-referees li { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 12px; padding: 12px; border: 1px solid var(--line); border-top: 3px solid var(--charcoal); border-radius: 10px; background: var(--white); }
+.sum-referees li > div { display: grid; gap: 2px; min-width: 0; }
+.sum-referees strong { font-size: 16px; }
+.sum-referees li > div > span { font-size: 14px; overflow-wrap: anywhere; }
+.sum-email { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); }
+.sum-avatar { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--charcoal); color: var(--white); font-family: var(--display); font-weight: 600; font-size: 18px; }
+.sum-consent { display: inline-flex; align-items: center; gap: 6px; color: var(--warn); font-size: 13.5px; font-weight: 600; }
+.sum-consent.is-yes { color: var(--good); }
+.sum-statement { position: relative; margin: 0; padding: 16px 18px 16px 46px; border-left: 4px solid var(--red); border-radius: 0 12px 12px 0; background: var(--canvas); }
+.sum-statement svg { position: absolute; left: 14px; top: 16px; color: var(--red); }
+.sum-statement p { font-size: 15.5px; line-height: 1.6; }
+.sum-statement p + p { margin-top: 10px; }
+.sent-next { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 18px; margin-bottom: 16px; padding: 16px 18px; border-radius: 14px; background: var(--charcoal); border-bottom: 4px solid var(--red); color: var(--white); }
+.sent-next h2 { font-family: var(--display); font-weight: 600; font-size: 20px; }
+.sent-next p { margin-top: 2px; color: #d9dae0; font-size: 14px; }
+@media (max-width: 760px) {
+  .sum-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sum-timeline li { grid-template-columns: 80px 28px minmax(0, 1fr); gap: 0 8px; }
+  .sum-timeline li::before { left: 101px; }
+  .sum-when small { white-space: nowrap; }
+  .sum-node { width: 28px; height: 28px; }
+  .sum-when b { font-size: 15px; }
 }
 
 /* Changing a shift: a sheet over the page (a link behind it closes it; no script needed). */

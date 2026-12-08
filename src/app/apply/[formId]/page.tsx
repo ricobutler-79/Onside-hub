@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ApplicantShell } from '@/components/applicant-shell';
 import { ApplicationFields } from '@/components/application-fields';
@@ -101,11 +102,22 @@ export default async function ApplicationFormPage({ params, searchParams }: Page
           </div>
         </form>
       ) : (
+        <>
+        <section className="sent-next">
+          <div>
+            <h2>{form.status === 'accepted' ? 'Your application has been accepted' : 'Thanks, we’ve got your application'}</h2>
+            <p>{form.status === 'accepted'
+              ? 'We’ll be in touch about the next step. Check your portal for anything to send or sign.'
+              : 'While we read it, check your CV, photo ID and right to work are sent. A clear phone photo is fine.'}</p>
+          </div>
+          <Link className="button danger" href="/apply#files">{form.status === 'accepted' ? 'Go to your portal' : 'Your documents'}</Link>
+        </section>
         <Panel title="Your answers" description={form.submitted_at ? `Sent ${formatDate(form.submitted_at)}` : undefined}>
           <div className="panel-body">
             <ApplicationSummary answers={form.data} />
           </div>
         </Panel>
+        </>
       )}
     </ApplicantShell>
   );
