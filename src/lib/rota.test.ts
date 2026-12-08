@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { sessionBand, sessionDetail, durationText, lastEndedPeriod, minutesBetween, payPeriod, payrollCsv, periodRange } from './rota.ts';
+import { shiftStream, sessionBand, sessionDetail, durationText, lastEndedPeriod, minutesBetween, payPeriod, payrollCsv, periodRange } from './rota.ts';
 
 test('pay periods run from the 26th to the 25th', () => {
   assert.equal(payPeriod('2026-11-25'), '2026-11');
@@ -52,4 +52,13 @@ test('shifts are grouped into parts of the day', () => {
   assert.equal(sessionDetail('After-school club · Football', 'after'), 'Football');
   assert.equal(sessionDetail('Breakfast club', 'breakfast'), '');
   assert.equal(sessionDetail('Curriculum PE', 'school_pm'), 'Curriculum PE');
+});
+
+test('school-day sessions at a wraparound site count as schools', () => {
+  assert.equal(shiftStream(true, 'breakfast'), 'wraparound');
+  assert.equal(shiftStream(true, 'lunch'), 'schools');
+  assert.equal(shiftStream(true, 'school_pm'), 'schools');
+  assert.equal(shiftStream(true, 'late'), 'wraparound');
+  assert.equal(shiftStream(false, 'after'), 'schools');
+  assert.equal(shiftStream(false, 'breakfast'), 'schools');
 });
