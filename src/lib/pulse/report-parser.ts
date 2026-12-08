@@ -257,6 +257,9 @@ export function parseReport(raw: string, setting = '', salesWeekday?: SalesWeekd
       pending=[];
       continue;
     }
+    // A “Session total” line adds up the activities above it. It is not an activity:
+    // counting it as one would double the bookings and sales.
+    if(/^(?:session|sub)[\s-]*totals?$/i.test(name)){pending=[];continue;}
     dayIndices.forEach((day,column)=>{days[day]=sourceDays[column]!;});
     let group=groupFor(name);
     if(clubColumns && !totalRow){

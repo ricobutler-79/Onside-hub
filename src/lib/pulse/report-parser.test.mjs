@@ -348,3 +348,13 @@ test('calendar headers align a midweek closure and a one-day week without shifti
   assert.throws(()=>parseReport('Activity Mon Wed Wed Fri Total\nClub A 1 2 3 4 £10'),/calendar order/);
   assert.throws(()=>parseReport('Club A 1 2 3 4 £10'),/exactly five daily figures/);
 });
+
+test('session total lines are not counted as activities', () => {
+  const raw = ['Activity\tMonday\tTuesday\tWednesday\tThursday\tFriday\tTotal',
+    row('Breakfast Club', '£300'), 'Session total\t10\t10\t10\t10\t10\t£300',
+    row('Kids Club', '£315'), row('Dance', '£100'), 'Session total\t20\t20\t20\t20\t20\t£415'].join('\n');
+  const { rows } = parseReport(raw);
+  assert.deepEqual(rows.map((r) => r.name), ['Breakfast Club', 'Kids Club', 'Dance']);
+  assert.equal(summarise(rows).bookings, 150);
+  assert.equal(summarise(rows).gross, 715);
+});
