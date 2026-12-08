@@ -25,6 +25,36 @@ export function durationText(minutes: number | null | undefined): string {
   return minutes < 0 ? `−${text}` : text;
 }
 
+/** The parts of the day the rota is grouped into, in the order they happen. */
+export const BANDS = ['breakfast', 'school_am', 'lunch', 'school_pm', 'after', 'late'] as const;
+export type Band = (typeof BANDS)[number];
+export const BAND_LABEL: Record<Band, string> = {
+  breakfast: 'Breakfast', school_am: 'School AM', lunch: 'Lunch', school_pm: 'School PM', after: 'After-school clubs', late: 'Late session',
+};
+
+/** Which part of the day a shift belongs to: by its session name first, then by its start time. */
+export function sessionBand(label: string, startsAt: string): Band {
+  const name = label.trim().toLowerCase();
+  if (name.startsWith('breakfast') || name.startsWith('wam')) return 'breakfast';
+  if (name.startsWith('lunch')) return 'lunch';
+  if (name.startsWith('late')) return 'late';
+  if (name.startsWith('after')) return 'after';
+  const start = startsAt.slice(0, 5);
+  if (start < '08:30') return 'breakfast';
+  if (start < '12:00') return 'school_am';
+  if (start < '15:00') return 'school_pm';
+  return start < '16:30' ? 'after' : 'late';
+}
+
+/** "After-school club · Football" → "Football": the detail to show under a name, if any. */
+export function sessionDetail(label: string, band: Band): string {
+  const [first, ...rest] = label.split(' · ');
+  if (rest.length) return rest.join(' · ');
+  const plain = (first ?? '').trim().toLowerCase();
+  const usual = ['breakfast', 'breakfast club', 'lunch', 'late session', 'after-school club'];
+  return usual.includes(plain) || plain === BAND_LABEL[band].toLowerCase() ? '' : label;
+}
+
 /** Same rule as public.pay_period: 26 Nov – 25 Dec is "2026-12". */
 export function payPeriod(day: string): string {
   const [y, m, d] = day.split('-').map(Number) as [number, number, number];

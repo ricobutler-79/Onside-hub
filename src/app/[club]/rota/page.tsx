@@ -1,28 +1,45 @@
 import Link from 'next/link';
-import { ChevronLeft, ChevronRight, Settings2 } from 'lucide-react';
+import {
+  AlertTriangle, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Clock, CopyPlus, Moon, Plus, School, Settings2,
+  Shapes, Sun, UserMinus, Utensils, Wallet, X,
+} from 'lucide-react';
 import { HubShell } from '@/components/hub-shell';
-import { Field, Flash, PageHeading, Panel, Pill, param, type PageProps } from '@/components/ui';
+import { RotaFilters } from '@/components/rota-filters';
+import { Field, Flash, Panel, Pill, param, type PageProps } from '@/components/ui';
 import { requireOperations } from '@/lib/auth';
 import { formatDate } from '@/lib/labels';
 import { addWeeks, isMonday, mondayOf } from '@/lib/pulse/weeks';
-import { timeText } from '@/lib/rota';
+import { BANDS, BAND_LABEL, sessionBand, sessionDetail, timeText, type Band } from '@/lib/rota';
 import type { Shift, Site } from '@/lib/types';
-import { addShift, assignShift, cancelShift } from './actions';
+import { addShift, changeShift } from './actions';
 
 export const metadata = { title: 'Rota' };
 
 type Person = { id: string; first_name: string; last_name: string };
 type Cover = { id: string; shift_date: string; starts_at: string; ends_at: string; label: string; site_name: string; reason: 'open' | 'on_leave' };
+type Kind = 'wraparound' | 'schools';
+type View = 'school' | 'session' | 'week';
 
-const TABS = [
+const KIND_LABEL: Record<Kind, string> = { wraparound: 'Wraparound', schools: 'Schools' };
+const BAND_ICON: Record<Band, typeof Sun> = { breakfast: Sun, school_am: School, lunch: Utensils, school_pm: School, after: Shapes, late: Moon };
+const VIEWS: { key: View; label: string }[] = [
+  { key: 'school', label: 'By school' },
+  { key: 'session', label: 'By session' },
   { key: 'week', label: 'Week' },
-  { key: 'cover', label: 'Needs cover' },
-  { key: 'add', label: 'Add a shift' },
-] as const;
-type Tab = (typeof TABS)[number]['key'];
+];
 
-const longDay = (day: string) =>
-  new Date(`${day}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
+const utc = (day: string, options: Intl.DateTimeFormatOptions) =>
+  new Date(`${day}T12:00:00Z`).toLocaleDateString('en-GB', { ...options, timeZone: 'UTC' });
+const shortDay = (day: string) => utc(day, { weekday: 'short', day: 'numeric' });
+const longDay = (day: string) => utc(day, { weekday: 'long', day: 'numeric', month: 'long' });
+const span = (s: Pick<Shift, 'starts_at' | 'ends_at'>) => `${timeText(s.starts_at)}–${timeText(s.ends_at)}`;
+
+/** Shifts that share a time become one row, so the time is shown once. */
+function byTime(list: Shift[]) {
+  const rows = new Map<string, Shift[]>();
+  for (const s of list) rows.set(span(s), [...(rows.get(span(s)) ?? []), s]);
+  return [...rows.entries()].sort(([a], [b]) => a.localeCompare(b));
+}
 
 export default async function RotaPage({ params, searchParams }: PageProps<{ club: string }>) {
   const { club: slug } = await params;
@@ -31,79 +48,342 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
   const requested = param(query.week);
   const week = isMonday(requested) ? requested : mondayOf(new Date());
   const weekEnd = addWeeks(week, 1);
-  const today = new Date().toISOString().slice(0, 10);
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London' }).format(new Date());
   const fortnight = addWeeks(today, 2);
 
   const [shiftsResult, sitesResult, peopleResult, coverResult] = await Promise.all([
     supabase.from('shifts').select('*').eq('org_id', club.id).eq('status', 'planned')
-      .gte('shift_date', week).lt('shift_date', weekEnd).order('shift_date').order('starts_at').order('label'),
-    supabase.from('sites').select('id, name').eq('org_id', club.id).eq('is_active', true).order('name'),
+      .gte('shift_date', week).lt('shift_date', weekEnd).order('shift_date').order('starts_at').order('label').limit(3000),
+    supabase.from('sites').select('id, name, kind').eq('org_id', club.id).eq('is_active', true).order('name'),
     supabase.from('people').select('id, first_name, last_name').eq('org_id', club.id).eq('status', 'active')
       .order('first_name').order('last_name'),
     supabase.from('rota_cover').select('id, shift_date, starts_at, ends_at, label, site_name, reason').eq('org_id', club.id)
-      .gte('shift_date', today).lt('shift_date', fortnight).order('shift_date').order('starts_at'),
+      .gte('shift_date', today < week ? today : week).lt('shift_date', fortnight > weekEnd ? fortnight : weekEnd).order('shift_date').order('starts_at'),
   ]);
-  const shifts = (shiftsResult.data ?? []) as Shift[];
-  const sites = (sitesResult.data ?? []) as Pick<Site, 'id' | 'name'>[];
+  const allShifts = (shiftsResult.data ?? []) as Shift[];
+  const sites = (sitesResult.data ?? []) as Pick<Site, 'id' | 'name' | 'kind'>[];
   const people = (peopleResult.data ?? []) as Person[];
-  const cover = (coverResult.data ?? []) as Cover[];
-  const siteName = new Map(sites.map((s) => [s.id, s.name]));
+  const coverAll = (coverResult.data ?? []) as Cover[];
+  const cover = coverAll.filter((c) => c.shift_date >= today && c.shift_date < fortnight);
+  const siteById = new Map(sites.map((s) => [s.id, s]));
+  const kindOf = (siteId: string): Kind => (siteById.get(siteId)?.kind === 'wraparound' ? 'wraparound' : 'schools');
   const personName = new Map(people.map((p) => [p.id, `${p.first_name} ${p.last_name}`]));
-  const onLeave = new Set(cover.filter((c) => c.reason === 'on_leave').map((c) => c.id));
+  const nameOf = (id: string) => personName.get(id) ?? 'Former staff';
+  const onLeave = new Set(coverAll.filter((c) => c.reason === 'on_leave').map((c) => c.id));
+  const bandOf = (s: Shift) => sessionBand(s.label, s.starts_at);
+
+  // What is being looked at: all of it comes from the address, so links and Back work.
+  const tab = (['cover', 'add'] as const).find((t) => t === param(query.tab)) ?? 'rota';
+  const view = VIEWS.find((v) => v.key === param(query.view))?.key ?? 'school';
+  const kind = (['wraparound', 'schools'] as const).find((k) => k === param(query.kind));
+  const siteParam = sites.some((s) => s.id === param(query.site)) ? param(query.site) : undefined;
+  const band = BANDS.find((b) => b === param(query.band));
+  const q = (param(query.q) ?? '').trim().slice(0, 60);
+  const needle = q.toLowerCase();
+
+  const shifts = allShifts.filter((s) =>
+    (!kind || kindOf(s.site_id) === kind)
+    && (!siteParam || s.site_id === siteParam)
+    && (!band || bandOf(s) === band)
+    && (!needle || [s.person_id ? nameOf(s.person_id) : 'needs cover', siteById.get(s.site_id)?.name ?? '', s.label]
+      .some((text) => text.toLowerCase().includes(needle))));
+
+  // Monday to Friday always; Saturday and Sunday only when something is on.
   const days = Array.from({ length: 7 }, (_, i) => {
     const d = new Date(`${week}T12:00:00Z`);
     d.setUTCDate(d.getUTCDate() + i);
     return d.toISOString().slice(0, 10);
-  }).filter((day) => shifts.some((s) => s.shift_date === day));
+  }).filter((d, i) => i < 5 || allShifts.some((s) => s.shift_date === d));
+  const dayParam = param(query.day);
+  const day = days.find((d) => d === dayParam) ?? days.find((d) => d === today) ?? week;
+  const needsCover = (s: Shift) => !s.person_id || onLeave.has(s.id);
+  const dayShifts = shifts.filter((s) => s.shift_date === day);
+  const dayOpen = dayShifts.filter(needsCover).length;
+  const editing = allShifts.find((s) => s.id === param(query.edit));
+  const draftCount = allShifts.filter((s) => s.is_draft).length;
 
-  const requestedTab = param(query.tab) as Tab | undefined;
-  const tab: Tab = TABS.some((t) => t.key === requestedTab) ? requestedTab! : 'week';
-  const openThisWeek = shifts.filter((s) => !s.person_id).length;
-  const working = new Set(shifts.map((s) => s.person_id).filter(Boolean)).size;
+  const state: Record<string, string | undefined> = {
+    week, day, view: view === 'school' ? undefined : view, kind, site: siteParam, band, q: q || undefined,
+  };
+  const href = (changes: Record<string, string | undefined> = {}) => {
+    const search = new URLSearchParams();
+    for (const [key, value] of Object.entries({ ...state, ...changes })) if (value) search.set(key, value);
+    return `?${search}`;
+  };
+  const keep = Object.fromEntries(Object.entries({ week, day, view: state.view, kind }).filter(([, v]) => v)) as Record<string, string>;
 
   const hidden = (
     <>
       <input type="hidden" name="club" value={club.slug} />
-      <input type="hidden" name="week" value={week} />
+      {Object.entries({ ...keep, site: siteParam, band }).map(([name, value]) => value && <input key={name} type="hidden" name={name} value={value} />)}
     </>
   );
 
+  /** One person on a shift (or a red "Needs cover"): tap to change it. */
+  const chip = (s: Shift) => {
+    const detail = sessionDetail(s.label, bandOf(s));
+    return (
+      <Link key={s.id} href={`${href({ edit: s.id })}#edit`} scroll={false} title={s.note ?? undefined}
+        className={`rb-chip${!s.person_id ? ' is-open' : onLeave.has(s.id) ? ' is-leave' : ''}${s.is_draft ? ' is-draft' : ''}`}>
+        <strong>{!s.person_id ? <><AlertTriangle size={13} aria-hidden="true" /> Needs cover</> : nameOf(s.person_id)}</strong>
+        {(detail || onLeave.has(s.id)) && <small>{[onLeave.has(s.id) ? 'On leave' : '', detail].filter(Boolean).join(' · ')}</small>}
+        <span className="visually-hidden">, {span(s)}. Change</span>
+      </Link>
+    );
+  };
+  const bandHead = (b: Band, list: Shift[], aside?: string) => {
+    const Icon = BAND_ICON[b];
+    const open = list.filter(needsCover).length;
+    return (
+      <header className={`rb-band is-${b}`}>
+        <Icon size={15} aria-hidden="true" />
+        <strong>{BAND_LABEL[b]}</strong>
+        {open > 0 && <span className="rb-alert">{open} need{open === 1 ? 's' : ''} cover</span>}
+        {aside && <span className="rb-band-kind">{aside}</span>}
+      </header>
+    );
+  };
+
+  const daySites = sites.filter((site) => dayShifts.some((s) => s.site_id === site.id));
+  const dayBands = BANDS.filter((b) => dayShifts.some((s) => bandOf(s) === b));
+  // The week grid, one per site: a row for each session (time and name), a column for each day.
+  const grids = sites
+    .map((site) => {
+      const own = shifts.filter((s) => s.site_id === site.id);
+      const rows = [...new Map(own.map((s) => [`${s.starts_at}|${s.ends_at}|${s.label}`, s])).values()]
+        .sort((a, b) => a.starts_at.localeCompare(b.starts_at) || a.ends_at.localeCompare(b.ends_at) || a.label.localeCompare(b.label));
+      return { site, own, rows, open: own.filter((s) => !s.person_id).length };
+    })
+    .filter((g) => g.own.length > 0);
+
   return (
     <HubShell club={club} role={role} email={email} finance={finance} operations={operations} section="rota">
-      <PageHeading eyebrow="Operations" title={`Rota · w/c ${formatDate(week)}`}>
-        <Link className="button secondary" href={`?week=${addWeeks(week, -1)}`} aria-label="Previous week"><ChevronLeft size={16} aria-hidden="true" /></Link>
-        <Link className="button secondary" href={`?week=${addWeeks(week, 1)}`} aria-label="Next week"><ChevronRight size={16} aria-hidden="true" /></Link>
-        <Link className="button secondary" href={`/${club.slug}/rota/sessions`}><Settings2 size={16} aria-hidden="true" /> Sessions</Link>
-      </PageHeading>
       <Flash notice={param(query.notice)} error={param(query.error)} />
 
-      <div className="summary-tiles four">
-        <Link className="summary-tile is-ready" href={`?week=${week}`}>
-          <span>Shifts this week</span>
-          <strong>{shifts.length}</strong>
-        </Link>
-        <Link className={`summary-tile ${openThisWeek > 0 ? 'is-bad' : 'is-good'}`} href={`?week=${week}`}>
-          <span>Open this week</span>
-          <strong>{openThisWeek}</strong>
-        </Link>
-        <div className="summary-tile">
-          <span>People working</span>
-          <strong>{working}</strong>
-        </div>
-        <Link className={`summary-tile ${cover.length > 0 ? 'is-warn' : 'is-good'}`} href={`?week=${week}&tab=cover`}>
-          <span>Need cover, next two weeks</span>
-          <strong>{cover.length}</strong>
-        </Link>
-      </div>
+      <section className="rb-board">
+        <header className="rb-top">
+          <h1>Staff rota</h1>
+          <div className="rb-weeknav">
+            <Link href={href({ week: addWeeks(week, -1), day: undefined })} aria-label="Previous week"><ChevronLeft size={18} aria-hidden="true" /></Link>
+            <Link href={href({ week: mondayOf(new Date()), day: undefined })} title="Back to this week">
+              <CalendarDays size={15} aria-hidden="true" /> w/c {formatDate(week)}
+            </Link>
+            <Link href={href({ week: addWeeks(week, 1), day: undefined })} aria-label="Next week"><ChevronRight size={18} aria-hidden="true" /></Link>
+          </div>
+          <nav className="rb-tabs" aria-label="Rota sections">
+            <Link href={href()} aria-current={tab === 'rota' ? 'page' : undefined}>Rota</Link>
+            <Link href={href({ tab: 'cover' })} aria-current={tab === 'cover' ? 'page' : undefined}>
+              Cover{cover.length > 0 && <span>{cover.length}</span>}
+            </Link>
+            <Link href={href({ tab: 'add' })} aria-current={tab === 'add' ? 'page' : undefined}><Plus size={15} aria-hidden="true" /> Add</Link>
+            <Link href={`/${club.slug}/rota/term`}><CopyPlus size={15} aria-hidden="true" /> New term</Link>
+            <Link href={`/${club.slug}/rota/sessions`}><Settings2 size={15} aria-hidden="true" /> Sessions</Link>
+            {finance && <Link href={`/${club.slug}/payroll`}><Wallet size={15} aria-hidden="true" /> Payroll</Link>}
+          </nav>
+        </header>
 
-      <nav className="tabs" aria-label="Rota sections">
-        {TABS.map((t) => (
-          <Link key={t.key} className="tab" href={`?week=${week}${t.key === 'week' ? '' : `&tab=${t.key}`}`} aria-current={t.key === tab ? 'page' : undefined}>
-            {t.label}
-            {t.key === 'cover' && cover.length > 0 && <span className="tab-count is-alert">{cover.length}</span>}
-          </Link>
-        ))}
-      </nav>
+        {tab === 'rota' && (
+          <div className="rb-controls">
+            {view !== 'week' && (
+              <nav className="rb-days" aria-label="Day">
+                {days.map((d) => {
+                  const open = shifts.filter((s) => s.shift_date === d && needsCover(s)).length;
+                  return (
+                    <Link key={d} href={href({ day: d })} scroll={false} aria-current={d === day ? 'date' : undefined} className={d === today ? 'is-today' : undefined}>
+                      {shortDay(d)}
+                      {open > 0 ? <span>{open}</span> : <i aria-hidden="true" />}
+                    </Link>
+                  );
+                })}
+              </nav>
+            )}
+            <div className="rb-kinds">
+              <Link href={href({ kind: undefined, site: undefined })} scroll={false} aria-current={!kind ? 'true' : undefined}>All</Link>
+              {(Object.keys(KIND_LABEL) as Kind[]).map((k) => (
+                <Link key={k} href={href({ kind: k, site: undefined })} scroll={false} aria-current={kind === k ? 'true' : undefined}>{KIND_LABEL[k]}</Link>
+              ))}
+              <span className="rb-views">
+                {VIEWS.map((v) => (
+                  <Link key={v.key} href={href({ view: v.key === 'school' ? undefined : v.key })} scroll={false} aria-current={view === v.key ? 'true' : undefined}>{v.label}</Link>
+                ))}
+              </span>
+            </div>
+            <RotaFilters keep={keep} site={siteParam ?? ''} band={band ?? ''} q={q}
+              sites={sites.filter((s) => !kind || kindOf(s.id) === kind).map((s) => ({ value: s.id, label: s.name }))}
+              bands={BANDS.map((b) => ({ value: b, label: BAND_LABEL[b] }))} />
+          </div>
+        )}
+      </section>
+
+      {draftCount > 0 && tab === 'rota' && (
+        <p className="callout warn spaced">
+          <strong>Draft.</strong> {draftCount} shift{draftCount === 1 ? '' : 's'} this week {draftCount === 1 ? 'is' : 'are'} not published yet (dashed outline), so staff can’t see {draftCount === 1 ? 'it' : 'them'}.{' '}
+          <Link href={`/${club.slug}/rota/term`}>Check and publish</Link>
+        </p>
+      )}
+
+      {tab === 'rota' && editing && (
+        <div className="rb-modal" id="edit">
+          <Link className="rb-modal-back" href={href()} scroll={false} aria-label="Close" />
+          <section role="dialog" aria-label="Change this shift">
+            <header>
+              <div>
+                <h2>{editing.person_id ? nameOf(editing.person_id) : 'Needs cover'}</h2>
+                <p><strong>{siteById.get(editing.site_id)?.name ?? 'Site'}</strong> · {KIND_LABEL[kindOf(editing.site_id)]}</p>
+                <p>{utc(editing.shift_date, { weekday: 'short', day: 'numeric', month: 'short' })} · {span(editing)} · {editing.label}</p>
+              </div>
+              <Link className="rota-edit-close" href={href()} scroll={false} aria-label="Close"><X size={18} aria-hidden="true" /></Link>
+            </header>
+            <form action={changeShift}>
+              {hidden}
+              <input type="hidden" name="shift_id" value={editing.id} />
+              <Field label={editing.person_id ? 'Move or swap to' : 'Who covers it'}>
+                <select name="person_id" defaultValue={editing.person_id ?? ''}>
+                  <option value="">Needs cover (nobody yet)</option>
+                  {people.map((p) => <option key={p.id} value={p.id}>{p.first_name} {p.last_name}</option>)}
+                </select>
+              </Field>
+              <details className="rb-more">
+                <summary>Times, session and note <ChevronDown size={16} aria-hidden="true" /></summary>
+                <div className="rb-more-fields">
+                  <Field label="Starts"><input name="starts_at" type="time" defaultValue={timeText(editing.starts_at)} required /></Field>
+                  <Field label="Ends"><input name="ends_at" type="time" defaultValue={timeText(editing.ends_at)} required /></Field>
+                  <Field label="Session"><input name="label" maxLength={80} defaultValue={editing.label} required /></Field>
+                  <Field label="Note (optional)"><input name="note" maxLength={500} defaultValue={editing.note ?? ''} /></Field>
+                </div>
+              </details>
+              <fieldset className="rota-scope">
+                <legend>Apply to</legend>
+                <label><input type="radio" name="scope" value="one" defaultChecked /> <span><strong>Just this session</strong><small>{longDay(editing.shift_date)}</small></span></label>
+                <label><input type="radio" name="scope" value="future" /> <span><strong>All future sessions</strong><small>Every {utc(editing.shift_date, { weekday: 'long' })} from this one on</small></span></label>
+              </fieldset>
+              <div className="rb-modal-actions">
+                <button className="button accent" type="submit" name="intent" value="save">Save</button>
+                {editing.person_id && (
+                  <button className="button secondary" type="submit" name="intent" value="open"><UserMinus size={16} aria-hidden="true" /> Take off, keep shift</button>
+                )}
+                <button className="button secondary" type="submit" name="intent" value="remove">Delete shift</button>
+              </div>
+              {editing.person_id && (
+                <p className="small muted">
+                  <Link href={href({ view: 'week', q: nameOf(editing.person_id), kind: undefined, site: undefined, band: undefined })}>See {personName.get(editing.person_id)?.split(' ')[0] ?? 'their'}’s week</Link>
+                  {' '}· A person can’t be on two shifts at once: the hub stops the change and says which day clashes.
+                </p>
+              )}
+            </form>
+          </section>
+        </div>
+      )}
+
+      {tab === 'rota' && view !== 'week' && (
+        <>
+          <div className="rb-dayhead">
+            <h2>{longDay(day)}</h2>
+            <span>{dayShifts.length} shift{dayShifts.length === 1 ? '' : 's'}</span>
+            {dayOpen > 0 && <span className="rb-alert"><AlertTriangle size={13} aria-hidden="true" /> {dayOpen} need{dayOpen === 1 ? 's' : ''} cover</span>}
+          </div>
+          {dayShifts.length === 0 && (
+            <p className="empty">
+              Nothing on the rota{q || kind || siteParam || band ? ' for these filters' : ''} on {longDay(day)}.{' '}
+              <Link href={href({ tab: 'add' })}>Add a shift</Link>
+            </p>
+          )}
+        </>
+      )}
+
+      {tab === 'rota' && view === 'school' && daySites.map((site) => {
+        const own = dayShifts.filter((s) => s.site_id === site.id);
+        const open = own.filter(needsCover).length;
+        return (
+          <details key={site.id} className="rb-school" open>
+            <summary>
+              <School size={17} aria-hidden="true" />
+              <strong>{site.name}</strong>
+              <span>{KIND_LABEL[kindOf(site.id)]} · {own.length}</span>
+              {open > 0 && <span className="rb-alert">{open} need{open === 1 ? 's' : ''} cover</span>}
+              <ChevronDown className="rb-chevron" size={18} aria-hidden="true" />
+            </summary>
+            {BANDS.filter((b) => own.some((s) => bandOf(s) === b)).map((b) => {
+              const inBand = own.filter((s) => bandOf(s) === b);
+              return (
+                <div key={b} className={`rb-block is-${b}`}>
+                  {bandHead(b, [])}
+                  {byTime(inBand).map(([time, list]) => (
+                    <div key={time} className="rb-row">
+                      <span className="rb-time">{time}</span>
+                      <div className="rb-people">{list.map(chip)}</div>
+                    </div>
+                  ))}
+                </div>
+              );
+            })}
+          </details>
+        );
+      })}
+
+      {tab === 'rota' && view === 'session' && dayBands.map((b) => {
+        const inBand = dayShifts.filter((s) => bandOf(s) === b);
+        return (
+          <section key={b} className={`rb-school rb-block is-${b}`}>
+            {bandHead(b, inBand, `${inBand.length} shift${inBand.length === 1 ? '' : 's'}`)}
+            {sites.filter((site) => inBand.some((s) => s.site_id === site.id)).map((site) => (
+              <div key={site.id} className="rb-site">
+                <h3>{site.name}</h3>
+                {byTime(inBand.filter((s) => s.site_id === site.id)).map(([time, list]) => (
+                  <div key={time} className="rb-row">
+                    <span className="rb-time">{time}</span>
+                    <div className="rb-people">{list.map(chip)}</div>
+                  </div>
+                ))}
+              </div>
+            ))}
+          </section>
+        );
+      })}
+
+      {tab === 'rota' && view === 'week' && grids.length === 0 && (
+        <p className="empty">Nothing on the rota this week{q || kind || siteParam || band ? ' for these filters' : ''}.</p>
+      )}
+      {tab === 'rota' && view === 'week' && grids.map((g) => (
+        <section key={g.site.id} className="rota-grid-card">
+          <header>
+            <h2>{g.site.name}</h2>
+            <span>{g.own.length} shifts</span>
+            {g.open > 0 && <span className="rota-open-count"><AlertTriangle size={13} aria-hidden="true" /> {g.open} need cover</span>}
+          </header>
+          <div className="table-scroll">
+            <table className="rota-grid">
+              <thead>
+                <tr>
+                  <th scope="col">Session</th>
+                  {days.map((d) => <th key={d} scope="col" className={d === today ? 'is-today' : undefined}>{shortDay(d)}</th>)}
+                </tr>
+              </thead>
+              <tbody>
+                {g.rows.map((row) => (
+                  <tr key={`${row.starts_at}${row.ends_at}${row.label}`}>
+                    <th scope="row">
+                      <strong>{span(row)}</strong>
+                      <small>{row.label}</small>
+                    </th>
+                    {days.map((d) => (
+                      <td key={d} className={d === today ? 'is-today' : undefined}>
+                        {g.own.filter((s) => s.shift_date === d && s.starts_at === row.starts_at && s.ends_at === row.ends_at && s.label === row.label).map((s) => (
+                          <Link key={s.id} href={`${href({ edit: s.id })}#edit`} scroll={false} title={s.note ?? undefined}
+                            className={`rota-chip${!s.person_id ? ' is-open' : onLeave.has(s.id) ? ' is-leave' : ''}${s.is_draft ? ' is-draft' : ''}`}>
+                            {!s.person_id ? <><AlertTriangle size={12} aria-hidden="true" /> Needs cover</> : nameOf(s.person_id)}
+                            <span className="visually-hidden">, {longDay(d)}, {s.label}. Change</span>
+                          </Link>
+                        ))}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      ))}
 
       {tab === 'cover' && (
         <Panel title={cover.length ? `${cover.length} shift${cover.length === 1 ? '' : 's'} need cover` : 'Cover'}
@@ -116,10 +396,12 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
                 {cover.map((c) => (
                   <tr key={c.id}>
                     <td>
-                      <Link href={`?week=${mondayOf(new Date(`${c.shift_date}T12:00:00Z`))}`}>{longDay(c.shift_date)}</Link>
+                      <Link href={`?week=${mondayOf(new Date(`${c.shift_date}T12:00:00Z`))}&day=${c.shift_date}&edit=${c.id}#edit`}>
+                        <Clock size={14} aria-hidden="true" /> {longDay(c.shift_date)}
+                      </Link>
                       <small>{timeText(c.starts_at)}–{timeText(c.ends_at)} · {c.label} · {c.site_name}</small>
                     </td>
-                    <td><Pill tone="warn">{c.reason === 'open' ? 'Open' : 'On leave'}</Pill></td>
+                    <td><Pill tone={c.reason === 'open' ? 'bad' : 'warn'}>{c.reason === 'open' ? 'Needs cover' : 'On leave'}</Pill></td>
                   </tr>
                 ))}
               </tbody>
@@ -128,75 +410,23 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
         </Panel>
       )}
 
-      {tab === 'week' && days.length === 0 && (
-        <Panel title="Nothing on the rota this week">
-          <p className="empty">
-            Make shifts from your <Link href={`/${club.slug}/rota/sessions`}>sessions</Link>, or <Link href={`?week=${week}&tab=add`}>add a one-off shift</Link>.
-          </p>
-        </Panel>
-      )}
-
-      {tab === 'week' && days.map((day) => (
-        <Panel key={day} title={longDay(day)}
-          description={`${shifts.filter((s) => s.shift_date === day).length} shifts · ${shifts.filter((s) => s.shift_date === day && !s.person_id).length} open`}>
-          <div className="table-scroll">
-            <table className="table">
-              <tbody>
-                {shifts.filter((s) => s.shift_date === day).map((s) => (
-                  <tr key={s.id}>
-                    <td>
-                      <strong>{timeText(s.starts_at)}–{timeText(s.ends_at)}</strong>
-                      <small>{s.label} · {siteName.get(s.site_id) ?? 'Site'}</small>
-                    </td>
-                    <td>
-                      {!s.person_id ? <Pill tone="warn">Open</Pill>
-                        : onLeave.has(s.id) ? <Pill tone="warn">{personName.get(s.person_id)} · on leave</Pill>
-                        : personName.get(s.person_id) ?? 'Former staff'}
-                    </td>
-                    <td>
-                      <form className="button-row" action={assignShift}>
-                        {hidden}
-                        <input type="hidden" name="shift_id" value={s.id} />
-                        <label className="visually-hidden" htmlFor={`who-${s.id}`}>Who’s working</label>
-                        <select id={`who-${s.id}`} name="person_id" defaultValue={s.person_id ?? ''}>
-                          <option value="">Open (needs cover)</option>
-                          {people.map((p) => <option key={p.id} value={p.id}>{p.first_name} {p.last_name}</option>)}
-                        </select>
-                        <button className="button secondary small" type="submit">Save</button>
-                      </form>
-                    </td>
-                    <td>
-                      <form action={cancelShift}>
-                        {hidden}
-                        <input type="hidden" name="shift_id" value={s.id} />
-                        <button className="button secondary small" type="submit" aria-label={`Cancel ${s.label} on ${formatDate(day)}`}>Cancel</button>
-                      </form>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </Panel>
-      ))}
-
       {tab === 'add' && sites.length === 0 && (
-        <Panel title="Add a one-off shift">
+        <Panel title="Add a shift">
           <p className="empty">Add a <Link href={`/${club.slug}/sites`}>site</Link> first.</p>
         </Panel>
       )}
       {tab === 'add' && sites.length > 0 && (
-        <Panel title="Add a one-off shift">
+        <Panel title="Add a shift" description="A one-off, or the same shift every week up to a date.">
           <form className="form panel-body" action={addShift}>
             {hidden}
             <div className="form-row">
               <Field label="Site">
-                <select name="site_id" required>{sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
+                <select name="site_id" defaultValue={siteParam ?? undefined} required>{sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
               </Field>
-              <Field label="Session"><input name="label" maxLength={80} placeholder="Kids Club" required /></Field>
+              <Field label="Session"><input name="label" maxLength={80} placeholder="After-school club" required /></Field>
             </div>
             <div className="form-row three">
-              <Field label="Date"><input name="shift_date" type="date" defaultValue={week} required /></Field>
+              <Field label="Date"><input name="shift_date" type="date" defaultValue={day} required /></Field>
               <Field label="Starts"><input name="starts_at" type="time" required /></Field>
               <Field label="Ends"><input name="ends_at" type="time" required /></Field>
             </div>
@@ -209,6 +439,9 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
               </Field>
               <Field label="Unpaid break (minutes)"><input name="break_minutes" type="number" min={0} max={240} defaultValue={0} /></Field>
             </div>
+            <Field label="Repeat every week until (optional)" hint="Leave empty for a one-off shift.">
+              <input name="repeat_until" type="date" />
+            </Field>
             <button className="button primary" type="submit">Add shift</button>
           </form>
         </Panel>

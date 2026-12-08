@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { durationText, lastEndedPeriod, minutesBetween, payPeriod, payrollCsv, periodRange } from './rota.ts';
+import { sessionBand, sessionDetail, durationText, lastEndedPeriod, minutesBetween, payPeriod, payrollCsv, periodRange } from './rota.ts';
 
 test('pay periods run from the 26th to the 25th', () => {
   assert.equal(payPeriod('2026-11-25'), '2026-11');
@@ -39,4 +39,17 @@ test('payroll CSV adds a holiday pay row per person after the shifts', () => {
   const rows = csv.trim().split('\r\n');
   assert.equal(rows.length, 2);
   assert.match(rows[1]!, /"Holiday pay 12.07%","Holiday pay",.*"45.26","Built up from shifts in pay periods 2026-09 to 2026-12/);
+});
+
+test('shifts are grouped into parts of the day', () => {
+  assert.equal(sessionBand('Breakfast club', '07:00:00'), 'breakfast');
+  assert.equal(sessionBand('WAM club', '08:00:00'), 'breakfast');
+  assert.equal(sessionBand('Lunch', '12:00:00'), 'lunch');
+  assert.equal(sessionBand('Curriculum PE', '08:45:00'), 'school_am');
+  assert.equal(sessionBand('Curriculum PE', '13:00:00'), 'school_pm');
+  assert.equal(sessionBand('After-school club · Football', '15:15:00'), 'after');
+  assert.equal(sessionBand('Late session', '16:30:00'), 'late');
+  assert.equal(sessionDetail('After-school club · Football', 'after'), 'Football');
+  assert.equal(sessionDetail('Breakfast club', 'breakfast'), '');
+  assert.equal(sessionDetail('Curriculum PE', 'school_pm'), 'Curriculum PE');
 });
