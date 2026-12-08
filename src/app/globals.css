@@ -1822,16 +1822,69 @@ a.rb-chip.is-on:hover { border-color: var(--band, var(--good)); background: var(
 .rg-name.is-unmatched small { color: var(--neutral); font-style: normal; }
 .rg-name.is-provider { background: var(--white); border-color: var(--line); }
 .rg-name.is-draft { opacity: 0.7; text-decoration: underline dashed; }
-@media (min-width: 760px) {
+@media (min-width: 1000px) {
   .rg-card { display: block; }
   .rb-stack { display: none; }
-  .rb-filters-phone { display: none; }
 }
+@media (min-width: 760px) { .rb-filters-phone { display: none; } }
 @media (max-width: 759px) { .rb-filters-wide { display: none; } }
 .rb-filters-phone > summary { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--white); color: var(--ink); font-size: 13px; font-weight: 600; cursor: pointer; list-style: none; }
 .rb-filters-phone > summary::-webkit-details-marker { display: none; }
 .rb-filters-phone[open] > summary { margin-bottom: 8px; background: var(--charcoal); border-color: var(--charcoal); color: var(--white); }
 .rb-filters-phone > summary span { min-width: 18px; padding: 0 5px; border-radius: 999px; background: var(--accent); color: var(--white); font-size: 11px; line-height: 18px; text-align: center; }
+
+/* 11k. Rota run of the day (phones and upright tablets). One card per setting; inside it the
+        day reads top to bottom like a team sheet: the start time is the anchor, a rail in the
+        session's colour ties its rows together, and names flow across the width. ------------ */
+.tl-card { margin-bottom: 14px; overflow: hidden; background: var(--white); border: 1px solid var(--line); border-radius: 18px; box-shadow: 0 1px 0 #22262f0a, 0 12px 28px -18px #22262f40; }
+.tl-card > summary { display: flex; align-items: center; gap: 10px; padding: 14px 16px 13px; background: var(--charcoal); color: var(--white); cursor: pointer; list-style: none; }
+.tl-card > summary::-webkit-details-marker { display: none; }
+.tl-title { display: grid; min-width: 0; margin-right: auto; }
+.tl-title strong { overflow: hidden; font-family: var(--display); font-weight: 600; font-size: 22px; line-height: 1.1; letter-spacing: 0.1px; text-overflow: ellipsis; white-space: nowrap; }
+.tl-title small { margin-top: 3px; color: #ffffffb0; font-size: 13px; font-variant-numeric: tabular-nums; }
+.tl-ok { display: inline-flex; align-items: center; flex: none; gap: 5px; padding: 2px 10px; border-radius: 999px; background: #ffffff1f; color: #c9f0dc; font-size: 12px; font-weight: 700; line-height: 20px; }
+.tl-card > summary .rb-alert { flex: none; }
+.tl-card > summary .rb-chevron { margin-left: 0; opacity: 0.8; }
+.tl-card[open] > summary .rb-chevron { transform: rotate(180deg); }
+.tl-session { padding: 4px 0 6px; }
+.tl-session + .tl-session { border-top: 1px solid var(--line); }
+.tl-row { display: grid; grid-template-columns: 86px 26px minmax(0, 1fr); align-items: stretch; padding-right: 14px; }
+.tl-time { display: grid; align-content: start; justify-items: end; padding: 9px 6px 6px 0; line-height: 1; text-align: right; }
+.tl-time b { color: var(--ink); font-family: var(--display); font-weight: 600; font-size: 21px; letter-spacing: -0.2px; font-variant-numeric: tabular-nums; }
+.tl-time small { margin-top: 3px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.tl-rail { position: relative; }
+.tl-rail::before { content: ''; position: absolute; top: 0; bottom: 0; left: 50%; width: 3px; margin-left: -1.5px; background: color-mix(in srgb, var(--band) 30%, var(--white)); }
+.tl-rail::after { content: ''; position: absolute; top: 15px; left: 50%; width: 9px; height: 9px; margin-left: -4.5px; border-radius: 50%; background: var(--white); box-shadow: 0 0 0 3px var(--band); }
+.tl-head .tl-rail::before { top: 50%; }
+.tl-head .tl-rail::after { content: none; }
+.tl-head .tl-rail svg { position: absolute; top: 50%; left: 50%; z-index: 1; width: 24px; height: 24px; margin: -12px 0 0 -12px; padding: 5px; border-radius: 50%; background: var(--band); color: var(--white); }
+.tl-session .tl-row:last-child .tl-rail::before { bottom: calc(100% - 20px); }
+.tl-label { display: flex; align-items: baseline; gap: 8px; padding: 9px 0 5px 8px; }
+.tl-label strong { color: var(--band); font-family: var(--display); font-weight: 600; font-size: 17px; }
+.tl-label small { color: var(--muted); font-size: 12px; }
+.tl-row .rb-people { padding: 6px 0 6px 8px; gap: 5px; }
+.tl-row .rb-chip { min-height: 32px; padding: 3px 10px; border-radius: 8px; }
+.tl-row .rb-chip strong { font-size: 14.5px; }
+.tl-foot { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 9px 16px 11px; background: var(--canvas); border-top: 1px solid var(--line); }
+.tl-foot a { display: inline-flex; align-items: center; gap: 4px; color: var(--ink); font-size: 13px; font-weight: 600; text-decoration: none; }
+.tl-foot a:hover { color: var(--accent-deep); text-decoration: underline; }
+.tl-foot a:last-child:not(:nth-child(-n+2)) { margin-left: auto; color: var(--neutral); }
+.tl-band > summary { background: var(--band); }
+.tl-badge { display: grid; flex: none; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: #ffffff26; }
+.tl-band .tl-label strong { color: var(--ink); }
+/* On a wide screen a session's settings sit side by side, so the width is used. */
+.tl-sites { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); }
+.tl-sites > .tl-session { border-top: 0; box-shadow: -1px 0 0 var(--line), 0 -1px 0 var(--line); }
+@media (min-width: 700px) {
+  .tl-row { grid-template-columns: 104px 30px minmax(0, 1fr); padding-right: 18px; }
+  .tl-time b { font-size: 24px; }
+  .tl-title strong { font-size: 25px; }
+  .tl-card > summary { padding: 16px 20px 15px; }
+}
+@media (max-width: 420px) {
+  .tl-row { grid-template-columns: 70px 22px minmax(0, 1fr); padding-right: 10px; }
+  .tl-time b { font-size: 19px; }
+}
 
 /* Changing a shift: a sheet over the page (a link behind it closes it; no script needed). */
 .rb-modal { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 14px; overflow-y: auto; }
