@@ -1400,6 +1400,27 @@ select tests.login(:outsider);
 select tests.equals($$ select count(*) from public.training_requests $$, 0, 'other clubs can''t see training requests');
 reset role;
 
+-- ---------------------------------------------------------------------------
+-- Daily recruitment update: the data behind it is for the server only
+-- ---------------------------------------------------------------------------
+reset role;
+set local role authenticated;
+select tests.login(:owner);
+select tests.fails($$ select * from public.recruitment_digest() $$, 'permission denied');
+select tests.fails($$ select * from app.journey((select org_a from ids)) $$, 'permission denied');
+select tests.login(:recr);
+select tests.equals($$ select count(*) from ids, public.recruitment_journey(org_a) $$, (select count(*) from public.applications where outcome in ('active', 'hired')),
+  'recruiters still read the journey through its guarded function');
+select tests.login(:outsider);
+select tests.equals($$ select count(*) from ids, public.recruitment_journey(org_a) $$, 0, 'other clubs still can''t read the journey');
+reset role;
+set local role service_role;
+select set_config('request.jwt.claims', '{"role":"service_role"}', true);
+select tests.equals($$ select count(*) from public.recruitment_digest() d where 'hr@club-a.test' = any(d.recipients) and not ('owner@club-a.test' = any(d.recipients)) $$,
+  (select count(*) from public.applications a join ids on a.org_id = ids.org_a where a.outcome = 'active'),
+  'the update goes to HR and recruiters, not the owner, when a club has them');
+reset role;
+
 \o
 \echo 'All security tests passed.'
 rollback;

@@ -22,7 +22,7 @@ Read README.md (structure, conventions) and SECURITY.md (model, rules) before ch
   policies using `app.is_owner/is_hr/is_recruiter/has_role`, `audit.record()` trigger,
   and assertions in `supabase/tests/security.test.sql`.
 - Data access only through `createClient()` from `src/lib/supabase/server.ts`.
-  `src/lib/supabase/admin.ts` bypasses RLS: invitations, two-step resets, Zinc, applicant sign-in, team code sign-in and the OnsideID
+  `src/lib/supabase/admin.ts` bypasses RLS: invitations, two-step resets, Zinc, applicant sign-in, team code sign-in, the daily recruitment update and the OnsideID
   school-check photo only (see its comment).
 - Zinc: results are written only via `apply_zinc_update()` after re-fetching from Zinc; never set a
   check to verified automatically from a Zinc result.
@@ -54,6 +54,9 @@ Read README.md (structure, conventions) and SECURITY.md (model, rules) before ch
 - Training set-up email: accepting an application form emails the club's training contact
   (`organisations.training_contact_*`, owner-set) via `src/lib/training-request.ts`, with only the candidate's
   name, email and role; each send is recorded in `training_requests`. It must never block the accept.
+- Daily recruitment update: `vercel.json` calls `/api/cron/recruitment-digest` on weekday mornings with `CRON_SECRET`.
+  It reads only `recruitment_digest()` (service role only: names, dates, counts) and emails HR managers and
+  recruiters. Never add form, file, reference or check contents to it, and never log who it was sent to.
 - Contracts/e-signatures: never edit `document_templates` content or `signature_requests` rows; only the
   database functions `send_document`, `sign_document`, `decline_document` and `void_document` change them.
 - Franchise: pages use `requireFinance()`. Fees are calculated only in the `msf_lines` view; never compute or
