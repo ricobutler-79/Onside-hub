@@ -68,10 +68,12 @@ export const statusPill: Record<'draft' | 'ready' | 'published', { label: string
 
 export const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 
-/** The month before today's, as "YYYY-MM" — statements are usually for last month. */
+/** The month before the current one, by the UK calendar: all of December gives November, and 1 January gives December. */
 export function lastMonth(today = new Date()): string {
-  const d = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() - 1, 1));
-  return d.toISOString().slice(0, 7);
+  const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', year: 'numeric', month: 'numeric' }).formatToParts(today);
+  const year = Number(parts.find((p) => p.type === 'year')?.value);
+  const month = Number(parts.find((p) => p.type === 'month')?.value);
+  return new Date(Date.UTC(year, month - 2, 1)).toISOString().slice(0, 7);
 }
 
 export function moveMonth(month: string, by: number): string {

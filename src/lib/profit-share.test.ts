@@ -34,6 +34,10 @@ test('formatBps', () => {
 
 test('months', () => {
   assert.equal(lastMonth(new Date('2026-01-15T12:00:00Z')), '2025-12');
+  // Finance works a month behind, by the UK calendar.
+  assert.equal(lastMonth(new Date('2026-12-31T23:59:00Z')), '2026-11');
+  assert.equal(lastMonth(new Date('2027-01-01T00:00:00Z')), '2026-12');
+  assert.equal(lastMonth(new Date('2027-06-30T23:30:00Z')), '2027-06');
   assert.equal(moveMonth('2026-12', 1), '2027-01');
   assert.equal(moveMonth('2026-01', -1), '2025-12');
 });
