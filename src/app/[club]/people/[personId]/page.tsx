@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { Camera, FileText, KeyRound, Lock, LockOpen, Upload } from 'lucide-react';
 import { HubShell } from '@/components/hub-shell';
+import { SubmitButton } from '@/components/submit-button';
 import { BackLink, Field, Flash, PageHeading, Panel, Pill, param, type PageProps } from '@/components/ui';
 import { ADMIN_ROLES, isHr, requireMember, vaultOpenUntil, vaultUnlockPath } from '@/lib/auth';
 import {
@@ -19,7 +20,7 @@ import {
 } from '@/lib/labels';
 import type { Application, Check, CheckStatus, DocumentRecord, PassportExemption, Person, PersonDetails, Qualification, Vacancy } from '@/lib/types';
 import {
-  deleteDocument, deleteQualification, removeStaffPhoto, savePersonDetails, saveQualification, setPassportExemption, startApplication, updateCheck, updatePerson, uploadDocument, uploadStaffPhoto,
+  deleteDocument, deleteQualification, removeStaffPhoto, invitePerson, savePersonDetails, saveQualification, setPassportExemption, startApplication, updateCheck, updatePerson, uploadDocument, uploadStaffPhoto,
 } from '../actions';
 import { PersonFields } from '../person-fields';
 import { PassportIcons, StaffPassport } from '@/components/staff-passport';
@@ -140,6 +141,23 @@ export default async function PersonPage({ params, searchParams }: PageProps<Par
         {tab !== 'overview' && <PassportIcons items={passportItems} />}
       </PageHeading>
       <Flash notice={param(query.notice)} error={param(query.error)} />
+
+      {person.status === 'applicant' && applications.length === 0 && (
+        <div className="callout invite-callout">
+          <div>
+            <strong>{person.first_name} hasn’t been invited to apply yet</strong>
+            <p>{person.email
+              ? `One tap starts their recruitment and emails the application form to ${person.email}.`
+              : 'Add their email address under Edit details, then invite them.'}</p>
+          </div>
+          {person.email && (
+            <form action={invitePerson}>
+              {hiddenIds}
+              <SubmitButton className="button accent" pendingText="Sending…">Invite to apply</SubmitButton>
+            </form>
+          )}
+        </div>
+      )}
 
       <nav className="tabs" aria-label="Sections of this record">
         {tabs.map((t) => (

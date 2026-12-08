@@ -12,6 +12,7 @@ import { backWith, fields, friendlyError, parseForm, pathFrom } from '@/lib/acti
 import { TRAINING_ITEMS, categoryExpires } from '@/lib/compliance';
 import { MAX_UPLOAD_BYTES, cleanFileName, detectMimeType, sha256Hex } from '@/lib/files';
 import { MAX_PHOTO_BYTES, PHOTO_BUCKET, PHOTO_TYPES } from '@/lib/photos';
+import { inviteToApply } from '@/lib/invite-applicant';
 
 /** Back to the person's record, on the tab the form was sent from. */
 const personPath = (form: FormData) => {
@@ -36,11 +37,12 @@ const personSchema = z.object({
 
 export async function createPerson(form: FormData) {
   const back = pathFrom(form, (club) => `/${club}/people/new`);
-  const input = parseForm(personSchema, form);
+  const input = parseForm(personSchema.extend({ invite: z.literal('on').optional() }), form);
   if (typeof input === 'string') backWith(back, 'error', input);
+  if (input.invite && !input.email) backWith(back, 'error', 'Add their email address so we can send the application form, or untick the invitation.');
 
   const { supabase, club: org } = await requireMember(input.club, ADMIN_ROLES);
-  const { club: _slug, ...person } = input;
+  const { club: _slug, invite, ...person } = input;
   const { data, error } = await supabase
     .from('people')
     .insert({ ...person, org_id: org.id })
@@ -48,7 +50,51 @@ export async function createPerson(form: FormData) {
     .single();
   if (error) backWith(`/${org.slug}/people/new`, 'error', friendlyError(error));
 
-  redirect(`/${org.slug}/people/${data.id}?notice=${encodeURIComponent('Person added.')}`);
+  if (!invite) redirect(`/${org.slug}/people/${data.id}?notice=${encodeURIComponent('Person added.')}`);
+  await startAndInvite(supabase, org, data.id as string);
+}
+
+/**
+ * One step from a person to an emailed application form: starts their recruitment if it
+ * hasn't been started, sends the form, and lands on the application.
+ */
+async function startAndInvite(
+  supabase: Awaited<ReturnType<typeof requireMember>>['supabase'],
+  org: { id: string; name: string; slug: string },
+  personId: string,
+): Promise<never> {
+  const personPage = `/${org.slug}/people/${personId}`;
+  const { data: existing } = await supabase
+    .from('applications')
+    .select('id')
+    .eq('org_id', org.id)
+    .eq('person_id', personId)
+    .eq('outcome', 'active')
+    .order('created_at', { ascending: false })
+    .limit(1);
+  let applicationId = (existing?.[0]?.id as string | undefined) ?? null;
+  if (!applicationId) {
+    const { data: created, error } = await supabase
+      .from('applications')
+      .insert({ org_id: org.id, person_id: personId })
+      .select('id')
+      .single();
+    if (error) backWith(personPage, 'error', `Person added, but recruitment couldn’t be started: ${friendlyError(error)}`);
+    applicationId = created.id as string;
+  }
+  const outcome = await inviteToApply(supabase, org, applicationId);
+  backWith(`/${org.slug}/recruitment/${applicationId}`, outcome.ok ? 'notice' : 'error', outcome.message);
+}
+
+/** "Invite to apply" on a person's record: the same one step for someone already added. */
+export async function invitePerson(form: FormData) {
+  const back = personPath(form);
+  const input = parseForm(z.object({ club: fields.slug, person_id: fields.uuid }), form);
+  if (typeof input === 'string') backWith(back, 'error', input);
+  const { supabase, club: org } = await requireMember(input.club, ADMIN_ROLES);
+  const { data: person } = await supabase.from('people').select('id').eq('org_id', org.id).eq('id', input.person_id).maybeSingle();
+  if (!person) backWith(back, 'error', 'Person not found.');
+  await startAndInvite(supabase, org, input.person_id);
 }
 
 export async function updatePerson(form: FormData) {
