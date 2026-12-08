@@ -468,8 +468,10 @@ export type Shift = {
   note: string | null;
   /** Not published yet: staff can't see it and payroll ignores it. */
   is_draft?: boolean;
-  /** An outside business running this session: no member of staff, never needs cover, never paid. */
+  /** A name that isn't a staff record: an outside provider, or a rota name still to be matched. Never needs cover, never paid. */
   provider?: string | null;
+  /** True once someone has said the name is an outside provider; false while it is still to be matched. */
+  provider_confirmed?: boolean;
 };
 
 export type PayrollLineRow = {
