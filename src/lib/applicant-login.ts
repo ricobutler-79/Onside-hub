@@ -6,14 +6,43 @@ import { sendEmail } from '@/lib/email';
 import { env } from '@/lib/env';
 
 /**
- * Applicants sign in with a one-time link emailed by Supabase. Team members are
- * never sent one from here: owner, HR and recruiters use password + authenticator app,
- * and other team members ask for a code on the hub's own sign-in page (team-login.ts).
+ * Applicants and portal users sign in with a one-time link. Team members are never sent one
+ * from here: owner, HR and recruiters use password + authenticator app, and other team members
+ * ask for a code on the hub's own sign-in page (team-login.ts).
+ *
+ * With branded email set up, the hub sends the link itself: a button and nothing else, so
+ * candidates never see the staff sign-in code. It first checks a login exists, because making
+ * a link for an unknown address would otherwise create one. Without branded email it falls
+ * back to Supabase's own sign-in email, which can't create a login either.
  */
 export async function sendApplicantLink(email: string): Promise<'sent' | 'team-member'> {
-  const { data: isTeam, error } = await createAdminClient().rpc('is_team_email', { p_email: email });
+  const admin = createAdminClient();
+  const { data: isTeam, error } = await admin.rpc('is_team_email', { p_email: email });
   if (error) throw new Error('Could not check the email address');
   if (isTeam) return 'team-member';
+
+  if (process.env.RESEND_API_KEY && process.env.EMAIL_FROM) {
+    const { data: known, error: lookupError } = await admin.rpc('login_exists', { p_email: email });
+    if (!lookupError) {
+      // Nobody invited this address: say nothing and send nothing.
+      if (known !== true) return 'sent';
+      const { data: link } = await admin.auth.admin.generateLink({ type: 'magiclink', email });
+      const token = link?.properties?.hashed_token;
+      if (token) {
+        const sent = await sendEmail({
+          to: email,
+          subject: 'Your Onside sign-in link',
+          html: brandedEmail({
+            heading: 'Sign in to the Onside portal',
+            paragraphs: ['Tap the button to carry on where you left off. There’s no password to remember.'],
+            button: { label: 'Sign in to Onside', url: `${env.siteUrl}/auth/confirm?token_hash=${encodeURIComponent(token)}&type=email` },
+            footnote: `This button works once and expires in one hour. Need another? Go to ${env.siteUrl}/apply/sign-in and enter this email address. If you didn’t ask for this, you can ignore it.`,
+          }),
+        });
+        if (sent) return 'sent';
+      }
+    }
+  }
 
   const anonymous = createClient(env.supabaseUrl, env.supabaseKey, {
     auth: { persistSession: false, autoRefreshToken: false },

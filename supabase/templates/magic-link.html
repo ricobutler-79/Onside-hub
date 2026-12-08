@@ -8,16 +8,12 @@
         <img src="{{ .SiteURL }}/brand/onside-coaching-reverse.png" width="120" alt="Onside Coaching" style="display:block;border:0;width:120px;height:auto;">
       </td></tr>
       <tr><td style="padding:28px 28px 8px;">
-        <h1 style="font-family:Roboto,'Helvetica Neue',Arial,sans-serif;margin:0 0 14px;font-size:24px;line-height:1.25;color:#202126;">Your Onside sign-in</h1>
+        <h1 style="font-family:Roboto,'Helvetica Neue',Arial,sans-serif;margin:0 0 14px;font-size:24px;line-height:1.25;color:#202126;">Your Onside sign-in code</h1>
         <p style="font-family:Roboto,'Helvetica Neue',Arial,sans-serif;margin:0 0 10px;font-size:16px;line-height:1.55;color:#202126;">Your one-time sign-in code is:</p>
         <p style="font-family:Roboto,'Helvetica Neue',Arial,sans-serif;margin:0 0 18px;font-size:34px;line-height:1.1;font-weight:700;letter-spacing:6px;color:#202126;">{{ .Token }}</p>
-        <p style="font-family:Roboto,'Helvetica Neue',Arial,sans-serif;margin:0 0 14px;font-size:16px;line-height:1.55;color:#202126;">Type it into the sign-in page, or use the button below.</p>
-        <table role="presentation" cellpadding="0" cellspacing="0" style="margin:6px 0 20px;"><tr>
-          <td style="border-radius:8px;background:#d21e33;">
-            <a href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email" style="font-family:Roboto,'Helvetica Neue',Arial,sans-serif;display:inline-block;padding:13px 24px;font-size:16px;font-weight:700;color:#ffffff;text-decoration:none;">Sign in to Onside</a>
-          </td>
-        </tr></table>
-        <p style="font-family:Roboto,'Helvetica Neue',Arial,sans-serif;margin:0 0 14px;font-size:13px;line-height:1.5;color:#56585f;">The code and the button work once and expire in one hour. Never share the code with anyone. If you didn’t ask for this, you can ignore this email.</p>
+        <p style="font-family:Roboto,'Helvetica Neue',Arial,sans-serif;margin:0 0 14px;font-size:16px;line-height:1.55;color:#202126;">Type it into the Onside Hub sign-in page to finish signing in.</p>
+        <p style="font-family:Roboto,'Helvetica Neue',Arial,sans-serif;margin:0 0 14px;font-size:13px;line-height:1.5;color:#56585f;">The code works once and expires in one hour. Never share it with anyone, and nobody from Onside will ask you for it. If you didn’t ask for this, you can ignore this email.</p>
+        <p style="font-family:Roboto,'Helvetica Neue',Arial,sans-serif;margin:0 0 14px;font-size:13px;line-height:1.5;color:#56585f;">Can’t type the code? <a href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email" style="color:#202126;">Use this one-time sign-in link instead</a>.</p>
       </td></tr>
       <tr><td style="padding:16px 28px 22px;border-top:1px solid #e8e9ec;">
         <p style="font-family:Roboto,'Helvetica Neue',Arial,sans-serif;margin:0;font-size:12px;line-height:1.5;color:#56585f;">Onside Coaching</p>

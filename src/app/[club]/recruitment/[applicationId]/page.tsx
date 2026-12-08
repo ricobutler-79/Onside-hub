@@ -462,17 +462,20 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
           <Panel title="Stage and outcome">
             <form className="form panel-body" action={updateApplication}>
               {hidden}
-              <Field label="Stage">
-                <select name="stage" defaultValue={application.stage}>
-                  {Object.entries(stageLabels).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-                </select>
-              </Field>
-              <Field label="Outcome" hint="“Hired” is set automatically when a start is approved.">
-                <select name="outcome" defaultValue={application.outcome}>
-                  {Object.entries(outcomeLabels).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-                </select>
-              </Field>
-              <button className="button secondary small" type="submit">Save</button>
+              <div className="stage-row">
+                <Field label="Stage">
+                  <select name="stage" defaultValue={application.stage}>
+                    {Object.entries(stageLabels).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                  </select>
+                </Field>
+                <Field label="Outcome">
+                  <select name="outcome" defaultValue={application.outcome}>
+                    {Object.entries(outcomeLabels).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                  </select>
+                </Field>
+                <button className="button secondary small" type="submit">Save</button>
+              </div>
+              <p className="small muted">“Hired” is set automatically when a start is approved.</p>
             </form>
           </Panel>
 
@@ -481,7 +484,7 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
               title="Safeguarding declaration"
               description={declaration ? `Recorded · declared ${formatDate(declaration.declared_on)}` : 'HR only. Not recorded yet.'}
             >
-              <details className="inline-edit panel-body" open={!declaration}>
+              <details className="inline-edit panel-body">
               <summary>{declaration ? 'View or update' : 'Record the declaration'}</summary>
               <form className="form" action={saveDeclaration}>
                 {hidden}
