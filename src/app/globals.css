@@ -1923,6 +1923,13 @@ a.rb-chip.is-on:hover { border-color: var(--band, var(--good)); background: var(
 .pn-band.is-after > td.is-today { background: color-mix(in srgb, var(--accent) 84%, var(--white)); }
 .pn-band.is-late > td.is-today { background: color-mix(in srgb, var(--accent-deep) 84%, var(--white)); }
 .pn-band td.is-full strong { background: var(--white); color: var(--red); }
+.pn-open { display: inline-flex; align-items: center; gap: 6px; }
+.pn-open svg { color: var(--muted); transition: transform 0.15s, color 0.15s; }
+.pn-open:hover svg { color: var(--accent); transform: translateX(3px); }
+.pn-grid tbody th small { display: block; margin-top: 2px; color: var(--muted); font-size: 12px; font-weight: 400; }
+.pn-grid tbody th small a { color: var(--accent-deep); font: inherit; font-weight: 600; text-decoration: underline; }
+.pn-card-chips { margin: 0 0 0 auto; }
+.pn-grid tfoot .pn-band > * { border-top: 3px solid var(--accent); }
 .pn-occ { display: inline-flex; align-items: center; gap: 8px; }
 .pn-occ strong { font-size: 18px !important; }
 .pn-note { display: flex; align-items: center; gap: 8px; margin: 0; padding: 10px 20px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
