@@ -43,6 +43,7 @@ export function ApplicationSummary({ answers }: { answers: ApplicationAnswers })
                   {h.with_children && ' · worked with children'}
                   {h.reason_leaving && ` · left: ${h.reason_leaving}`}
                 </small>
+                {h.summary && <small className="entry-summary">{h.summary}</small>}
               </li>
             ))}
           </ul>
@@ -89,7 +90,7 @@ export function ApplicationSummary({ answers }: { answers: ApplicationAnswers })
       </section>
 
       <section>
-        <h3>Supporting statement</h3>
+        <h3>Personal statement</h3>
         <p className="statement">{a.statement || '—'}</p>
       </section>
     </div>

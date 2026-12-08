@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { cookies } from 'next/headers';
 import { notFound } from 'next/navigation';
-import { Check, CircleCheck, Lock, Send } from 'lucide-react';
+import { ArrowRight, Check, CircleCheck, Hourglass, ListChecks, Lock, Send } from 'lucide-react';
 import { HubShell } from '@/components/hub-shell';
 import { BackLink, Field, Flash, PageHeading, Panel, Pill, param, type PageProps } from '@/components/ui';
 import { ADMIN_ROLES, isHr, requireMember } from '@/lib/auth';
@@ -107,6 +107,38 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
   const verifiedRefs = referees.filter((r) => r.status === 'verified').length;
   const cleared = Boolean(application.start_approved_at);
   const person = application.people;
+
+  // Everything still outstanding, in one list: what we need to do, and what we are waiting for.
+  type Todo = { who: 'us' | 'them'; text: string; href: string };
+  const todos: Todo[] = [];
+  if (!cleared) {
+    const fs = applicationForm?.status;
+    if (!applicationForm) todos.push({ who: 'us', text: 'Send the application form', href: '#form' });
+    else if (fs === 'draft') todos.push({ who: 'them', text: `${person.first_name} to finish the application form`, href: '#form' });
+    else if (fs === 'changes_requested') todos.push({ who: 'them', text: `${person.first_name} to update the application form`, href: '#form' });
+    else if (fs === 'submitted') todos.push({ who: 'us', text: 'Read and accept the application form', href: '#form' });
+
+    const filesWaiting = applicantFiles.filter((f) => f.review_status === 'waiting').length;
+    if (filesWaiting > 0) todos.push({ who: 'us', text: `Check ${filesWaiting} file${filesWaiting === 1 ? '' : 's'} ${person.first_name} sent`, href: '#files' });
+    const sentBack = applicantFiles.filter((f) => f.review_status === 'returned' && !applicantFiles.some((g) => g.kind === f.kind && g.review_status !== 'returned')).length;
+    if (sentBack > 0) todos.push({ who: 'them', text: `${person.first_name} to send a clearer copy of ${sentBack} file${sentBack === 1 ? '' : 's'}`, href: '#files' });
+
+    for (const ref of referees) {
+      if (ref.status === 'draft') todos.push({ who: 'us', text: `Send the reference request to ${ref.referee_name}`, href: '#references' });
+      else if (ref.status === 'sent') todos.push({ who: 'them', text: `${ref.referee_name} to return their reference`, href: '#references' });
+      else if (ref.status === 'received') todos.push({ who: 'us', text: `Review the reference from ${ref.referee_name}${hr ? '' : ' (HR)'}`, href: '#references' });
+    }
+    const refsShort = club.required_references - referees.length;
+    if (refsShort > 0) todos.push({ who: 'us', text: `Add ${refsShort} more referee${refsShort === 1 ? '' : 's'}`, href: '#references' });
+
+    for (const task of coreTasks.filter((t) => t.stage === current && !isDone(t))) {
+      todos.push({ who: 'us', text: task.title, href: `#stage-${task.stage}` });
+    }
+    for (const blocker of blockers) todos.push({ who: 'us', text: `Needed to start: ${blocker}`, href: '#clearance' });
+    if (blockers.length === 0) todos.push({ who: 'us', text: 'Approve their start', href: '#clearance' });
+  }
+  const ours = todos.filter((t) => t.who === 'us');
+  const theirs = todos.filter((t) => t.who === 'them');
   const hidden = (
     <>
       <input type="hidden" name="club" value={club.slug} />
@@ -155,6 +187,29 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
           <a className="small" href="#clearance">{cleared ? `On ${formatDate(application.start_approved_at)}` : 'See what’s left'}</a>
         </div>
       </div>
+
+      {todos.length > 0 && (
+        <section className="todo" aria-label="What’s left to do">
+          <div className="todo-col is-us">
+            <h2><ListChecks size={17} aria-hidden="true" /> Our move <span>{ours.length}</span></h2>
+            {ours.length ? (
+              <ol>
+                {ours.map((t, i) => (
+                  <li key={i}><a href={t.href}><span className="todo-n">{i + 1}</span>{t.text}<ArrowRight size={14} aria-hidden="true" /></a></li>
+                ))}
+              </ol>
+            ) : <p>Nothing for us to do right now.</p>}
+          </div>
+          <div className="todo-col is-them">
+            <h2><Hourglass size={16} aria-hidden="true" /> Waiting on others <span>{theirs.length}</span></h2>
+            {theirs.length ? (
+              <ul>
+                {theirs.map((t, i) => <li key={i}><a href={t.href}>{t.text}</a></li>)}
+              </ul>
+            ) : <p>We’re not waiting on anyone.</p>}
+          </div>
+        </section>
+      )}
 
       <nav className="stepper" aria-label="Recruitment stages">
         {stageInfo.map((s, i) => (
@@ -336,6 +391,7 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
             </div>
           </Panel>
 
+          <div id="form" />
           <ApplicationFormPanel hidden={hidden} form={applicationForm} applicantEmail={person.email} />
 
           {applicationForm && (

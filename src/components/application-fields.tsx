@@ -63,7 +63,7 @@ export function ApplicationFields({ answers }: { answers: ApplicationAnswers }) 
       </fieldset>
 
       <fieldset className="form-section">
-        <legend>Employment, education and volunteering</legend>
+        <legend>Your experience: work, education and volunteering</legend>
         <p className="muted small">
           Start with the most recent. Include everything since leaving school, so there are no unexplained gaps.
           Leave unused rows empty.
@@ -83,6 +83,9 @@ export function ApplicationFields({ answers }: { answers: ApplicationAnswers }) 
                 <label className="checkbox"><input type="checkbox" name={`history.${i}.current`} defaultChecked={h?.current} /><span>I’m still here</span></label>
                 <label className="checkbox"><input type="checkbox" name={`history.${i}.with_children`} defaultChecked={h?.with_children} /><span>This involved working with children</span></label>
               </div>
+              <Field label="What you did there (optional)" hint="A sentence or two: the age groups, activities or responsibilities.">
+                <textarea name={`history.${i}.summary`} defaultValue={h?.summary} maxLength={600} rows={2} />
+              </Field>
               <Field label="Reason for leaving (optional)"><input name={`history.${i}.reason_leaving`} defaultValue={h?.reason_leaving} maxLength={300} /></Field>
             </div>
           ) : null,
@@ -135,9 +138,17 @@ export function ApplicationFields({ answers }: { answers: ApplicationAnswers }) 
       </fieldset>
 
       <fieldset className="form-section">
-        <legend>Why you’d be great for this role</legend>
-        <Field label="Supporting statement" hint="Your experience with children, sport or play, and why you want to join us.">
-          <textarea name="statement" defaultValue={a.statement} maxLength={4000} rows={8} />
+        <legend>Your personal statement</legend>
+        <p className="muted small">
+          This is your chance to tell us about you. A few short paragraphs is plenty. You might cover:
+        </p>
+        <ul className="muted small prompts">
+          <li>why you want to work with children and young people</li>
+          <li>your experience of sport, play, coaching or childcare, paid or not</li>
+          <li>what you’re like to work with, and what you’d bring to the team</li>
+        </ul>
+        <Field label="Personal statement" hint="At least a few sentences. You can save and come back to it.">
+          <textarea name="statement" defaultValue={a.statement} maxLength={4000} rows={10} />
         </Field>
       </fieldset>
 
