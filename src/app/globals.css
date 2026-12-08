@@ -1586,6 +1586,70 @@ details[open] > :not(summary) { animation: rise 0.18s ease-out both; }
 .choice-card:has(input:checked) .choice-icon { background: var(--accent); color: var(--white); }
 .choice-card:has(input:focus-visible) { outline: var(--focus); outline-offset: 2px; }
 
+/* 11e. Rota week grid: sessions down the side, days across. Red = needs cover; empty = no shift -- */
+.rota-sites { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.rota-site {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 4px 12px; border: 1px solid var(--line); border-radius: 999px;
+  background: var(--white); color: var(--ink); font-size: 13px; font-weight: 600; text-decoration: none;
+}
+.rota-site:hover { border-color: var(--accent); }
+.rota-site[aria-current] { background: var(--charcoal); border-color: var(--charcoal); color: var(--white); }
+.rota-site span { min-width: 20px; padding: 0 6px; border-radius: 999px; background: var(--red); color: var(--white); font-size: 12px; line-height: 20px; text-align: center; }
+.rota-key { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; margin: 0 0 14px; color: var(--muted); font-size: 12px; }
+.rota-key .rota-chip { margin: 0; cursor: default; }
+
+.rota-grid-card { margin-bottom: 14px; overflow: hidden; background: var(--white); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 3px 12px #22262f0d; }
+.rota-grid-card > header { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; padding: 10px 14px; border-bottom: 1px solid var(--line); box-shadow: inset 5px 0 0 var(--accent); }
+.rota-grid-card h2 { margin: 0; font-family: var(--display); font-weight: 600; font-size: 19px; }
+.rota-grid-card > header > span { color: var(--muted); font-size: 13px; }
+.rota-grid-card > header .button { margin-left: auto; }
+.rota-open-count { display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border-radius: 999px; background: var(--red); color: var(--white) !important; font-weight: 700; }
+.rota-grid { width: 100%; border-collapse: collapse; table-layout: fixed; min-width: 560px; }
+.rota-grid th, .rota-grid td { padding: 5px 6px; border-bottom: 1px solid #eff0f3; border-left: 1px solid #eff0f3; vertical-align: top; text-align: left; }
+.rota-grid thead th { padding: 6px; background: var(--canvas); color: var(--muted); font-size: 12px; font-weight: 700; letter-spacing: 0.3px; }
+.rota-grid th:first-child { position: sticky; left: 0; z-index: 1; width: 118px; border-left: 0; background: var(--white); }
+.rota-grid thead th:first-child { background: var(--canvas); }
+.rota-grid tbody th strong { display: block; font-family: var(--display); font-weight: 600; font-size: 14px; white-space: nowrap; }
+.rota-grid tbody th small { display: block; overflow: hidden; color: var(--muted); font-size: 11px; font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
+.rota-grid .is-today { background: color-mix(in srgb, var(--accent-soft) 55%, var(--white)); }
+.rota-grid thead .is-today { background: var(--accent); color: var(--white); }
+.rota-grid tr:last-child > * { border-bottom: 0; }
+.rota-chip {
+  position: relative; display: inline-flex; align-items: center; gap: 4px; max-width: 100%; margin: 1px 2px 1px 0; padding: 3px 8px; overflow: hidden;
+  border-radius: 7px; background: var(--neutral-bg); color: var(--ink); font-size: 12px; font-weight: 600; line-height: 1.35;
+  text-decoration: none; text-overflow: ellipsis; white-space: nowrap;
+}
+a.rota-chip:hover { background: var(--accent-soft); color: var(--accent-deep); }
+.rota-chip.is-open { background: var(--red); color: var(--white); }
+a.rota-chip.is-open:hover { background: var(--bad); color: var(--white); }
+.rota-chip.is-leave { background: var(--warn-bg); color: var(--warn); box-shadow: inset 0 0 0 1px var(--warn); }
+.rota-chip.is-editing { box-shadow: 0 0 0 2px var(--accent); }
+.rota-chip i { flex: none; width: 5px; height: 5px; border-radius: 50%; background: currentColor; opacity: 0.55; }
+
+.rota-edit { margin-bottom: 14px; padding: 14px 16px 16px; background: var(--white); border: 2px solid var(--accent); border-radius: 14px; box-shadow: 0 10px 28px #22262f1f; scroll-margin-top: 80px; }
+.rota-edit > header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.rota-edit h2 { margin: 0; font-family: var(--display); font-weight: 600; font-size: 19px; }
+.rota-edit > header p { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
+.rota-edit-close { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 36px; height: 36px; border-radius: 9px; color: var(--muted); }
+.rota-edit-close:hover { background: var(--neutral-bg); color: var(--ink); }
+.rota-edit form { display: grid; gap: 12px; }
+.rota-edit-fields { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(124px, 1fr) minmax(124px, 1fr) minmax(0, 1.5fr); gap: 10px; }
+.rota-edit-fields .field { margin: 0; }
+.rota-edit-wide { grid-column: 1 / -1; }
+.rota-scope { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.rota-scope legend { margin-bottom: 6px; padding: 0; font-weight: 700; font-size: 14px; }
+.rota-scope label { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; cursor: pointer; }
+.rota-scope label:has(input:checked) { background: var(--accent-soft); border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.rota-scope input { width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--accent); }
+.rota-scope strong { display: block; font-size: 14px; }
+.rota-scope small { display: block; color: var(--muted); font-size: 12px; }
+@media (max-width: 640px) {
+  .rota-edit-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .rota-edit-fields > :first-child, .rota-edit-fields > :nth-child(4) { grid-column: 1 / -1; }
+  .rota-scope { grid-template-columns: minmax(0, 1fr); }
+  .rota-grid th:first-child { width: 96px; }
+}
+
 /* 12a. A group's own page (Your team, Operations, Finance): big tiles to choose from -------- */
 .group-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); gap: 14px; margin: 0; padding: 0; list-style: none; }
 .group-tile {

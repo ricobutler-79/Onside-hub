@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { ChevronLeft, ChevronRight, Settings2 } from 'lucide-react';
+import { AlertTriangle, CalendarDays, ChevronLeft, ChevronRight, Plus, Settings2, X } from 'lucide-react';
 import { HubShell } from '@/components/hub-shell';
 import { Field, Flash, PageHeading, Panel, Pill, param, type PageProps } from '@/components/ui';
 import { requireOperations } from '@/lib/auth';
@@ -7,7 +7,7 @@ import { formatDate } from '@/lib/labels';
 import { addWeeks, isMonday, mondayOf } from '@/lib/pulse/weeks';
 import { timeText } from '@/lib/rota';
 import type { Shift, Site } from '@/lib/types';
-import { addShift, assignShift, cancelShift } from './actions';
+import { addShift, changeShift } from './actions';
 
 export const metadata = { title: 'Rota' };
 
@@ -21,6 +21,8 @@ const TABS = [
 ] as const;
 type Tab = (typeof TABS)[number]['key'];
 
+const shortDay = (day: string) =>
+  new Date(`${day}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', timeZone: 'UTC' });
 const longDay = (day: string) =>
   new Date(`${day}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
 
@@ -50,11 +52,35 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
   const siteName = new Map(sites.map((s) => [s.id, s.name]));
   const personName = new Map(people.map((p) => [p.id, `${p.first_name} ${p.last_name}`]));
   const onLeave = new Set(cover.filter((c) => c.reason === 'on_leave').map((c) => c.id));
+  // Monday to Friday always; Saturday and Sunday only when something is on.
   const days = Array.from({ length: 7 }, (_, i) => {
     const d = new Date(`${week}T12:00:00Z`);
     d.setUTCDate(d.getUTCDate() + i);
     return d.toISOString().slice(0, 10);
-  }).filter((day) => shifts.some((s) => s.shift_date === day));
+  }).filter((day, i) => i < 5 || shifts.some((s) => s.shift_date === day));
+
+  // One grid per site: a row for each session (time and name), a column for each day.
+  const siteParam = param(query.site);
+  const editing = shifts.find((s) => s.id === param(query.edit));
+  const shortName = (id: string) => {
+    const p = people.find((x) => x.id === id);
+    return p ? `${p.first_name} ${p.last_name.slice(0, 1)}.` : 'Former staff';
+  };
+  const grids = sites
+    .map((site) => {
+      const own = shifts.filter((s) => s.site_id === site.id);
+      const rows = [...new Map(own.map((s) => [`${s.starts_at}|${s.ends_at}|${s.label}`, s])).values()]
+        .sort((a, b) => a.starts_at.localeCompare(b.starts_at) || a.ends_at.localeCompare(b.ends_at) || a.label.localeCompare(b.label));
+      return { site, own, rows, open: own.filter((s) => !s.person_id).length };
+    })
+    .filter((g) => g.own.length > 0);
+  const shownGrids = grids.filter((g) => !siteParam || g.site.id === siteParam);
+  const weekHref = (extra: Record<string, string | undefined> = {}) => {
+    const q = new URLSearchParams({ week });
+    const all = { site: siteParam, ...extra };
+    for (const [key, value] of Object.entries(all)) if (value) q.set(key, value);
+    return `?${q}`;
+  };
 
   const requestedTab = param(query.tab) as Tab | undefined;
   const tab: Tab = TABS.some((t) => t.key === requestedTab) ? requestedTab! : 'week';
@@ -65,14 +91,16 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
     <>
       <input type="hidden" name="club" value={club.slug} />
       <input type="hidden" name="week" value={week} />
+      {siteParam && <input type="hidden" name="site" value={siteParam} />}
     </>
   );
 
   return (
     <HubShell club={club} role={role} email={email} finance={finance} operations={operations} section="rota">
       <PageHeading eyebrow="Operations" title={`Rota · w/c ${formatDate(week)}`}>
-        <Link className="button secondary" href={`?week=${addWeeks(week, -1)}`} aria-label="Previous week"><ChevronLeft size={16} aria-hidden="true" /></Link>
-        <Link className="button secondary" href={`?week=${addWeeks(week, 1)}`} aria-label="Next week"><ChevronRight size={16} aria-hidden="true" /></Link>
+        <Link className="button secondary" href={`?week=${addWeeks(week, -1)}${siteParam ? `&site=${siteParam}` : ''}`} aria-label="Previous week"><ChevronLeft size={16} aria-hidden="true" /></Link>
+        <Link className="button secondary" href={`?week=${mondayOf(new Date())}${siteParam ? `&site=${siteParam}` : ''}`}><CalendarDays size={16} aria-hidden="true" /> This week</Link>
+        <Link className="button secondary" href={`?week=${addWeeks(week, 1)}${siteParam ? `&site=${siteParam}` : ''}`} aria-label="Next week"><ChevronRight size={16} aria-hidden="true" /></Link>
         <Link className="button secondary" href={`/${club.slug}/rota/sessions`}><Settings2 size={16} aria-hidden="true" /> Sessions</Link>
       </PageHeading>
       <Flash notice={param(query.notice)} error={param(query.error)} />
@@ -128,7 +156,7 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
         </Panel>
       )}
 
-      {tab === 'week' && days.length === 0 && (
+      {tab === 'week' && grids.length === 0 && (
         <Panel title="Nothing on the rota this week">
           <p className="empty">
             Make shifts from your <Link href={`/${club.slug}/rota/sessions`}>sessions</Link>, or <Link href={`?week=${week}&tab=add`}>add a one-off shift</Link>.
@@ -136,48 +164,109 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
         </Panel>
       )}
 
-      {tab === 'week' && days.map((day) => (
-        <Panel key={day} title={longDay(day)}
-          description={`${shifts.filter((s) => s.shift_date === day).length} shifts · ${shifts.filter((s) => s.shift_date === day && !s.person_id).length} open`}>
+      {tab === 'week' && grids.length > 0 && (
+        <>
+          <nav className="rota-sites" aria-label="Sites">
+            <Link className="rota-site" href={`?week=${week}`} aria-current={!siteParam ? 'true' : undefined}>All sites</Link>
+            {grids.map((g) => (
+              <Link key={g.site.id} className={`rota-site${g.open ? ' needs-cover' : ''}`} href={`?week=${week}&site=${g.site.id}`}
+                aria-current={siteParam === g.site.id ? 'true' : undefined}>
+                {g.site.name}{g.open > 0 && <span>{g.open}</span>}
+              </Link>
+            ))}
+          </nav>
+          <p className="rota-key">
+            <span className="rota-chip">Name</span> working
+            <span className="rota-chip is-open"><AlertTriangle size={12} aria-hidden="true" /> Needs cover</span> nobody on it yet
+            <span className="rota-chip is-leave">Name</span> on leave
+            <span>Empty = no shift. Tap any name to change it.</span>
+          </p>
+        </>
+      )}
+
+      {tab === 'week' && editing && (
+        <section className="rota-edit" id="edit" aria-label="Change this shift">
+          <header>
+            <div>
+              <h2>{siteName.get(editing.site_id) ?? 'Site'} · {longDay(editing.shift_date)}</h2>
+              <p>{timeText(editing.starts_at)}–{timeText(editing.ends_at)} · {editing.label} · {editing.person_id ? personName.get(editing.person_id) ?? 'Former staff' : 'Needs cover'}</p>
+            </div>
+            <Link className="rota-edit-close" href={weekHref()} scroll={false} aria-label="Close"><X size={18} aria-hidden="true" /></Link>
+          </header>
+          <form action={changeShift}>
+            {hidden}
+            <input type="hidden" name="shift_id" value={editing.id} />
+            <div className="rota-edit-fields">
+              <Field label="Who">
+                <select name="person_id" defaultValue={editing.person_id ?? ''}>
+                  <option value="">Needs cover (nobody yet)</option>
+                  {people.map((p) => <option key={p.id} value={p.id}>{p.first_name} {p.last_name}</option>)}
+                </select>
+              </Field>
+              <Field label="Starts"><input name="starts_at" type="time" defaultValue={timeText(editing.starts_at)} required /></Field>
+              <Field label="Ends"><input name="ends_at" type="time" defaultValue={timeText(editing.ends_at)} required /></Field>
+              <Field label="Session"><input name="label" maxLength={80} defaultValue={editing.label} required /></Field>
+              <div className="rota-edit-wide">
+                <Field label="Note (optional)"><input name="note" maxLength={500} defaultValue={editing.note ?? ''} /></Field>
+              </div>
+            </div>
+            <fieldset className="rota-scope">
+              <legend>Apply to</legend>
+              <label><input type="radio" name="scope" value="one" defaultChecked /> <span><strong>Just this session</strong><small>{longDay(editing.shift_date)} only</small></span></label>
+              <label><input type="radio" name="scope" value="future" /> <span><strong>This and all future sessions</strong><small>Every {new Date(`${editing.shift_date}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'UTC' })} from this one on, for the same person and time</small></span></label>
+            </fieldset>
+            <div className="button-row">
+              <button className="button accent" type="submit" name="intent" value="save">Save</button>
+              <button className="button secondary" type="submit" name="intent" value="remove">Remove from the rota</button>
+              <Link className="button secondary" href={weekHref()} scroll={false}>Cancel</Link>
+            </div>
+            <p className="small muted">A person can’t be on two shifts at the same time: the hub stops the change and says which day clashes. Removed shifts aren’t paid.</p>
+          </form>
+        </section>
+      )}
+
+      {tab === 'week' && shownGrids.map((g) => (
+        <section key={g.site.id} className="rota-grid-card">
+          <header>
+            <h2>{g.site.name}</h2>
+            <span>{g.own.length} shifts</span>
+            {g.open > 0 && <span className="rota-open-count"><AlertTriangle size={13} aria-hidden="true" /> {g.open} need cover</span>}
+            <Link className="button secondary small" href={`?week=${week}&tab=add&site=${g.site.id}`}><Plus size={14} aria-hidden="true" /> Add shift</Link>
+          </header>
           <div className="table-scroll">
-            <table className="table">
+            <table className="rota-grid">
+              <thead>
+                <tr>
+                  <th scope="col">Session</th>
+                  {days.map((day) => <th key={day} scope="col" className={day === today ? 'is-today' : undefined}>{shortDay(day)}</th>)}
+                </tr>
+              </thead>
               <tbody>
-                {shifts.filter((s) => s.shift_date === day).map((s) => (
-                  <tr key={s.id}>
-                    <td>
-                      <strong>{timeText(s.starts_at)}–{timeText(s.ends_at)}</strong>
-                      <small>{s.label} · {siteName.get(s.site_id) ?? 'Site'}</small>
-                    </td>
-                    <td>
-                      {!s.person_id ? <Pill tone="warn">Open</Pill>
-                        : onLeave.has(s.id) ? <Pill tone="warn">{personName.get(s.person_id)} · on leave</Pill>
-                        : personName.get(s.person_id) ?? 'Former staff'}
-                    </td>
-                    <td>
-                      <form className="button-row" action={assignShift}>
-                        {hidden}
-                        <input type="hidden" name="shift_id" value={s.id} />
-                        <label className="visually-hidden" htmlFor={`who-${s.id}`}>Who’s working</label>
-                        <select id={`who-${s.id}`} name="person_id" defaultValue={s.person_id ?? ''}>
-                          <option value="">Open (needs cover)</option>
-                          {people.map((p) => <option key={p.id} value={p.id}>{p.first_name} {p.last_name}</option>)}
-                        </select>
-                        <button className="button secondary small" type="submit">Save</button>
-                      </form>
-                    </td>
-                    <td>
-                      <form action={cancelShift}>
-                        {hidden}
-                        <input type="hidden" name="shift_id" value={s.id} />
-                        <button className="button secondary small" type="submit" aria-label={`Cancel ${s.label} on ${formatDate(day)}`}>Cancel</button>
-                      </form>
-                    </td>
+                {g.rows.map((row) => (
+                  <tr key={`${row.starts_at}${row.ends_at}${row.label}`}>
+                    <th scope="row">
+                      <strong>{timeText(row.starts_at)}–{timeText(row.ends_at)}</strong>
+                      <small>{row.label}</small>
+                    </th>
+                    {days.map((day) => (
+                      <td key={day} className={day === today ? 'is-today' : undefined}>
+                        {g.own.filter((s) => s.shift_date === day && s.starts_at === row.starts_at && s.ends_at === row.ends_at && s.label === row.label).map((s) => (
+                          <Link key={s.id} href={`${weekHref({ edit: s.id })}#edit`}
+                            className={`rota-chip${!s.person_id ? ' is-open' : onLeave.has(s.id) ? ' is-leave' : ''}${s.id === editing?.id ? ' is-editing' : ''}`}
+                            title={s.note ?? undefined}>
+                            {!s.person_id ? <><AlertTriangle size={12} aria-hidden="true" /> Needs cover</> : shortName(s.person_id)}
+                            {s.note && <i aria-hidden="true" />}
+                            <span className="visually-hidden">, {longDay(day)}, {s.label}. Change</span>
+                          </Link>
+                        ))}
+                      </td>
+                    ))}
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-        </Panel>
+        </section>
       ))}
 
       {tab === 'add' && sites.length === 0 && (
@@ -186,12 +275,12 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
         </Panel>
       )}
       {tab === 'add' && sites.length > 0 && (
-        <Panel title="Add a one-off shift">
+        <Panel title="Add a shift" description="A one-off, or the same shift every week up to a date.">
           <form className="form panel-body" action={addShift}>
             {hidden}
             <div className="form-row">
               <Field label="Site">
-                <select name="site_id" required>{sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
+                <select name="site_id" defaultValue={siteParam ?? undefined} required>{sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
               </Field>
               <Field label="Session"><input name="label" maxLength={80} placeholder="Kids Club" required /></Field>
             </div>
@@ -209,6 +298,9 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
               </Field>
               <Field label="Unpaid break (minutes)"><input name="break_minutes" type="number" min={0} max={240} defaultValue={0} /></Field>
             </div>
+            <Field label="Repeat every week until (optional)" hint="Leave empty for a one-off shift.">
+              <input name="repeat_until" type="date" />
+            </Field>
             <button className="button primary" type="submit">Add shift</button>
           </form>
         </Panel>

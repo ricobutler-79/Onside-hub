@@ -14,7 +14,12 @@ const week = (form: FormData) => {
   const value = String(form.get('week') ?? '');
   return /^\d{4}-\d{2}-\d{2}$/.test(value) ? `?week=${value}` : '';
 };
-const rotaPath = (form: FormData) => pathFrom(form, (club) => `/${club}/rota${week(form)}`);
+/** Back to the week (and site) the form was sent from. */
+const rotaPath = (form: FormData) => pathFrom(form, (club) => {
+  const site = String(form.get('site') ?? '');
+  const query = [week(form).slice(1), /^[0-9a-f-]{36}$/i.test(site) ? `site=${site}` : ''].filter(Boolean).join('&');
+  return `/${club}/rota${query ? `?${query}` : ''}`;
+});
 const sessionsPath = (form: FormData) => pathFrom(form, (club) => `/${club}/rota/sessions`);
 
 // -------------------------------------------------------------- sessions --
@@ -107,19 +112,32 @@ export async function addShift(form: FormData) {
       label: z.string().min(1).max(80),
       person_id: fields.uuid.optional(),
       break_minutes: z.coerce.number().int().min(0).max(240).default(0),
+      repeat_until: fields.date.optional(),
     }),
     form,
   );
   if (typeof input === 'string') backWith(back, 'error', input);
   if (input.ends_at <= input.starts_at) backWith(back, 'error', 'The shift must end after it starts.');
+  // One shift, or the same shift every week up to a date (at most a year). All added together or not at all.
+  const dates = [input.shift_date];
+  if (input.repeat_until) {
+    if (input.repeat_until < input.shift_date) backWith(back, 'error', 'The repeat-until date is before the shift.');
+    for (let i = 1; i <= 53; i += 1) {
+      const next = new Date(`${input.shift_date}T12:00:00Z`);
+      next.setUTCDate(next.getUTCDate() + i * 7);
+      const day = next.toISOString().slice(0, 10);
+      if (day > input.repeat_until) break;
+      dates.push(day);
+    }
+  }
   const { supabase, club } = await requireOperations(input.club);
-  const { error } = await supabase.from('shifts').insert({
-    org_id: club.id, site_id: input.site_id, shift_date: input.shift_date, starts_at: input.starts_at,
+  const { error } = await supabase.from('shifts').insert(dates.map((shift_date) => ({
+    org_id: club.id, site_id: input.site_id, shift_date, starts_at: input.starts_at,
     ends_at: input.ends_at, label: input.label, person_id: input.person_id ?? null, break_minutes: input.break_minutes,
-  });
+  })));
   if (error) backWith(back, 'error', friendlyError(error));
-  revalidatePath(back);
-  backWith(back, 'notice', 'Shift added.');
+  revalidatePath(back.replace(/\?.*$/, ''));
+  backWith(back, 'notice', dates.length === 1 ? 'Shift added.' : `${dates.length} weekly shifts added.`);
 }
 
 export async function assignShift(form: FormData) {
@@ -130,7 +148,7 @@ export async function assignShift(form: FormData) {
   const { error } = await supabase.from('shifts').update({ person_id: input.person_id ?? null })
     .eq('id', input.shift_id).eq('org_id', club.id);
   if (error) backWith(back, 'error', friendlyError(error));
-  revalidatePath(back);
+  revalidatePath(back.replace(/\?.*$/, ""));
   backWith(back, 'notice', input.person_id ? 'Shift covered.' : 'Shift is now open.');
 }
 
@@ -141,6 +159,40 @@ export async function cancelShift(form: FormData) {
   const { supabase, club } = await requireOperations(input.club);
   const { error } = await supabase.from('shifts').update({ status: 'cancelled' }).eq('id', input.shift_id).eq('org_id', club.id);
   if (error) backWith(back, 'error', friendlyError(error));
-  revalidatePath(back);
+  revalidatePath(back.replace(/\?.*$/, ""));
   backWith(back, 'notice', 'Shift cancelled. It won’t be paid.');
+}
+
+/**
+ * Change who, when or what a shift is, or remove it: for just that session, or for it and
+ * every later one in the same weekly series. The database works out the series, stops
+ * double-booking (naming the day that clashes) and leaves alone anything payroll has dealt with.
+ */
+export async function changeShift(form: FormData) {
+  const back = rotaPath(form);
+  const input = parseForm(
+    z.object({
+      club: fields.slug,
+      shift_id: fields.uuid,
+      scope: z.enum(['one', 'future']),
+      intent: z.enum(['save', 'remove']),
+      person_id: fields.uuid.optional(),
+      starts_at: time,
+      ends_at: time,
+      label: z.string().min(1).max(80),
+      note: z.string().max(500).optional(),
+    }),
+    form,
+  );
+  if (typeof input === 'string') backWith(back, 'error', input);
+  const { supabase } = await requireOperations(input.club);
+  const { data, error } = await supabase.rpc('change_shift', {
+    p_shift: input.shift_id, p_scope: input.scope, p_cancel: input.intent === 'remove',
+    p_person: input.person_id ?? null, p_starts: input.starts_at, p_ends: input.ends_at, p_label: input.label, p_note: input.note ?? '',
+  });
+  if (error) backWith(back, 'error', friendlyError(error));
+  revalidatePath(back.replace(/\?.*$/, ''));
+  const count = Number(data ?? 0);
+  const many = `${count} session${count === 1 ? '' : 's'}`;
+  backWith(back, 'notice', input.intent === 'remove' ? `${many} removed from the rota.` : `${many} updated.`);
 }
