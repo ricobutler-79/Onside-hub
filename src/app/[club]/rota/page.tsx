@@ -352,7 +352,7 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
                       {open > 0 && <span className="rb-alert">{open} to cover</span>}
                     </th>
                     {dayBands.map((b) => (
-                      <td key={b}>
+                      <td key={b} className={`is-${b}`}>
                         {byTime(own.filter((s) => bandOf(s) === b)).map(([time, list]) => (
                           <div key={time} className="rg-slot">
                             <span className="rg-time">{time}</span>
