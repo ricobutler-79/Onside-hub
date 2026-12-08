@@ -1,5 +1,5 @@
 // Read-only view of an application form, for staff and for applicants after submitting.
-import { findGaps, type ApplicationAnswers } from '@/lib/application-form';
+import { findGaps, historyKindLabels, refereeKindLabels, type ApplicationAnswers, type HistoryKind, type RefereeKind } from '@/lib/application-form';
 import { formatDate } from '@/lib/labels';
 
 const yesNo = (v?: string) => (v === 'yes' ? 'Yes' : v === 'no' ? 'No' : '—');
@@ -32,12 +32,12 @@ export function ApplicationSummary({ answers }: { answers: ApplicationAnswers })
       </section>
 
       <section>
-        <h3>History</h3>
+        <h3>Experience</h3>
         {a.history?.length ? (
           <ul className="entries">
             {a.history.map((h, i) => (
               <li key={i}>
-                <strong>{h.role}</strong>, {h.organisation}
+                <strong>{h.role}</strong>, {h.organisation}{h.kind && h.kind in historyKindLabels ? <span className="entry-kind">{historyKindLabels[h.kind as HistoryKind]}</span> : null}
                 <small>
                   {monthLabel(h.from)} – {h.current ? 'now' : monthLabel(h.to)}
                   {h.with_children && ' · worked with children'}
@@ -65,7 +65,7 @@ export function ApplicationSummary({ answers }: { answers: ApplicationAnswers })
             {a.qualifications.map((q, i) => (
               <li key={i}>
                 <strong>{q.title}</strong>
-                <small>{[q.provider, monthLabel(q.achieved)].filter(Boolean).join(' · ')}</small>
+                <small>{[q.level, q.provider, monthLabel(q.achieved)].filter(Boolean).join(' · ')}</small>
               </li>
             ))}
           </ul>
@@ -79,7 +79,7 @@ export function ApplicationSummary({ answers }: { answers: ApplicationAnswers })
         <ul className="entries">
           {(a.referees ?? []).filter((r) => r.name).map((r, i) => (
             <li key={i}>
-              <strong>{r.name}</strong>, {r.relationship || 'relationship not given'}
+              <strong>{r.name}</strong>, {r.relationship || 'relationship not given'}{r.kind && r.kind in refereeKindLabels ? <span className="entry-kind">{refereeKindLabels[r.kind as RefereeKind]}</span> : null}
               <small>
                 {[r.organisation, r.email].filter(Boolean).join(' · ')}
                 {r.contact_before_offer === 'no' && ' · contact only after an offer'}

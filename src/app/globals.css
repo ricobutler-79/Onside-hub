@@ -2114,6 +2114,78 @@ button[aria-busy='true'] { opacity: 0.7; cursor: progress; }
 .ref-ratings dd.is-excellent, .ref-ratings dd.is-good { color: var(--good); }
 .reference-response dd.is-flag { color: var(--bad); font-weight: 700; }
 
+/* 11p. The candidate's application form: compact, in Onside colours. Numbered sections with a
+        red rule, fields three or more to a row on a wide screen and stacked on a phone, and
+        "+ Add another" rows that open without any script. --------------------------------- */
+.af { display: grid; gap: 14px; }
+.af-nav { position: sticky; top: 0; z-index: 5; display: flex; gap: 6px; margin: 0 -4px; padding: 8px 4px; overflow-x: auto; scrollbar-width: none; background: var(--canvas); }
+.af-nav a { display: inline-flex; flex: none; align-items: center; gap: 7px; padding: 5px 12px 5px 5px; border-radius: 999px; background: var(--white); border: 1px solid var(--line); color: var(--ink); font-size: 13px; font-weight: 600; text-decoration: none; }
+.af-nav a span { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--charcoal); color: var(--white); font-size: 12px; }
+.af-nav a:hover { border-color: var(--red); }
+.af-nav a:hover span { background: var(--red); }
+.af-section { display: grid; gap: 12px; min-width: 0; margin: 0; padding: 0 18px 18px; background: var(--white); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 6px 20px #22262f0d; scroll-margin-top: 60px; }
+.af-section > legend { display: flex; float: left; align-items: center; gap: 10px; width: calc(100% + 36px); margin: 0 -18px 2px; padding: 12px 18px; border-radius: 15px 15px 0 0; background: var(--charcoal); border-bottom: 3px solid var(--red); color: var(--white); font-family: var(--display); font-weight: 600; font-size: 20px; }
+.af-section > legend + * { clear: both; }
+.af-step { display: grid; flex: none; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--red); color: var(--white); font-family: Roboto, Arial, sans-serif; font-size: 14px; font-weight: 700; }
+.af-intro { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.45; }
+.af-grid { display: grid; align-items: end; gap: 10px 12px; }
+.af-grid.is-two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.af-grid.is-three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.af-grid.is-history { grid-template-columns: 130px minmax(0, 1.3fr) minmax(0, 1.3fr) 150px 150px; }
+.af-grid.is-qual { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) 160px; }
+.af-grid.is-referee { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.af .field { gap: 4px; }
+.af .field > span { font-size: 13px; }
+.af .field input, .af .field select { min-height: 42px; }
+.af .field textarea { min-height: 150px; }
+.af-entry { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--line); border-left: 4px solid var(--red); border-radius: 10px; background: #fafbfc; }
+.af-ticks { display: flex; flex-wrap: wrap; gap: 6px 18px; }
+/* Education has no "reason for leaving". Browsers without :has() just show the box. */
+.af-entry:has(select[name$='.kind'] option[value='education']:checked) .af-leaving { display: none; }
+.af-more { display: grid; gap: 10px; }
+.af-more > summary { display: inline-flex; align-items: center; gap: 6px; width: fit-content; min-height: 40px; padding: 6px 14px; border: 1px dashed var(--red); border-radius: 10px; color: var(--red); font-size: 14px; font-weight: 600; list-style: none; cursor: pointer; }
+.af-more > summary::-webkit-details-marker { display: none; }
+.af-more > summary:hover { background: #fcebef; }
+.af-more[open] > summary { display: none; }
+.af-more[open] > * + * { margin-top: 10px; }
+.af-days { display: grid; gap: 6px; }
+.af-days > span { font-size: 13px; font-weight: 500; }
+.af-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+.af-pills label { position: relative; cursor: pointer; }
+.af-pills input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.af-pills span { display: grid; place-items: center; min-width: 54px; min-height: 40px; padding: 6px 12px; border: 1px solid #c9ccd3; border-radius: 999px; background: var(--white); font-size: 14px; font-weight: 600; }
+.af-pills input:checked + span { border-color: var(--red); background: var(--red); color: var(--white); }
+.af-pills input:focus-visible + span { outline: 3px solid var(--focus, #2b5fb8); outline-offset: 2px; }
+.checkbox.af-agree { padding: 10px 12px; border-radius: 10px; background: var(--canvas); }
+.entry-kind { margin-left: 8px; padding: 1px 8px; border-radius: 999px; background: var(--neutral-bg); color: var(--neutral); font-size: 11.5px; font-weight: 600; }
+@media (max-width: 900px) {
+  .af-grid.is-history { grid-template-columns: 130px minmax(0, 1fr) minmax(0, 1fr); }
+}
+@media (max-width: 640px) {
+  .af-section { padding: 0 14px 14px; }
+  .af-section > legend { width: calc(100% + 28px); margin: 0 -14px 2px; padding: 11px 14px; font-size: 18px; }
+  .af-grid.is-three, .af-grid.is-referee, .af-grid.is-two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .af-grid.is-three > :first-child:nth-last-child(3), .af-grid.is-two > :only-child { grid-column: 1 / -1; }
+  /* Experience on a phone: type beside the job title, the employer on its own line, then dates. */
+  .af-grid.is-history { grid-template-columns: 120px minmax(0, 1fr); }
+  .af-grid.is-history > :nth-child(1) { order: 1; }
+  .af-grid.is-history > :nth-child(3) { order: 2; }
+  .af-grid.is-history > :nth-child(2) { order: 3; grid-column: 1 / -1; }
+  .af-grid.is-history > :nth-child(4) { order: 4; }
+  .af-grid.is-history > :nth-child(5) { order: 5; }
+  .af-grid.is-history:has(> :nth-child(5)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .af-grid.is-qual { grid-template-columns: minmax(0, 1fr) 120px; }
+  .af-grid.is-qual > :first-child { grid-column: 1 / -1; }
+  /* Referee on a phone: who they are, name beside workplace, email on its own line. */
+  .af-grid.is-referee > :nth-child(1) { order: 1; grid-column: 1 / -1; }
+  .af-grid.is-referee > :nth-child(2) { order: 2; }
+  .af-grid.is-referee > :nth-child(4) { order: 3; }
+  .af-grid.is-referee > :nth-child(3) { order: 4; grid-column: 1 / -1; }
+  .af-grid.is-referee > :nth-child(5) { order: 5; }
+  .af-grid.is-referee > :nth-child(6) { order: 6; }
+  .af-grid.is-two > * { grid-column: 1 / -1; }
+}
+
 /* Changing a shift: a sheet over the page (a link behind it closes it; no script needed). */
 .rb-modal { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 14px; overflow-y: auto; }
 .rb-modal-back { position: fixed; inset: 0; background: #1b1c20a6; backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); }

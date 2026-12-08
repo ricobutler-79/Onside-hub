@@ -1,7 +1,7 @@
 // Run with: npm run test:unit
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { findGaps, parseApplicationForm, submitProblems, type HistoryEntry } from './application-form.ts';
+import { findGaps, parseApplicationForm, sortHistory, submitProblems, type HistoryEntry } from './application-form.ts';
 
 const today = new Date(Date.UTC(2026, 11, 6));
 const job = (from: string, to: string, current = false): HistoryEntry => ({
@@ -50,4 +50,29 @@ test('submitting lists what is missing, including unexplained gaps', () => {
   assert.ok(problems.includes('Your address'));
   assert.ok(problems.includes('Your agreement to us contacting your referees'));
   assert.ok(!submitProblems({ ...answers, referees_consent: true }, today).includes('Your agreement to us contacting your referees'));
+});
+
+test('experience is put in date order, most recent first, with its type', () => {
+  const form = new FormData();
+  form.set('history.0.kind', 'education'); form.set('history.0.organisation', 'College'); form.set('history.0.role', 'BTEC Sport');
+  form.set('history.0.from', '2020-09'); form.set('history.0.to', '2022-07');
+  form.set('history.1.kind', 'job'); form.set('history.1.organisation', 'Club'); form.set('history.1.role', 'Coach');
+  form.set('history.1.from', '2024-01'); form.set('history.1.current', 'on');
+  form.set('history.2.kind', 'nonsense'); form.set('history.2.organisation', 'Cafe'); form.set('history.2.role', 'Barista');
+  form.set('history.2.from', '2022-08'); form.set('history.2.to', '2023-12');
+  const history = parseApplicationForm(form).history ?? [];
+  assert.deepEqual(history.map((h) => h.organisation), ['Club', 'Cafe', 'College']);
+  assert.deepEqual(history.map((h) => h.kind), ['job', 'job', 'education']);
+  assert.deepEqual(sortHistory([{ ...history[2]!, from: '', to: '' }, history[1]!]).map((h) => h.organisation), ['Cafe', 'College']);
+});
+
+test('referees carry their type and qualifications their level', () => {
+  const form = new FormData();
+  form.set('referees.0.kind', 'teacher'); form.set('referees.0.name', 'Ms Teacher'); form.set('referees.0.email', 'T@School.test');
+  form.set('qualifications.0.title', 'FA Level 1'); form.set('qualifications.0.level', 'Pass');
+  const answers = parseApplicationForm(form);
+  assert.equal(answers.referees?.[0]?.kind, 'teacher');
+  assert.equal(answers.referees?.[1]?.kind, 'employer');
+  assert.equal(answers.referees?.[0]?.email, 't@school.test');
+  assert.equal(answers.qualifications?.[0]?.level, 'Pass');
 });
