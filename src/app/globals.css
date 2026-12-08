@@ -1869,6 +1869,73 @@ a.rb-chip.is-on:hover { border-color: var(--band, var(--good)); background: var(
   .rb-modal > section { width: 100%; border-radius: 18px 18px 0 0; }
 }
 
+/* 11h. Pulse numbers: a roomy heading, one bar of controls, then big clear figures.
+        Session bands are filled (charcoal, then the Pulse green); today's column is picked out. */
+.pn-head { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 10px 16px; margin-bottom: 14px; }
+.pn-eyebrow { color: var(--accent-deep); font-size: 12px; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase; }
+.pn-head h1 { margin: 2px 0 0; font-family: var(--display); font-weight: 600; font-size: clamp(28px, 4vw, 38px); line-height: 1.05; letter-spacing: -0.3px; }
+.pn-head p { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
+.pn-bar { display: flex; align-items: stretch; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
+.pn-bar .chips { align-self: center; margin: 0; }
+.pn-week, .pn-pick { display: inline-flex; align-items: center; min-height: 48px; background: var(--white); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 2px 8px #22262f0a; }
+.pn-week a { display: inline-flex; align-items: center; justify-content: center; align-self: stretch; width: 44px; border-radius: 11px; color: var(--muted); }
+.pn-week a:hover { background: var(--accent-soft); color: var(--accent-deep); }
+.pn-week span { display: inline-flex; align-items: center; gap: 8px; padding: 0 12px; font-family: var(--display); font-weight: 600; font-size: 17px; white-space: nowrap; }
+.pn-week span svg, .pn-pick > svg:first-child { color: var(--accent); }
+.pn-pick { position: relative; flex: 0 1 300px; min-width: 200px; padding-left: 14px; }
+.pn-pick select { flex: 1; min-width: 0; min-height: 46px; margin: 0; padding: 0 36px 0 10px; border: 0; background: none; color: var(--ink); font-family: var(--display); font-weight: 600; font-size: 17px; appearance: none; -webkit-appearance: none; text-overflow: ellipsis; }
+.pn-pick > svg:last-child { position: absolute; right: 12px; color: var(--muted); pointer-events: none; }
+.pn-pick:hover, .pn-week:hover { border-color: var(--accent); }
+.pn-stats .stat { border-top: 3px solid var(--accent); border-radius: 12px; }
+.pn-stats .stat strong { font-family: var(--display); font-weight: 600; font-size: 30px; letter-spacing: -0.2px; }
+.pn-card { margin-bottom: 16px; overflow: hidden; background: var(--white); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 3px 12px #22262f0d; }
+.pn-card > header { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; padding: 16px 20px; box-shadow: inset 5px 0 0 var(--accent); }
+.pn-card > header h2 { margin: 0; font-family: var(--display); font-weight: 600; font-size: 22px; }
+.pn-card > header span { color: var(--muted); font-size: 13px; }
+.pn-grid { width: 100%; min-width: 640px; border-collapse: separate; border-spacing: 0; }
+.pn-grid th, .pn-grid td { padding: 12px 10px; border-top: 1px solid var(--line); text-align: center; vertical-align: middle; }
+.pn-grid tr > :first-child { padding-left: 20px; text-align: left; }
+.pn-grid tr > :last-child { padding-right: 20px; }
+.pn-grid thead th { padding: 12px 10px; background: #f1f2f4; border-top: 0; color: var(--ink); font-size: 14px; font-weight: 600; white-space: nowrap; }
+.pn-grid thead th small { display: block; font-size: 12px; font-weight: 600; }
+.pn-grid thead th.is-today { background: var(--accent); color: var(--white); }
+.pn-grid tbody th { font-size: 15px; font-weight: 500; }
+.pn-grid tbody th a { color: var(--ink); font-family: var(--display); font-weight: 600; font-size: 17px; text-decoration: none; }
+.pn-grid tbody th a:hover { color: var(--accent-deep); text-decoration: underline; }
+.pn-grid td { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pn-grid td strong { font-family: var(--display); font-weight: 600; font-size: 24px; line-height: 1; }
+.pn-grid td small { margin-left: 2px; color: var(--muted); font-size: 12px; }
+.pn-grid td:last-child, .pn-sites td { color: var(--ink); font-size: 14px; }
+.pn-grid td.is-today { background: color-mix(in srgb, var(--accent-soft) 70%, var(--white)); box-shadow: inset 1px 0 0 #00000014, inset -1px 0 0 #00000014; }
+.pn-grid td.is-full strong { display: inline-block; min-width: 40px; padding: 4px 8px; border-radius: 8px; background: var(--red); color: var(--white); }
+.pn-grid tbody tr:not(.pn-band):hover > * { background: #fafafb; }
+.pn-grid tbody tr:not(.pn-band):hover > td.is-today { background: var(--accent-soft); }
+.pn-none { color: #b3b6bd; font-size: 18px; }
+.pn-closed { color: var(--muted); font-size: 12px; font-weight: 600; }
+.pn-band > * { border-top: 0; background: var(--charcoal); color: var(--white); }
+.pn-band th { font-family: var(--display); font-weight: 600 !important; font-size: 17px !important; }
+.pn-band td strong { font-size: 26px; }
+.pn-band td small, .pn-band .pn-none, .pn-band .pn-closed { color: #ffffffb3; }
+.pn-band td:last-child { color: var(--white); font-weight: 600; }
+.pn-band.is-after > * { background: var(--accent); }
+.pn-band.is-late > * { background: var(--accent-deep); }
+.pn-band > td.is-today { background: color-mix(in srgb, var(--charcoal) 86%, var(--white)); }
+.pn-band.is-after > td.is-today { background: color-mix(in srgb, var(--accent) 84%, var(--white)); }
+.pn-band.is-late > td.is-today { background: color-mix(in srgb, var(--accent-deep) 84%, var(--white)); }
+.pn-band td.is-full strong { background: var(--white); color: var(--red); }
+.pn-occ { display: inline-flex; align-items: center; gap: 8px; }
+.pn-occ strong { font-size: 18px !important; }
+.pn-note { display: flex; align-items: center; gap: 8px; margin: 0; padding: 10px 20px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+.pn-full-key { width: 14px; height: 14px; border-radius: 4px; background: var(--red); }
+@media (max-width: 640px) {
+  .pn-head .button { width: 100%; }
+  .pn-week { flex: 1; justify-content: space-between; }
+  .pn-pick { flex: 1 1 100%; }
+  .pn-grid th, .pn-grid td { padding: 10px 6px; }
+  .pn-grid tr > :first-child { padding-left: 14px; }
+  .pn-grid td strong { font-size: 20px; }
+}
+
 /* 12a. A group's own page (Your team, Operations, Finance): big tiles to choose from -------- */
 .group-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); gap: 14px; margin: 0; padding: 0; list-style: none; }
 .group-tile {
