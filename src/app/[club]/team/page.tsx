@@ -17,6 +17,7 @@ import {
   removeMember,
   resetTwoStep,
   setAccess,
+  setTrainingContact,
 } from './actions';
 
 export const metadata = { title: 'Team & access' };
@@ -44,6 +45,7 @@ const TABS = [
   { key: 'team', label: 'Team' },
   { key: 'invite', label: 'Invite someone' },
   { key: 'checks', label: 'Background checks' },
+  { key: 'training', label: 'Training contact' },
   { key: 'roles', label: 'What each role can do' },
 ] as const;
 type Tab = (typeof TABS)[number]['key'];
@@ -54,10 +56,12 @@ export default async function TeamPage({ params, searchParams }: PageProps<{ clu
   const { supabase, club, role, email, userId, finance, operations } = await requireMember(slug, ['owner']);
 
   // Both lookups at once rather than one after the other.
-  const [{ data }, { data: zincRow }] = await Promise.all([
+  const [{ data }, { data: zincRow }, { data: orgRow }] = await Promise.all([
     supabase.rpc('team_members', { p_org: club.id }),
     supabase.from('zinc_connections').select('package_id, package_name, connected_at').eq('org_id', club.id).maybeSingle(),
+    supabase.from('organisations').select('training_contact_name, training_contact_email').eq('id', club.id).maybeSingle(),
   ]);
+  const trainingContact = orgRow as { training_contact_name: string | null; training_contact_email: string | null } | null;
   // Most access first, then by email, so the people who can see the most are at the top.
   const order: Role[] = ['owner', 'hr_manager', 'recruiter', 'staff'];
   const members = ((data ?? []) as Member[]).sort(
@@ -306,6 +310,26 @@ export default async function TeamPage({ params, searchParams }: PageProps<{ clu
               </>
             )}
           </div>
+        </Panel>
+      )}
+
+      {tab === 'training' && (
+        <Panel
+          title="Training contact"
+          description="When HR accepts an application form, the hub emails this person the candidate’s name and email, asking them to set the candidate up on SSCPD Training for KCSIE and Allergies and Anaphylaxis."
+        >
+          <form className="form panel-body" action={setTrainingContact}>
+            {hidden}
+            <div className="form-row">
+              <Field label="Name">
+                <input name="name" maxLength={120} defaultValue={trainingContact?.training_contact_name ?? ''} placeholder="e.g. Sam Example" />
+              </Field>
+              <Field label="Email" hint="Leave both empty to stop these emails.">
+                <input name="email" type="email" maxLength={254} defaultValue={trainingContact?.training_contact_email ?? ''} placeholder="name@example.com" />
+              </Field>
+            </div>
+            <SubmitButton className="button accent small" pendingText="Saving…">Save training contact</SubmitButton>
+          </form>
         </Panel>
       )}
 

@@ -269,11 +269,34 @@ select tests.equals($$ select count(*) from public.document_opens $$, 0, 'other 
 
 -- ------------------------------------------------------ approval end-to-end ----
 select tests.login(:hr);
--- Only identity, right to work and DBS are needed; the barred list counts once the DBS is verified.
+-- Identity, right to work and DBS are needed (the barred list counts once the DBS is verified),
+-- plus KCSIE in the last 12 months and allergies and anaphylaxis training in date.
 update public.checks set status = 'verified', checked_on = current_date
   where person_id = (select person from ids) and type in ('identity', 'right_to_work', 'dbs') and status <> 'verified';
+delete from public.qualifications where person_id = (select person from ids);
+select tests.equals($$ select cardinality(public.start_blockers((select application from ids))) $$, 2,
+  'with the three checks verified, the two training courses still block the start');
+select tests.fails($$ select public.approve_start((select application from ids)) $$, 'Training: KCSIE');
+insert into public.qualifications (org_id, person_id, title, completed_on)
+  select org_a, person, 'KCSIE Part 1', current_date - 400 from ids;
+insert into public.qualifications (org_id, person_id, category, title, completed_on, expires_on)
+  select org_a, person, 'Allergy & anaphylaxis', 'EpiPen awareness', current_date - 800, current_date - 70 from ids;
+select tests.equals($$ select cardinality(public.start_blockers((select application from ids))) $$, 2,
+  'KCSIE older than a year and expired allergies training don''t count');
+insert into public.passport_exemptions (org_id, person_id, item, reason)
+  select org_a, person, item, 'Test: not required' from ids, unnest(array['safeguarding', 'allergy']) item;
+select tests.equals($$ select cardinality(public.start_blockers((select application from ids))) $$, 2,
+  'marking training not required on the passport doesn''t waive it for starting');
+delete from public.passport_exemptions where person_id = (select person from ids);
+insert into public.qualifications (org_id, person_id, title, completed_on)
+  select org_a, person, 'Keeping Children Safe in Education 2026', current_date - 30 from ids;
+select tests.equals($$ select cardinality(public.start_blockers((select application from ids))) $$, 1,
+  'a KCSIE course from the last 12 months counts');
+insert into public.qualifications (org_id, person_id, category, title, completed_on, expires_on)
+  select org_a, person, 'Allergy & anaphylaxis', 'Allergies and anaphylaxis', current_date - 10, current_date + 355 from ids;
 select tests.equals($$ select cardinality(public.start_blockers((select application from ids))) $$, 0,
-  'ID, right to work and DBS are enough to start, with steps and references still open');
+  'checks and both courses are enough to start, with steps and references still open');
+select tests.fails($$ select app.start_training_missing((select person from ids)) $$, 'permission denied');
 update public.referee_requests set status = 'verified', review_notes = 'Confirmed by phone';
 update public.application_tasks set status = 'done', result = case when decision then 'pass'::public.task_result else 'pending' end
   where application_id = (select application from ids);
@@ -1350,6 +1373,52 @@ select tests.fails($$ insert into public.applicant_nudges (org_id, application_i
 select tests.login(:applicant, 'aal1');
 select tests.equals($$ select count(*) from public.documents where review_status = 'returned' and review_note is not null $$, 1,
   'the applicant sees why a file was sent back');
+reset role;
+
+-- ---------------------------------------------------------------------------
+-- Training set-up requests (the email to whoever enrols new starters on the training portal)
+-- ---------------------------------------------------------------------------
+reset role;
+set local role authenticated;
+select tests.login(:hr);
+select tests.equals($$ with u as (update public.organisations set training_contact_email = 'x@club-a.test' returning 1) select count(*) from u $$, 0,
+  'only the owner can set the training contact');
+select tests.login(:owner);
+update public.organisations set training_contact_name = 'Training Lead', training_contact_email = 'training@club-a.test' where id = (select org_a from ids);
+select tests.fails($$ update public.organisations set training_contact_email = 'not an email' where id = (select org_a from ids) $$, 'violates check constraint');
+select tests.login(:recr);
+insert into public.training_requests (org_id, application_id, sent_to) select org_a, application, 'training@club-a.test' from ids;
+select tests.equals($$ select count(*) from public.training_requests where sent_by = auth.uid() $$, 1, 'recruiters can record a training request');
+select tests.fails($$ update public.training_requests set sent_to = 'other@club-a.test' $$, 'permission denied');
+select tests.fails($$ delete from public.training_requests $$, 'permission denied');
+select tests.login(:staff, 'aal1');
+select tests.equals($$ select count(*) from public.training_requests $$, 0, 'staff can''t see training requests');
+select tests.fails($$ insert into public.training_requests (org_id, application_id, sent_to) select org_a, application, 'x@club-a.test' from ids $$, 'row-level security');
+select tests.login(:applicant, 'aal1');
+select tests.equals($$ select count(*) from public.training_requests $$, 0, 'applicants can''t see training requests');
+select tests.login(:outsider);
+select tests.equals($$ select count(*) from public.training_requests $$, 0, 'other clubs can''t see training requests');
+reset role;
+
+-- ---------------------------------------------------------------------------
+-- Daily recruitment update: the data behind it is for the server only
+-- ---------------------------------------------------------------------------
+reset role;
+set local role authenticated;
+select tests.login(:owner);
+select tests.fails($$ select * from public.recruitment_digest() $$, 'permission denied');
+select tests.fails($$ select * from app.journey((select org_a from ids)) $$, 'permission denied');
+select tests.login(:recr);
+select tests.equals($$ select count(*) from ids, public.recruitment_journey(org_a) $$, (select count(*) from public.applications where outcome in ('active', 'hired')),
+  'recruiters still read the journey through its guarded function');
+select tests.login(:outsider);
+select tests.equals($$ select count(*) from ids, public.recruitment_journey(org_a) $$, 0, 'other clubs still can''t read the journey');
+reset role;
+set local role service_role;
+select set_config('request.jwt.claims', '{"role":"service_role"}', true);
+select tests.equals($$ select count(*) from public.recruitment_digest() d where 'hr@club-a.test' = any(d.recipients) and not ('owner@club-a.test' = any(d.recipients)) $$,
+  (select count(*) from public.applications a join ids on a.org_id = ids.org_a where a.outcome = 'active'),
+  'the update goes to HR and recruiters, not the owner, when a club has them');
 reset role;
 
 \o

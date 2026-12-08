@@ -9,6 +9,7 @@ import { ADMIN_ROLES, requireMember } from '@/lib/auth';
 import { backWith, fields, friendlyError, parseForm, pathFrom } from '@/lib/actions';
 import { linkApplicantLogin, sendApplicantInvite, sendApplicantLink, sendApplicantReminder } from '@/lib/applicant-login';
 import { canNudge, isStuck, nextMove, type JourneyRow } from '@/lib/journey';
+import { sendTrainingRequest } from '@/lib/training-request';
 import type { ApplicationAnswers } from '@/lib/application-form';
 import { env } from '@/lib/env';
 
@@ -159,10 +160,20 @@ export async function reviewApplicationForm(form: FormData) {
     );
   }
 
+  // Ask the training contact to set them up on the training portal. Never holds up the accept.
+  let training = '';
+  try {
+    const { result, contactName } = await sendTrainingRequest(supabase, club, input.application_id);
+    if (result === 'sent') training = ` ${contactName ?? 'The training contact'} has been emailed to set them up on SSCPD.`;
+    else if (result === 'failed') training = ' The SSCPD set-up email didn’t send; use “Send again” below.';
+  } catch {
+    training = ' The SSCPD set-up email didn’t send; use “Send again” below.';
+  }
+
   revalidatePath(back);
-  backWith(back, 'notice', referees.length && !count
+  backWith(back, 'notice', (referees.length && !count
     ? 'Application accepted. Their referees have been added — send the requests when you’re ready.'
-    : 'Application accepted.');
+    : 'Application accepted.') + training);
 }
 
 /** HR's decision on a file the applicant sent: accept it, or send it back saying what's needed. */
@@ -247,4 +258,25 @@ export async function nudgeApplicants(form: FormData) {
   backWith(back, sent ? 'notice' : 'error', sent
     ? `${sent} reminder${sent === 1 ? '' : 's'} sent.`
     : 'The reminder couldn’t be sent. Check the email settings and try again.');
+}
+
+/** Email the training contact (again) to set this candidate up on the training portal. */
+export async function requestTraining(form: FormData) {
+  const back = applicationPath(form);
+  const input = parseForm(z.object({ club: fields.slug, application_id: fields.uuid }), form);
+  if (typeof input === 'string') backWith(back, 'error', input);
+
+  const { supabase, club } = await requireMember(input.club, ADMIN_ROLES);
+  let outcome: Awaited<ReturnType<typeof sendTrainingRequest>>;
+  try {
+    outcome = await sendTrainingRequest(supabase, club, input.application_id);
+  } catch {
+    backWith(back, 'error', 'The email couldn’t be sent. Please try again.');
+  }
+  revalidatePath(back);
+  const who = outcome.contactName ?? 'The training contact';
+  if (outcome.result === 'sent') backWith(back, 'notice', `${who} has been emailed to set them up on SSCPD.`);
+  if (outcome.result === 'no-contact') backWith(back, 'error', 'No training contact is set. The owner can add one under Settings → Team & access → Training contact.');
+  if (outcome.result === 'no-candidate-email') backWith(back, 'error', 'This applicant has no email address on their record, so there is nothing to send.');
+  backWith(back, 'error', 'The email couldn’t be sent. Check the hub’s email settings and try again.');
 }

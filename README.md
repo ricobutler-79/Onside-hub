@@ -198,7 +198,7 @@ Not carried over from v1: QuickBooks payroll comparison, rota emails to staff, a
 
 - **Staff ID:** in the Onside portal, *Your Onside ID* shows the member of staff's photo, name, role, club and
   whether they are **cleared to work with children**, with a ticking clock so a screenshot can't pass for it.
-  Cleared means active with ID, right to work and DBS verified: the same rule as starting work
+  Cleared means active with ID, right to work and DBS verified: the same checks as starting work (starting also needs KCSIE and allergies training in date)
   (`app.is_cleared()`, worked out every time the card opens).
 - **Photos:** HR add a photo on the person's record (Overview → Details). Private `staff-photos` bucket.
 - **School checks:** *People → School ID checks* (HR). Add a school to get its passcode (shown once), switch

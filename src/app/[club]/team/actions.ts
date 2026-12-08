@@ -15,7 +15,7 @@ const role = z.enum(['owner', 'hr_manager', 'recruiter', 'staff']);
 const teamPath = (form: FormData) => {
   const path = pathFrom(form, (club) => `/${club}/team`);
   const tab = String(form.get('tab') ?? '');
-  return path !== '/' && /^(invite|checks)$/.test(tab) ? `${path}?tab=${tab}` : path;
+  return path !== '/' && /^(invite|checks|training)$/.test(tab) ? `${path}?tab=${tab}` : path;
 };
 
 export async function inviteMember(form: FormData) {
@@ -227,4 +227,28 @@ export async function setAccess(form: FormData) {
   revalidatePath(back.replace(/\?.*$/, ''));
   const label = input.area === 'finance' ? 'Finance' : 'Operations';
   backWith(back, 'notice', input.allowed === 'true' ? `${label} access given.` : `${label} access removed.`);
+}
+
+/** Who the hub emails to set new starters up on the training portal. Empty switches it off. */
+export async function setTrainingContact(form: FormData) {
+  const back = teamPath(form);
+  const input = parseForm(
+    z.object({
+      club: fields.slug,
+      name: z.string().max(120).optional(),
+      email: z.email().max(254).optional(),
+    }),
+    form,
+  );
+  if (typeof input === 'string') backWith(back, 'error', 'Enter a valid email address for the training contact.');
+
+  const { supabase, club } = await requireMember(input.club, OWNER);
+  const email = input.email ? input.email.toLowerCase() : null;
+  const { error } = await supabase
+    .from('organisations')
+    .update({ training_contact_name: email ? (input.name || null) : null, training_contact_email: email })
+    .eq('id', club.id);
+  if (error) backWith(back, 'error', friendlyError(error));
+  revalidatePath(back.replace(/\?.*$/, ''));
+  backWith(back, 'notice', email ? 'Training contact saved.' : 'Training contact removed. No set-up emails will be sent.');
 }

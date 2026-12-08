@@ -31,6 +31,7 @@ import {
 } from '../actions';
 import { ApplicationFormPanel, type ApplicationFormRow } from './application-form-panel';
 import { ApplicantFilesPanel } from './applicant-files-panel';
+import { requestTraining } from '../applicant-actions';
 import type { ApplicantFile } from '@/lib/applicant-files';
 
 export const metadata = { title: 'Application' };
@@ -85,6 +86,17 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
     .eq('from_applicant', true)
     .order('uploaded_at', { ascending: false });
   const applicantFiles = (fileRows ?? []) as ApplicantFile[];
+
+  // Training portal set-up: who gets asked, and when they were last asked about this person.
+  const [{ data: orgRow }, { data: trainingRows }] = await Promise.all([
+    supabase.from('organisations').select('training_contact_name, training_contact_email').eq('id', club.id).maybeSingle(),
+    supabase.from('training_requests').select('sent_at, sent_to').eq('org_id', club.id).eq('application_id', applicationId)
+      .order('sent_at', { ascending: false }).limit(1),
+  ]);
+  const trainingContact = (orgRow?.training_contact_email as string | null)
+    ? { name: ((orgRow?.training_contact_name as string | null) ?? 'the training contact'), email: orgRow?.training_contact_email as string }
+    : null;
+  const trainingAsked = ((trainingRows ?? []) as { sent_at: string; sent_to: string }[])[0] ?? null;
 
   const cookieStore = await cookies();
   const freshLinks = referees
@@ -228,7 +240,7 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
 
       <div className="grid-sidebar">
         <div>
-          <Panel title="Recruitment steps" description="The main steps, with the current stage open. Starting needs only ID, right to work and DBS.">
+          <Panel title="Recruitment steps" description="The main steps, with the current stage open. Starting needs ID, right to work and DBS verified, plus KCSIE and allergies training in date.">
             {stageInfo.map((s) => (
               <details
                 className={`stage ${s.complete ? 'is-done' : s.stage === current ? 'is-current' : ''}`}
@@ -366,7 +378,7 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
                   )}
                   {blockers.length > 0 ? (
                     <>
-                      <p className="muted small">Needed before this person can start (ID, right to work, DBS):</p>
+                      <p className="muted small">Needed before this person can start (ID, right to work, DBS, KCSIE in the last 12 months, allergies and anaphylaxis):</p>
                       <ul className="blockers small">
                         {blockers.map((b) => <li key={b}>{b}</li>)}
                       </ul>
@@ -403,6 +415,30 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
               hr={hr}
             />
           )}
+
+          <Panel title="Training set-up (SSCPD)" description="KCSIE and Allergies and Anaphylaxis, needed before they can start.">
+            <div className="panel-body">
+              {trainingAsked ? (
+                <p className="flash notice">
+                  <CircleCheck size={18} aria-hidden="true" /> {trainingContact?.name ?? trainingAsked.sent_to} was emailed on {formatDate(trainingAsked.sent_at)}.
+                </p>
+              ) : (
+                <p className="small muted">
+                  {trainingContact
+                    ? `${trainingContact.name} is emailed automatically when you accept the application form.`
+                    : 'No training contact is set yet. The owner can add one under Settings → Team & access → Training contact.'}
+                </p>
+              )}
+              {trainingContact && (
+                <form className="spaced-top" action={requestTraining}>
+                  {hidden}
+                  <button className="button secondary small" type="submit">
+                    <Send size={14} aria-hidden="true" /> {trainingAsked ? 'Send again' : `Email ${trainingContact.name.split(' ')[0]} now`}
+                  </button>
+                </form>
+              )}
+            </div>
+          </Panel>
 
           <Panel title="Stage and outcome">
             <form className="form panel-body" action={updateApplication}>

@@ -12,6 +12,8 @@ import { env } from '@/lib/env';
  *    applicant's login and linking it to their person record;
  *  - team code sign-in (src/lib/team-login.ts): asking team_sign_in_method() whether an
  *    email may be sent a one-time code (staff role only), before anyone is signed in;
+ *  - the daily recruitment update (src/app/api/cron/recruitment-digest): reading
+ *    recruitment_digest(), a server-only function, from the scheduled job;
  *  - the OnsideID school check (src/app/check/[club]/actions.ts): downloading
  *    the one staff photo that check_staff_id() has just returned for a
  *    correct passcode and DBS number. Nothing else.

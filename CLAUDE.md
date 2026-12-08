@@ -22,7 +22,7 @@ Read README.md (structure, conventions) and SECURITY.md (model, rules) before ch
   policies using `app.is_owner/is_hr/is_recruiter/has_role`, `audit.record()` trigger,
   and assertions in `supabase/tests/security.test.sql`.
 - Data access only through `createClient()` from `src/lib/supabase/server.ts`.
-  `src/lib/supabase/admin.ts` bypasses RLS: invitations, two-step resets, Zinc, applicant sign-in, team code sign-in and the OnsideID
+  `src/lib/supabase/admin.ts` bypasses RLS: invitations, two-step resets, Zinc, applicant sign-in, team code sign-in, the daily recruitment update and the OnsideID
   school-check photo only (see its comment).
 - Zinc: results are written only via `apply_zinc_update()` after re-fetching from Zinc; never set a
   check to verified automatically from a Zinc result.
@@ -35,8 +35,11 @@ Read README.md (structure, conventions) and SECURITY.md (model, rules) before ch
   headings and buttons use `var(--display)`, Roboto Condensed semi-bold, normal capitalisation). Module colours come from
   `src/lib/themes.ts` and the `.t-*` classes: use `var(--accent)` etc., never hard-code a module's colour.
 - Wording for enum values lives in `src/lib/labels.ts`. UK English, plain language.
-- Starting work needs only the checks in `app.start_check()` (ID, right to work, DBS; barred list counts once DBS is
-  verified) — the owner's decision. Recruitment steps, references and declarations are tracked, not blocking.
+- Starting work needs the checks in `app.start_check()` (ID, right to work, DBS; barred list counts once DBS is
+  verified) and two courses from `app.start_training_missing()`: KCSIE completed in the last 12 months, and allergies
+  and anaphylaxis in date — the owner's decision. Passport "not required" marks don't waive them for starting. Its
+  matching must stay the same as `src/lib/compliance.ts`. The training rule is for new starters only: it is not part
+  of `app.is_cleared()`. Recruitment steps, references and declarations are tracked, not blocking.
 - Keep `labels.ts` `mandatoryChecks` / `restrictedDocuments` in sync with
   `app.mandatory_check()` / `app.restricted_document()`.
 - Applicant portal (`src/app/apply`): use `requireApplicant()`; applicants are aal1 users with no
@@ -48,6 +51,12 @@ Read README.md (structure, conventions) and SECURITY.md (model, rules) before ch
   qualification; keep `src/lib/applicant-files.ts` in sync) and never a DBS certificate. The database marks them
   (`from_applicant`, `review_status`); only `review_applicant_file()` changes a review, and accepting a file never
   verifies a check. Applicants get no read or delete on the storage bucket.
+- Training set-up email: accepting an application form emails the club's training contact
+  (`organisations.training_contact_*`, owner-set) via `src/lib/training-request.ts`, with only the candidate's
+  name, email and role; each send is recorded in `training_requests`. It must never block the accept.
+- Daily recruitment update: `vercel.json` calls `/api/cron/recruitment-digest` on weekday mornings with `CRON_SECRET`.
+  It reads only `recruitment_digest()` (service role only: names, dates, counts) and emails HR managers and
+  recruiters. Never add form, file, reference or check contents to it, and never log who it was sent to.
 - Contracts/e-signatures: never edit `document_templates` content or `signature_requests` rows; only the
   database functions `send_document`, `sign_document`, `decline_document` and `void_document` change them.
 - Franchise: pages use `requireFinance()`. Fees are calculated only in the `msf_lines` view; never compute or
@@ -66,7 +75,7 @@ Read README.md (structure, conventions) and SECURITY.md (model, rules) before ch
   add table write grants for them.
 - School contacts use the Onside portal (`requireApplicant()`) and must only ever see published statements.
 - Never log or print personal data. Never commit `.env*` files.
-- OnsideID: "cleared" is `app.is_cleared()` and must match `app.start_check()`. The school check
+- OnsideID: "cleared" is `app.is_cleared()` and must match `app.start_check()` (the three checks; not the start training). The school check
   (`src/app/check/[club]`) goes only through `check_staff_id()`; never show a school more than it returns.
   Staff photos are served through our own routes (`src/lib/photos.ts`), never by Supabase links (CSP).
 - The vault: restricted documents need a recent authenticator code (`app.recent_mfa()`, `VAULT_MINUTES` in
