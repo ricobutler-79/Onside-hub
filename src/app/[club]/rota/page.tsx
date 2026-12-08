@@ -170,19 +170,6 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
   };
   /** The kinds of shift in a list (wraparound, schools), for naming a session. */
   const streamsIn = (list: Shift[]) => [...new Set(list.map(kindOf))];
-  const bandHead = (b: Band, list: Shift[], aside?: string, named: Shift[] = list) => {
-    const Icon = BAND_ICON[b];
-    const open = list.filter(needsCover).length;
-    return (
-      <header className={`rb-band is-${b}`}>
-        <Icon size={15} aria-hidden="true" />
-        <strong>{bandLabel(b, streamsIn(named))}</strong>
-        {open > 0 && <span className="rb-alert">{open} need{open === 1 ? 's' : ''} cover</span>}
-        {aside && <span className="rb-band-kind">{aside}</span>}
-      </header>
-    );
-  };
-
   const daySites = sites.filter((site) => dayShifts.some((s) => s.site_id === site.id));
   const dayBands = BANDS.filter((b) => dayShifts.some((s) => bandOf(s) === b));
   // The week grid, one per site: a row for each session (time and name), a column for each day.
@@ -422,6 +409,103 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
         </div>
       )}
 
+
+      {/* Phones and upright tablets: each setting as a run of the day. The time is the anchor on
+          the left, a coloured rail ties a session's rows together, and names flow across. */}
+      <div className="rb-stack">
+      {tab === 'rota' && view === 'school' && daySites.map((site) => {
+        const own = dayShifts.filter((s) => s.site_id === site.id);
+        const open = own.filter(needsCover).length;
+        const review = own.filter((s) => stateOf(s) === 'unmatched').length;
+        const peopleOn = new Set(own.map((s) => s.person_id).filter(Boolean)).size;
+        const minutes = own.reduce((n, s) => n + minutesBetween(s.starts_at, s.ends_at) - s.break_minutes, 0);
+        return (
+          <details key={site.id} className="tl-card" open>
+            <summary>
+              <span className="tl-title">
+                <strong>{site.name}</strong>
+                <small>{peopleOn} staff, {own.length} shift{own.length === 1 ? '' : 's'}, {durationText(minutes)}</small>
+              </span>
+              {open > 0
+                ? <span className="rb-alert"><AlertTriangle size={12} aria-hidden="true" /> {open} to cover</span>
+                : <span className="tl-ok"><CircleCheck size={14} aria-hidden="true" /> Covered</span>}
+              <ChevronDown className="rb-chevron" size={18} aria-hidden="true" />
+            </summary>
+            {BANDS.filter((b) => own.some((s) => bandOf(s) === b)).map((b) => {
+              const inBand = own.filter((s) => bandOf(s) === b);
+              const Icon = BAND_ICON[b];
+              return (
+                <section key={b} className={`rb-block tl-session is-${b}`}>
+                  <header className="tl-row tl-head">
+                    <span className="tl-time" />
+                    <span className="tl-rail"><Icon size={13} aria-hidden="true" /></span>
+                    <span className="tl-label">
+                      <strong>{bandLabel(b, streamsIn(inBand))}</strong>
+                      <small>{inBand[0] ? KIND_LABEL[kindOf(inBand[0])] : ''}</small>
+                    </span>
+                  </header>
+                  {byTime(inBand).map(([time, list]) => (
+                    <div key={time} className="tl-row">
+                      <span className="tl-time"><b>{time.slice(0, 5)}</b><small>to {time.slice(6)}</small></span>
+                      <span className="tl-rail" />
+                      <div className="rb-people">{list.map(chip)}</div>
+                    </div>
+                  ))}
+                </section>
+              );
+            })}
+            <footer className="tl-foot">
+              <Link href={href({ tab: 'add', site: site.id })}><Plus size={14} aria-hidden="true" /> Add a shift</Link>
+              <Link href={href({ view: 'week', site: site.id })}><CalendarDays size={14} aria-hidden="true" /> See the week</Link>
+              {review > 0 && <Link href={href({ tab: 'link' })}>{review} name{review === 1 ? '' : 's'} to match</Link>}
+            </footer>
+          </details>
+        );
+      })}
+      </div>
+
+      {/* By session: the same run-of-the-day language turned round, a card per session in its
+          colour with each setting as a stretch of the rail. */}
+      {tab === 'rota' && view === 'session' && dayBands.map((b) => {
+        const inBand = dayShifts.filter((s) => bandOf(s) === b);
+        const open = inBand.filter(needsCover).length;
+        const inSites = sites.filter((site) => inBand.some((s) => s.site_id === site.id));
+        const Icon = BAND_ICON[b];
+        return (
+          <details key={b} className={`tl-card tl-band rb-block is-${b}`} open>
+            <summary>
+              <span className="tl-badge"><Icon size={17} aria-hidden="true" /></span>
+              <span className="tl-title">
+                <strong>{bandLabel(b, streamsIn(inBand))}</strong>
+                <small>{inSites.length} setting{inSites.length === 1 ? '' : 's'}, {inBand.length} shift{inBand.length === 1 ? '' : 's'}</small>
+              </span>
+              {open > 0
+                ? <span className="rb-alert"><AlertTriangle size={12} aria-hidden="true" /> {open} to cover</span>
+                : <span className="tl-ok"><CircleCheck size={14} aria-hidden="true" /> Covered</span>}
+              <ChevronDown className="rb-chevron" size={18} aria-hidden="true" />
+            </summary>
+            <div className="tl-sites">
+            {inSites.map((site) => (
+              <section key={site.id} className="tl-session">
+                <header className="tl-row tl-head">
+                  <span className="tl-time" />
+                  <span className="tl-rail"><School size={13} aria-hidden="true" /></span>
+                  <span className="tl-label"><strong>{site.name}</strong></span>
+                </header>
+                {byTime(inBand.filter((s) => s.site_id === site.id)).map(([time, list]) => (
+                  <div key={time} className="tl-row">
+                    <span className="tl-time"><b>{time.slice(0, 5)}</b><small>to {time.slice(6)}</small></span>
+                    <span className="tl-rail" />
+                    <div className="rb-people">{list.map(chip)}</div>
+                  </div>
+                ))}
+              </section>
+            ))}
+            </div>
+          </details>
+        );
+      })}
+
       {tab === 'rota' && view !== 'week' && dayShifts.length > 0 && (
         <p className="rb-key">
           <span className="rb-chip is-on"><strong>Working</strong></span>
@@ -431,63 +515,6 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
           <span className="rb-chip is-unmatched"><strong>Not matched</strong></span>
         </p>
       )}
-
-      {/* Phones: the same day stacked, a card per school. */}
-      <div className="rb-stack">
-      {tab === 'rota' && view === 'school' && daySites.map((site) => {
-        const own = dayShifts.filter((s) => s.site_id === site.id);
-        const open = own.filter(needsCover).length;
-        return (
-          <details key={site.id} className="rb-school" open>
-            <summary>
-              <School size={17} aria-hidden="true" />
-              <strong>{site.name}</strong>
-              <span>{(Object.keys(KIND_LABEL) as Kind[]).filter((k) => own.some((s) => kindOf(s) === k)).map((k) => KIND_LABEL[k]).join(' + ')} · {own.length}</span>
-              {open > 0 && <span className="rb-alert">{open} need{open === 1 ? 's' : ''} cover</span>}
-              <ChevronDown className="rb-chevron" size={18} aria-hidden="true" />
-            </summary>
-            <div className="rb-bands">
-            {BANDS.filter((b) => own.some((s) => bandOf(s) === b)).map((b) => {
-              const inBand = own.filter((s) => bandOf(s) === b);
-              return (
-                <div key={b} className={`rb-block is-${b}`}>
-                  {bandHead(b, [], inBand[0] ? KIND_LABEL[kindOf(inBand[0])] : undefined, inBand)}
-                  {byTime(inBand).map(([time, list]) => (
-                    <div key={time} className="rb-row">
-                      <span className="rb-time">{time}</span>
-                      <div className="rb-people">{list.map(chip)}</div>
-                    </div>
-                  ))}
-                </div>
-              );
-            })}
-            </div>
-          </details>
-        );
-      })}
-      </div>
-
-      {tab === 'rota' && view === 'session' && dayBands.map((b) => {
-        const inBand = dayShifts.filter((s) => bandOf(s) === b);
-        return (
-          <section key={b} className={`rb-school rb-block is-${b}`}>
-            {bandHead(b, inBand, `${inBand.length} shift${inBand.length === 1 ? '' : 's'}`)}
-            <div className="rb-bands">
-            {sites.filter((site) => inBand.some((s) => s.site_id === site.id)).map((site) => (
-              <div key={site.id} className="rb-site">
-                <h3>{site.name}</h3>
-                {byTime(inBand.filter((s) => s.site_id === site.id)).map(([time, list]) => (
-                  <div key={time} className="rb-row">
-                    <span className="rb-time">{time}</span>
-                    <div className="rb-people">{list.map(chip)}</div>
-                  </div>
-                ))}
-              </div>
-            ))}
-            </div>
-          </section>
-        );
-      })}
 
       {tab === 'rota' && view === 'week' && grids.length === 0 && (
         <p className="empty">Nothing on the rota this week{q || kind || siteParam || band ? ' for these filters' : ''}.</p>
