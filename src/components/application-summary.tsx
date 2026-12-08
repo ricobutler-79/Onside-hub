@@ -87,6 +87,9 @@ export function ApplicationSummary({ answers }: { answers: ApplicationAnswers })
             </li>
           ))}
         </ul>
+        <p className="small muted">
+          {a.referees_consent ? 'Agreed to us contacting their referees.' : 'Has not yet agreed to us contacting their referees.'}
+        </p>
       </section>
 
       <section>

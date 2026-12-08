@@ -16,7 +16,7 @@ import {
   taskStatusLabels,
 } from '@/lib/labels';
 import { isCoreStep } from '@/lib/core-steps';
-import { referenceQuestions } from '@/lib/reference-questions';
+import { DETAILS_NEEDED, referenceFlags, referenceQuestions } from '@/lib/reference-questions';
 import type { Application, RefereeRequest, Stage, Task, TaskStatus } from '@/lib/types';
 import {
   addReferee,
@@ -313,16 +313,35 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
                 )}
 
                 {ref.response && (
-                  <dl className="reference-response">
-                    {referenceQuestions.map((q) =>
-                      ref.response?.[q.key] ? (
-                        <div key={q.key}>
-                          <dt>{q.label}</dt>
-                          <dd>{ref.response[q.key]}</dd>
-                        </div>
-                      ) : null,
+                  <>
+                    {referenceFlags(ref.response).length > 0 && (
+                      <div className="ref-flags">
+                        {referenceFlags(ref.response).map((flag) => <Pill key={flag} tone="bad">{flag}</Pill>)}
+                      </div>
                     )}
-                  </dl>
+                    {referenceQuestions.some((q) => q.kind === 'rating' && ref.response?.[q.key]) && (
+                      <dl className="ref-ratings">
+                        {referenceQuestions.filter((q) => q.kind === 'rating' && ref.response?.[q.key]).map((q) => (
+                          <div key={q.key}>
+                            <dt>{q.label}</dt>
+                            <dd className={`is-${(ref.response?.[q.key] ?? '').toLowerCase().replace(/[^a-z]/g, '')}`}>{ref.response?.[q.key]}</dd>
+                          </div>
+                        ))}
+                      </dl>
+                    )}
+                    <dl className="reference-response">
+                      {referenceQuestions.filter((q) => q.kind !== 'rating').map((q) =>
+                        ref.response?.[q.key] ? (
+                          <div key={q.key}>
+                            <dt>{q.label}</dt>
+                            <dd className={(q.key in DETAILS_NEEDED && ref.response[q.key] === 'yes') || (q.key === 'would_reemploy' && ref.response[q.key] === 'no') ? 'is-flag' : undefined}>
+                              {q.kind === 'yesno' ? (ref.response[q.key] === 'yes' ? 'Yes' : 'No') : ref.response[q.key]}
+                            </dd>
+                          </div>
+                        ) : null,
+                      )}
+                    </dl>
+                  </>
                 )}
 
                 {ref.status === 'received' && hr && (

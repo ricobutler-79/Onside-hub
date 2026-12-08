@@ -8,7 +8,8 @@ import { cookies } from 'next/headers';
 import { z } from 'zod';
 import { ADMIN_ROLES, HR_ROLES, requireMember } from '@/lib/auth';
 import { backWith, fields, friendlyError, parseForm, pathFrom } from '@/lib/actions';
-import { escapeHtml, sendEmail } from '@/lib/email';
+import { brandedEmail } from '@/lib/branded-email';
+import { sendEmail } from '@/lib/email';
 import { env } from '@/lib/env';
 
 // ---------------------------------------------------------------- vacancies --
@@ -194,11 +195,16 @@ export async function sendReferenceRequest(form: FormData) {
   const { supabase, club } = await requireMember(input.club, ADMIN_ROLES);
   const { data: referee } = await supabase
     .from('referee_requests')
-    .select('referee_name, referee_email')
+    .select('referee_name, referee_email, applications ( people ( first_name, last_name, job_title ), vacancies ( title ) )')
     .eq('id', input.reference_id)
     .eq('org_id', club.id)
     .maybeSingle();
   if (!referee) backWith(back, 'error', 'Reference not found.');
+  const about = (referee as unknown as {
+    applications: { people: { first_name: string; last_name: string; job_title: string | null } | null; vacancies: { title: string } | null } | null;
+  }).applications;
+  const candidate = about?.people ? `${about.people.first_name} ${about.people.last_name}` : 'an applicant';
+  const roleTitle = about?.vacancies?.title ?? about?.people?.job_title ?? null;
 
   // The database creates the secret and keeps only its hash; we see it once.
   const { data: token, error } = await supabase.rpc('issue_reference_link', {
@@ -209,11 +215,16 @@ export async function sendReferenceRequest(form: FormData) {
 
   const sent = await sendEmail({
     to: referee.referee_email as string,
-    subject: `Reference request from ${club.name}`,
-    html: `<p>Dear ${escapeHtml(referee.referee_name as string)},</p>
-<p>${escapeHtml(club.name)} has asked for a reference. Please complete it using this private link, which works once and expires in 21 days:</p>
-<p><a href="${link}">${link}</a></p>
-<p>Thank you.</p>`,
+    subject: `Reference request for ${candidate}`,
+    html: brandedEmail({
+      heading: `A reference for ${candidate}`,
+      paragraphs: [
+        `Dear ${referee.referee_name as string}, ${candidate} has applied to ${club.name}${roleTitle ? ` as ${roleTitle}` : ''} and gave your name as a referee. They have agreed to us contacting you.`,
+        'The role involves working with children, so we ask every referee a few questions about their work, their skills and their suitability. It takes about five minutes and works on a phone.',
+      ],
+      button: { label: 'Complete the reference', url: link },
+      footnote: `This private link works once and expires in 21 days. Your answers go only to the people handling this application. If you weren’t expecting this, or can’t give a reference, just reply to this email.`,
+    }),
   });
 
   if (!sent) {
