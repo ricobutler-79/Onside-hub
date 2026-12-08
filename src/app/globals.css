@@ -2171,6 +2171,50 @@ button[aria-busy='true'] { opacity: 0.7; cursor: progress; }
   .board-label { white-space: normal; }
 }
 
+/* 11s. Starter policies: upload slots under Contracts & policies, and the per-candidate list on an
+        application. The Zinc card: a dark board of its own, one row per check, status on the right. */
+.pol-slots, .pol-list, .zinc-rows { margin: 0; padding: 0; list-style: none; }
+.pol-slots li { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; align-items: center; gap: 6px 12px; padding: 10px 18px; border-top: 1px solid var(--line); }
+.pol-slots li:first-child { border-top: 0; }
+.pol-tick { display: grid; place-items: center; width: 22px; height: 22px; border: 2px solid #b9bcc3; border-radius: 50%; color: var(--white); }
+.pol-slots li.is-have .pol-tick { border-color: var(--good); background: var(--good); }
+.pol-slots strong { display: block; font-size: 15px; }
+.pol-slots small { display: block; color: var(--muted); font-size: 12.5px; }
+.pol-upload { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
+.pol-upload input[type='file'] { max-width: 230px; font-size: 13px; }
+.pol-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 18px; border-top: 1px solid var(--line); font-size: 14.5px; }
+.pol-list li:first-child { border-top: 0; }
+.pol-list em, .pol-list a { font-size: 13px; font-style: normal; font-weight: 600; white-space: nowrap; }
+.pol-list li.is-missing a { color: var(--warn); }
+.pol-list li.is-ready em { color: var(--accent-deep); }
+.pol-list li.is-sent em { color: var(--info); }
+.pol-list li.is-signed em { color: var(--good); }
+.zinc { display: grid; gap: 8px; margin: 12px 14px; padding: 14px 16px; border-radius: 12px; border-top: 4px solid var(--accent); background: var(--charcoal); color: var(--white); }
+.zinc-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.zinc-head h3 { flex: 1; font-family: var(--display); font-weight: 600; font-size: 18px; }
+.zinc-badge { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--white); color: var(--charcoal); }
+.zinc .button.secondary { background: transparent; border-color: #ffffff60; color: var(--white); }
+.zinc .button.secondary:hover:not(:disabled) { background: #ffffff1f; }
+.zinc :focus-visible { outline-color: var(--white); }
+.zinc-package { color: #d9dae0; font-size: 13.5px; }
+.zinc-state { display: inline-block; padding: 3px 12px; border: 1px solid #ffffff60; border-radius: 999px; font-family: var(--display); font-weight: 600; font-size: 15px; }
+.zinc-rows { border-top: 1px solid #ffffff2e; }
+.zinc-rows li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid #ffffff2e; font-size: 14.5px; }
+.zinc-rows span { font-weight: 600; }
+.zinc-rows em { color: #d9dae0; font-style: normal; white-space: nowrap; }
+.zinc-rows em.is-good, .zinc-state.is-good { color: #8fe0b4; }
+.zinc-rows em.is-bad, .zinc-state.is-bad { color: #ff9aa5; }
+.zinc-state.is-warn { color: #ffd27a; }
+.zinc-note { display: flex; align-items: flex-start; gap: 8px; color: #d9dae0; font-size: 13.5px; }
+.zinc-note svg { flex: none; margin-top: 2px; }
+.zinc-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.button.zinc-go { background: var(--white); border-color: var(--white); color: var(--charcoal); }
+.zinc-link { display: inline-flex; align-items: center; gap: 6px; color: var(--white); font-size: 14px; font-weight: 600; }
+@media (max-width: 560px) {
+  .pol-slots li { grid-template-columns: 24px minmax(0, 1fr); }
+  .pol-upload { grid-column: 1 / -1; justify-content: flex-start; }
+}
+
 /* 11q. A sent application, read back: facts as tiles, experience as a dated timeline with a red
         rail, referees as cards and the personal statement as a quote. Used by the applicant's
         "Your answers" and HR's application form panel. ----------------------------------- */
