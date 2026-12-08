@@ -2644,6 +2644,9 @@ button[aria-busy='true'] { opacity: 0.7; cursor: progress; }
   .person-row.app-row { grid-template-columns: 36px minmax(0, 1fr) 18px; grid-template-areas: 'av main arrow' 'av icons arrow'; }
   .person-row .app-progress { grid-area: icons; grid-template-columns: auto 1fr; align-items: center; column-gap: 8px; }
   .person-row .app-progress small { display: none; }
+  /* The journey tracker keeps its steps and whose-move line on phones. */
+  .person-row .app-progress.jt { grid-template-columns: 1fr; row-gap: 3px; }
+  .person-row .app-progress.jt small.jt-move { display: block; white-space: normal; }
   .person-row .passport-mini { width: 20px; height: 20px; }
   .passport-item strong { font-size: 12px; }
   .passport-item small { font-size: 11px; }
