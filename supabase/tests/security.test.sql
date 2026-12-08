@@ -1250,6 +1250,53 @@ select tests.fails($$ select public.log_central_record_export(org_a, 'the press'
 select tests.login(:outsider);
 select tests.equals($$ select count(*) from public.central_record_exports $$, 0, 'other clubs can''t see who shared the record');
 
+-- ---------------------------------------------------------------------------
+-- Sign-in by emailed one-time code (staff role only)
+-- ---------------------------------------------------------------------------
+-- A session started by an emailed one-time code: aal1, with "otp" in the amr claim.
+create function tests.login_code(p_user uuid, p_age_seconds bigint default 0, p_method text default 'otp') returns void
+language plpgsql as $$
+begin
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', p_user, 'role', 'authenticated', 'aal', 'aal1',
+      'amr', json_build_array(json_build_object('method', p_method, 'timestamp', extract(epoch from now())::bigint - p_age_seconds)))::text, true);
+end $$;
+
+reset role;
+set local role authenticated;
+select tests.login(:owner);
+update public.memberships set can_finance = true, can_operations = true where user_id in (:staff, :hr);
+
+select tests.login_code(:staff);
+select tests.equals($$ select count(*) from ids where app.is_finance(org_a) $$, 1, 'staff with finance access can use an emailed code');
+select tests.equals($$ select count(*) from ids where app.is_operations(org_a) $$, 1, 'staff with operations access can use an emailed code');
+select tests.equals($$ select count(*) from ids where app.is_hr(org_a) or app.is_recruiter(org_a) or app.is_owner(org_a) $$, 0, 'a code never gives an admin role');
+select tests.equals($$ select count(*) from ids where app.recent_mfa() $$, 0, 'a code never opens the vault');
+
+select tests.login_code(:staff, 8 * 86400);
+select tests.equals($$ select count(*) from ids where app.is_finance(org_a) or app.is_operations(org_a) $$, 0, 'a code older than seven days no longer counts');
+select tests.login_code(:staff, 0, 'password');
+select tests.equals($$ select count(*) from ids where app.is_finance(org_a) or app.is_operations(org_a) $$, 0, 'a password on its own opens no finance or operations access');
+select tests.login(:staff, 'aal1');
+select tests.equals($$ select count(*) from ids where app.is_finance(org_a) or app.is_operations(org_a) $$, 0, 'a session with no sign-in method recorded opens nothing');
+
+select tests.login_code(:hr);
+select tests.equals($$ select count(*) from ids where app.is_finance(org_a) or app.is_operations(org_a) or app.is_hr(org_a) $$, 0, 'HR needs the authenticator even with a code');
+select tests.login_code(:owner);
+select tests.equals($$ select count(*) from ids where app.is_finance(org_a) or app.is_operations(org_a) or app.is_owner(org_a) $$, 0, 'the owner needs the authenticator even with a code');
+select tests.login(:hr);
+select tests.equals($$ select count(*) from ids where app.is_finance(org_a) and app.is_operations(org_a) $$, 1, 'two-step sessions keep their finance and operations access');
+select tests.fails($$ select public.team_sign_in_method('staff@club-a.test') $$, 'permission denied');
+
+reset role;
+set local role service_role;
+select set_config('request.jwt.claims', '{"role":"service_role"}', true);
+select tests.equals($$ select count(*) from ids where public.team_sign_in_method('Staff@club-a.test ') = 'code' $$, 1, 'staff emails sign in by code');
+select tests.equals($$ select count(*) from ids where public.team_sign_in_method('hr@club-a.test') = 'authenticator' $$, 1, 'HR emails are never sent a code');
+select tests.equals($$ select count(*) from ids where public.team_sign_in_method('owner@club-a.test') = 'authenticator' $$, 1, 'owner emails are never sent a code');
+select tests.equals($$ select count(*) from ids where public.team_sign_in_method('alex@applicant.test') is null $$, 1, 'applicant emails are not team emails for sign-in');
+reset role;
+
 \o
 \echo 'All security tests passed.'
 rollback;

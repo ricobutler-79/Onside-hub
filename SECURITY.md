@@ -9,7 +9,7 @@ still refuses anything it shouldn’t allow.
 
 | Risk | Protection | Where |
 | --- | --- | --- |
-| Stolen or guessed password | Every account needs an authenticator app. Admin roles count **only** in a two-step session (`aal2`), checked by the database itself | `app.has_role()`, `lib/auth.ts` |
+| Stolen or guessed password | A password on its own opens nothing. Owner, HR manager and recruiter need an authenticator app: their roles count **only** in a two-step session (`aal2`), checked by the database itself. Other team members have no password; they sign in with a one-time code emailed to them (owner's decision, 8 Dec 2026) | `app.has_role()`, `app.trusted_session()`, `lib/auth.ts` |
 | One club seeing another’s data | Every table has `org_id` and row level security; composite foreign keys stop records being linked across clubs | all migrations |
 | Recruiter overreach | Only HR managers/owners can verify checks, complete vetting and safeguarding steps, read declarations, open identity/RTW/DBS files, review references, or approve a start | triggers `app.guard_*`, policies |
 | Skipping safer-recruitment steps | `approve_start()` refuses while any required step, check, reference or declaration is missing. DBS, barred list, identity, right to work, references, role scope and safeguarding training can never be waived | `start_blockers()`, `app.mandatory_check()` |
@@ -17,13 +17,13 @@ still refuses anything it shouldn’t allow.
 | Tampering with history | Audit trail written by triggers; cannot be edited or deleted, even by admins. It records who changed which fields, not the sensitive values | `audit.events` |
 | Referee link abuse | 256-bit random token; only its SHA-256 hash is stored; works once; expires in 21 days; referee sees only the candidate’s name, the club and the role | `issue_reference_link()`, `submit_reference()` |
 | Applicants seeing more than their own | Applicants have no club membership; policies give them only their own person row, check statuses, application and form — never recruitment steps, references, documents or other people | `app.is_self()`, applicant policies |
-| Account takeover via emailed links | Applicants sign in by one-time link; team members are never sent one, so their logins always need password + authenticator. Logins are linked to person records only by the server | `is_team_email()`, `link_person_login()` |
+| Account takeover via emailed links | Applicants sign in by one-time link. Team members with the staff role sign in by one-time code, good for seven days, which can never give an admin role or open the vault. Owner, HR and recruiter emails are never sent a code or link, so those logins always need password + authenticator. Logins are linked to person records only by the server | `team_sign_in_method()`, `app.code_verified()`, `is_team_email()`, `link_person_login()` |
 | Altering an applicant’s statement | Staff can accept or send back a form but can’t change the answers; applicants can’t edit after submitting unless sent back | `app.guard_form()` |
 | Sensitive disclosures typed into forms | The applicant declaration only records yes/no; the database refuses free-text details from anyone but HR | `app.guard_declaration()` |
 | Disputed or altered contracts | The database fills in the template and stores the exact text (or PDF) with its SHA-256 fingerprint and the signer’s statement; nobody can edit a sent document, and templates are versioned, never edited | `send_document()`, `app.guard_template()` |
 | Signing as someone else | Only the person the document was sent to can sign as employee, typing the name on their record; only HR can countersign, and not for their own document; recruiters can’t see contracts (they contain pay) | `sign_document()` |
 | Overspent or self-approved leave | Days and balances are worked out by the database; approval is refused if it would overspend, and HR can’t decide their own leave; staff can only request against their own allowance and can’t change a decided request | `decide_leave()`, `app.prepare_leave_request()` |
-| Franchise figures seen or changed | Only the owner and members with finance access (and two-step sign-in) can see franchises, sales or fees; sales are written only by the import function, fees are calculated by the database, and leaving an entry out needs a reason and is audited | `app.is_finance()`, `import_sales_month()`, `msf_lines` |
+| Franchise figures seen or changed | Only the owner (two-step sign-in) and members with finance access (two-step, or for the staff role a recent emailed code) can see franchises, sales or fees; sales are written only by the import function, fees are calculated by the database, and leaving an entry out needs a reason and is audited | `app.is_finance()`, `import_sales_month()`, `msf_lines` |
 | Profit share statements altered or sent unchecked | Months move draft → ready → published only through database functions; nothing changes outside a draft; a second finance member must publish if there is one; published statements are frozen snapshots that can't be edited or deleted, only replaced by a new version with a reason or withdrawn with a reason | `publish_profit_month()`, `app.guard_profit_month()` |
 | Schools seeing more than their statements | School contacts have no club membership; they see only their own site's published, unwithdrawn statements, never working figures, agreements or other sites. Their login is linked only by the server | `app.is_school_contact()`, `link_school_login()` |
 | Wrong or altered pay | Pay is worked out by the database from the rate in force on the day and frozen when a shift is confirmed; rates are a history (no edits); changing hours needs a reason; a shift with a pay decision can't be changed on the rota; payroll entries can only be written by the functions | `confirm_shift_pay()`, `app.guard_shift()` |
@@ -79,6 +79,10 @@ still refuses anything it shouldn’t allow.
   another club, this affects their login there too (they still need their password).
 - An owner adding an existing account by email learns that the email has an account.
 - Applicant sign-in links work for whoever controls the applicant’s inbox, like any email-based sign-in.
+- The same is true of team sign-in codes: whoever controls a staff member’s inbox can sign in as them, including
+  any finance or operations access the owner has given that person (payroll, pay rates, profit share, rota, Pulse).
+  Give that access only to people whose email has its own two-step sign-in. HR records and the vault are not
+  reachable this way.
 - The IP address and browser stored with a signature are as reported by the browser and network; they are
   supporting evidence, not proof of identity. The main evidence is the signed-in account and typed name.
 - Signed copies are printed or saved as PDF by the browser; the database record is the authoritative copy.

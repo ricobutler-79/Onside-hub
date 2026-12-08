@@ -7,7 +7,8 @@ import { env } from '@/lib/env';
 
 /**
  * Applicants sign in with a one-time link emailed by Supabase. Team members are
- * never sent one: they must use password + authenticator app.
+ * never sent one from here: owner, HR and recruiters use password + authenticator app,
+ * and other team members ask for a code on the hub's own sign-in page (team-login.ts).
  */
 export async function sendApplicantLink(email: string): Promise<'sent' | 'team-member'> {
   const { data: isTeam, error } = await createAdminClient().rpc('is_team_email', { p_email: email });

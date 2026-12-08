@@ -5,8 +5,11 @@ import { createClient } from '@/lib/supabase/server';
 import type { Club, Role } from '@/lib/types';
 
 /**
- * Signed-in user who has completed two-step sign-in.
- * Redirects to sign-in, two-step setup or two-step verification as needed.
+ * Signed-in user whose session is strong enough for their role.
+ *  - Owner, HR manager, recruiter (and anyone not yet on a team): password + authenticator app.
+ *  - Team members with the staff role only: a one-time code emailed in the last CODE_DAYS days.
+ * Redirects to sign-in, two-step setup or two-step verification as needed. The database applies
+ * the same rules (app.has_role, app.trusted_session); this only decides where to send people.
  * Cached per request, so calling it from layouts, pages and actions is cheap.
  */
 export const requireUser = cache(async () => {
@@ -18,25 +21,39 @@ export const requireUser = cache(async () => {
 
   const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
   if (aal?.currentLevel !== 'aal2') {
-    redirect(aal?.nextLevel === 'aal2' ? '/mfa/verify' : '/mfa/setup');
+    const { data: rows } = await supabase.from('memberships').select('role').eq('user_id', data.claims.sub);
+    const roles = ((rows ?? []) as { role: Role }[]).map((row) => row.role);
+    const staffOnly = roles.length > 0 && roles.every((role) => role === 'staff');
+    if (!staffOnly) redirect(aal?.nextLevel === 'aal2' ? '/mfa/verify' : '/mfa/setup');
+
+    const codeAt = methodAt(data.claims, 'otp');
+    if (!codeAt || codeAt < Date.now() / 1000 - CODE_DAYS * 86400) {
+      redirect(`/sign-in?notice=${encodeURIComponent('Please sign in again with a code sent to your email.')}`);
+    }
   }
 
   return {
     supabase,
     userId: data.claims.sub,
     email: (data.claims.email as string | undefined) ?? '',
-    mfaAt: mfaVerifiedAt(data.claims),
+    mfaAt: methodAt(data.claims, 'totp'),
   };
 });
+
+/** How long an emailed sign-in code keeps a staff session going. Must match app.code_verified(). */
+export const CODE_DAYS = 7;
 
 /** How long the vault stays open after entering an authenticator code. Must match app.recent_mfa(). */
 export const VAULT_MINUTES = 10;
 
-/** When the session's authenticator code was last entered (Unix seconds), from Supabase's "amr" claim. */
-function mfaVerifiedAt(claims: object): number | null {
+/**
+ * When the session last used a sign-in method (Unix seconds), from Supabase's "amr" claim:
+ * "totp" is the authenticator app, "otp" an emailed one-time code or link.
+ */
+function methodAt(claims: object, method: 'totp' | 'otp'): number | null {
   const amr = (claims as { amr?: { method?: string; timestamp?: number }[] }).amr;
   const times = (Array.isArray(amr) ? amr : [])
-    .filter((entry) => entry?.method === 'totp' && typeof entry.timestamp === 'number')
+    .filter((entry) => entry?.method === method && typeof entry.timestamp === 'number')
     .map((entry) => entry.timestamp as number);
   return times.length ? Math.max(...times) : null;
 }

@@ -10,6 +10,8 @@ import { env } from '@/lib/env';
  *    Vault and recording Zinc's results through apply_zinc_update();
  *  - applicant sign-in (src/lib/applicant-login.ts): finding or creating an
  *    applicant's login and linking it to their person record;
+ *  - team code sign-in (src/lib/team-login.ts): asking team_sign_in_method() whether an
+ *    email may be sent a one-time code (staff role only), before anyone is signed in;
  *  - the OnsideID school check (src/app/check/[club]/actions.ts): downloading
  *    the one staff photo that check_staff_id() has just returned for a
  *    correct passcode and DBS number. Nothing else.

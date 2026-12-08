@@ -50,7 +50,7 @@ subject = "You've been invited to Onside Hub"
 content_path = "./supabase/templates/invite.html"
 
 [auth.email.template.magic_link]
-subject = "Your Onside portal"
+subject = "Your Onside sign-in code"
 content_path = "./supabase/templates/magic-link.html"
 
 [auth.email.template.recovery]
