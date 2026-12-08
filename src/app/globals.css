@@ -1962,6 +1962,27 @@ a.rb-chip.is-on:hover { border-color: var(--band, var(--good)); background: var(
   .home-stat strong { font-size: 28px; }
 }
 
+/* 11j. Staff portal: your pay this period (earned, still to come, and the total). */
+.my-pay { margin: 0 0 18px; padding: 16px 18px 14px; background: var(--white); border: 1px solid var(--line); border-top: 4px solid var(--finance); border-radius: 14px; box-shadow: 0 3px 12px #22262f0d; }
+.my-pay > header { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.my-pay-icon { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 38px; height: 38px; border-radius: 10px; background: var(--finance-soft); color: var(--finance-deep); }
+.my-pay h2 { margin: 0; font-family: var(--display); font-weight: 600; font-size: 20px; }
+.my-pay > header p { margin: 1px 0 0; color: var(--muted); font-size: 13px; }
+.my-pay-figures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.my-pay-figures > div { display: grid; gap: 1px; padding: 10px 12px; border-radius: 10px; background: var(--canvas); }
+.my-pay-figures span { color: var(--muted); font-size: 12px; font-weight: 600; }
+.my-pay-figures strong { font-family: var(--display); font-weight: 600; font-size: 26px; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.my-pay-figures small { color: var(--muted); font-size: 12px; }
+.my-pay-figures .is-total { background: var(--finance-soft); }
+.my-pay-figures .is-total strong, .my-pay-figures .is-total span { color: var(--finance-deep); }
+.my-pay-bar { display: block; width: 100%; height: 8px; margin: 12px 0 8px; accent-color: var(--finance); }
+.my-pay-note { margin: 0; color: var(--muted); font-size: 12px; }
+@media (max-width: 560px) {
+  .my-pay-figures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .my-pay-figures .is-total { grid-column: 1 / -1; }
+  .my-pay-figures strong { font-size: 22px; }
+}
+
 /* 12a. A group's own page (Your team, Operations, Finance): big tiles to choose from -------- */
 .group-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); gap: 14px; margin: 0; padding: 0; list-style: none; }
 .group-tile {

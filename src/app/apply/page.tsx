@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { ArrowRight, Check, IdCard } from 'lucide-react';
 import { ApplicantShell } from '@/components/applicant-shell';
+import { MyPayCard, type MyPay } from '@/components/my-pay';
 import { PageHeading, Panel, Pill } from '@/components/ui';
 import { requireApplicant } from '@/lib/auth';
 import { formatDate, formatDays, formatMonth, formatPounds, signatureStatus } from '@/lib/labels';
@@ -17,7 +18,7 @@ type DocRow = Pick<SignatureRequest, 'id' | 'title' | 'legal_entity' | 'status' 
 
 export default async function ApplicantHomePage() {
   const { supabase, email } = await requireApplicant();
-  const [formsResult, docsResult, leaveResult, statementsResult, shiftsResult, idResult] = await Promise.all([
+  const [formsResult, docsResult, leaveResult, statementsResult, shiftsResult, idResult, payResult] = await Promise.all([
     supabase.from('application_forms').select('id, role_title, club_name, status, updated_at')
       .order('created_at', { ascending: false }),
     supabase.from('signature_requests').select('id, title, legal_entity, status, sent_at')
@@ -29,7 +30,10 @@ export default async function ApplicantHomePage() {
     supabase.from('shifts').select('id', { count: 'exact', head: true })
       .eq('status', 'planned').gte('shift_date', new Date().toISOString().slice(0, 10)),
     supabase.rpc('my_onside_id'),
+    // staff: their own pay for the current pay period
+    supabase.rpc('my_pay'),
   ]);
+  const pay = ((payResult.data ?? []) as MyPay[])[0];
   const hasOnsideId = ((idResult.data ?? []) as unknown[]).length > 0;
   const upcomingShifts = shiftsResult.count ?? 0;
   const statements = (statementsResult.data ?? []) as StatementRow[];
@@ -61,6 +65,7 @@ export default async function ApplicantHomePage() {
         {upcomingShifts > 0 && <Link className="button secondary" href="/apply/rota">Your shifts · {upcomingShifts} coming up</Link>}
         {leave && <Link className="button secondary" href="/apply/leave">Annual leave · {formatDays(leave.remaining_days)} left</Link>}
       </PageHeading>
+      {pay && <MyPayCard pay={pay} />}
       {next && (
         <section className="journey">
           <ol className="journey-steps">
