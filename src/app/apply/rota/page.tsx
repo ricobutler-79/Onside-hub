@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { CalendarDays, ChevronLeft, ChevronRight, Clock, Layers, MapPin } from 'lucide-react';
 import { ApplicantShell } from '@/components/applicant-shell';
+import { MyPayCard, type MyPay } from '@/components/my-pay';
 import { BackLink, param, type PageProps } from '@/components/ui';
 import { requireApplicant } from '@/lib/auth';
 import { durationText, minutesBetween, timeText } from '@/lib/rota';
@@ -37,7 +38,7 @@ export default async function MyRotaPage({ searchParams }: PageProps<object>) {
   const from = view === 'week' ? weekStart : today;
   const to = addDays(from, view === 'week' ? 6 : 13);
 
-  const [shiftsResult, sitesResult, leaveResult, bankResult, closureResult, schoolResult] = await Promise.all([
+  const [shiftsResult, sitesResult, leaveResult, bankResult, closureResult, schoolResult, payResult] = await Promise.all([
     supabase.from('shifts').select('id, site_id, shift_date, starts_at, ends_at, label, break_minutes')
       .eq('status', 'planned').gte('shift_date', from).lte('shift_date', to).order('shift_date').order('starts_at'),
     supabase.from('sites').select('id, name'),
@@ -45,7 +46,9 @@ export default async function MyRotaPage({ searchParams }: PageProps<object>) {
     supabase.from('bank_holidays').select('day, label').gte('day', from).lte('day', to),
     supabase.from('leave_closures').select('starts_on, ends_on, label').lte('starts_on', to).gte('ends_on', from),
     supabase.from('school_holidays').select('starts_on, ends_on, label').lte('starts_on', to).gte('ends_on', from),
+    supabase.rpc('my_pay'),
   ]);
+  const pay = ((payResult.data ?? []) as MyPay[])[0];
   const shifts = (shiftsResult.data ?? []) as MyShift[];
   const siteName = new Map(((sitesResult.data ?? []) as { id: string; name: string }[]).map((s) => [s.id, s.name]));
   const leave = (leaveResult.data ?? []) as Span[];
@@ -175,6 +178,7 @@ export default async function MyRotaPage({ searchParams }: PageProps<object>) {
       )}
       <p className="rc-note">Can’t make a shift? Tell your manager as soon as you can.</p>
       </div>
+      {pay && <MyPayCard pay={pay} />}
     </ApplicantShell>
   );
 }
