@@ -1286,6 +1286,13 @@ a.passport-id:hover { background: #ffffff24; }
 }
 .id-hr-note { max-width: 440px; margin: 0 auto; text-align: center; }
 @media (max-width: 560px) { .passport-head { flex-wrap: wrap; } .passport-id { margin-left: 0; flex-basis: 100%; } }
+/* Wide screens: the head is a narrow side column, so the Onside ID chip sits on its own line
+   under the title instead of being squeezed beside it. */
+@media (min-width: 1001px) {
+  .passport { grid-template-columns: minmax(230px, 270px) 1fr; }
+  .passport-head { flex-wrap: wrap; align-content: center; row-gap: 12px; }
+  .passport-id { flex: 1 1 100%; margin-left: 0; }
+}
 .passport-head h2 { font-size: 13px; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase; color: #d7d7da; }
 .passport-head p { font-size: 20px; font-weight: 700; line-height: 1.2; letter-spacing: -0.4px; }
 .passport-seal {
