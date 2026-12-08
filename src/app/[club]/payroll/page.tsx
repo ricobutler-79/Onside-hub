@@ -134,7 +134,10 @@ export default async function PayrollPage({ params, searchParams }: PageProps<{ 
             </>
           ) : !ended ? (
             <>
-              <p className="small">This period ends on {formatDate(end)}. You can confirm shifts as they happen and hand over once it has ended.</p>
+              <p className="small">
+                This period ends on {formatDate(end)}. Shifts are confirmed automatically, as rostered, at 7pm on the day they are worked.
+                You can still change, clear or leave out any of them until you hand over.
+              </p>
               {toReview.length - noRate > 0 && (
                 <form className="button-row" action={confirmAllAsRostered}>
                   {hidden}
