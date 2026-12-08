@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { Activity, ArrowRight, CalendarRange, CircleCheck, Grid2X2, PoundSterling, BookUser, CalendarDays, ClipboardList, FileSignature, School, Settings2, UsersRound, Wallet } from 'lucide-react';
+import { Activity, ArrowRight, CalendarRange, CircleCheck, PoundSterling, BookUser, CalendarDays, ClipboardList, FileSignature, School, Settings2, UsersRound, Wallet } from 'lucide-react';
 import { HubShell } from '@/components/hub-shell';
 import { groupFromSlug, themeClass, type Theme } from '@/lib/themes';
 import { canRecruit, isHr, isOwner, requireMember } from '@/lib/auth';
@@ -129,24 +129,24 @@ export default async function ClubHomePage({ params, searchParams }: PageProps<{
   const glance = [
     {
       show: operations, theme: 'rota' as Theme, icon: CalendarRange, href: `/${club.slug}/rota`,
-      label: 'On the rota today', value: String(n(shiftsToday)), note: n(shiftsToday) === 1 ? 'shift' : 'shifts',
+      label: 'On the rota today', alert: false, value: String(n(shiftsToday)), note: n(shiftsToday) === 1 ? 'shift' : 'shifts',
     },
     {
       show: operations, theme: (n(coverToday) > 0 ? 'brand' : 'pulse') as Theme, icon: CircleCheck, href: `/${club.slug}/rota?tab=today`,
-      label: 'Cover needed today', value: String(n(coverToday)), note: n(coverToday) > 0 ? 'Open the Today tab' : 'Everything is covered',
+      label: 'Cover needed today', alert: n(coverToday) > 0, value: String(n(coverToday)), note: n(coverToday) > 0 ? 'Open the Today tab' : 'Everything is covered',
     },
     {
       show: operations && Boolean(pulseWeek), theme: 'pulse' as Theme, icon: Activity, href: `/${club.slug}/pulse`,
-      label: 'Bookings this week', value: pulseThisWeek.reduce((t, r) => t + Number(r.bookings), 0).toLocaleString('en-GB'),
+      label: 'Bookings this week', alert: false, value: pulseThisWeek.reduce((t, r) => t + Number(r.bookings), 0).toLocaleString('en-GB'),
       note: pulseWeek ? `${formatPounds(pulseThisWeek.reduce((t, r) => t + Number(r.gross_pence), 0))} · w/c ${shortDate(pulseWeek)}` : '',
     },
     {
       show: canRecruit(role), theme: 'people' as Theme, icon: UsersRound, href: `/${club.slug}/people?status=active`,
-      label: 'Active staff', value: String(passports.length), note: `${n(applications)} applicant${n(applications) === 1 ? '' : 's'} in progress`,
+      label: 'Active staff', alert: false, value: String(passports.length), note: `${n(applications)} applicant${n(applications) === 1 ? '' : 's'} in progress`,
     },
     {
       show: finance, theme: 'finance' as Theme, icon: PoundSterling, href: `/${club.slug}/payroll`,
-      label: 'Pay period', value: new Date(`${period}-01T12:00:00Z`).toLocaleDateString('en-GB', { month: 'long', timeZone: 'UTC' }),
+      label: 'Pay period', alert: false, value: new Date(`${period}-01T12:00:00Z`).toLocaleDateString('en-GB', { month: 'long', timeZone: 'UTC' }),
       note: `${shortDate(periodRange(period).start)} to ${shortDate(periodRange(period).end)}`,
     },
   ].filter((item) => item.show);
@@ -309,127 +309,105 @@ export default async function ClubHomePage({ params, searchParams }: PageProps<{
     );
   }
 
+  const day = new Date(`${londonToday}T12:00:00Z`);
+  const ranked = [...alerts].sort((a, b) => b.count - a.count);
+  const most = ranked[0]?.count ?? 1;
+
   return (
     <HubShell club={club} role={role} email={email} finance={finance} operations={operations} section="home">
-      <div className="intro home-intro">
-        <div>
-          <span className="eyebrow">{club.name.toUpperCase()}</span>
+      <section className="board" aria-label="Today">
+        <div className="board-head">
+          <p className="board-club">{club.name}</p>
           <h1>
-            Team Hub<span className="stop">.</span>
+            {day.toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'UTC' })}
+            <span>{day.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' })}</span>
           </h1>
         </div>
-        <p className="home-date">
-          <CalendarDays size={18} aria-hidden="true" />
-          {new Date(`${londonToday}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })}
-        </p>
-      </div>
-
-      {glance.length > 0 && (
-        <section aria-labelledby="glance-title">
-          <h2 id="glance-title" className="group-title">Today at a glance</h2>
-          <ul className="home-glance">
+        {glance.length > 0 && (
+          <ul className="board-scores">
             {glance.map((item) => (
               <li key={item.label}>
-                <Link href={item.href} className={`home-stat ${themeClass(item.theme)}`}>
-                  <span className="home-stat-icon"><item.icon size={20} aria-hidden="true" /></span>
-                  <span className="home-stat-label">{item.label}</span>
+                <Link href={item.href} className={`board-score ${themeClass(item.theme)}${item.alert ? ' is-alert' : ''}`}>
+                  <span className="board-label">{item.label}</span>
                   <strong>{item.value}</strong>
                   <small>{item.note}</small>
-                  <ArrowRight className="home-stat-go" size={16} aria-hidden="true" />
                 </Link>
               </li>
             ))}
           </ul>
-        </section>
-      )}
-
-      {showAttention && (
-        <section className="attention" aria-labelledby="attention-title">
-          <h2 id="attention-title" className="group-title">
-            Needs action
-          </h2>
-          {alerts.length === 0 ? (
-            <p className="attention-clear">
-              <CircleCheck size={20} aria-hidden="true" />
-              All clear. Nothing is waiting on you.
-            </p>
-          ) : (
-            <ul className="attention-list">
-              {alerts.map((alert) => (
-                <li key={alert.label(2)}>
-                  <Link href={alert.href} className={`attention-item ${themeClass(alert.theme)}`}>
-                    <strong>{alert.count}</strong>
-                    <span>{alert.label(alert.count)}</span>
-                    <ArrowRight size={18} aria-hidden="true" />
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-      )}
+        )}
+      </section>
 
       {areas.length === 0 ? (
         <p className="muted">There’s nothing here for your role yet.</p>
       ) : (
-        <div className="overview">
-          {groups.map((group) => {
-            const items = areas.filter((area) => area.group === group);
-            return (
-              <section key={group} className={`overview-card ${themeClass(items[0]?.theme ?? 'brand')}`} aria-label={group}>
-                <div className="overview-brand">
-                  <GroupIcon group={group} />
-                  <h2>{group}</h2>
-                  {waiting(items) > 0 ? (
-                    <span className="overview-waiting">{waiting(items)} waiting</span>
-                  ) : (
-                    <span className="overview-count">
-                      {items.length} {items.length === 1 ? 'area' : 'areas'}
-                    </span>
-                  )}
-                </div>
-                <ul className="overview-list">
-                  {items.map((area) => (
-                    <li key={area.href}>
-                      <Link href={area.href} className={`overview-link ${themeClass(area.theme)}`}>
-                        <span className="overview-icon">
-                          <area.icon size={18} aria-hidden="true" />
-                        </span>
-                        <span className="overview-text">
-                          <strong>{area.title}</strong>
-                          <small>{area.text}</small>
-                        </span>
-                        {area.badge > 0 ? (
-                          <span className="overview-badge">
-                            {area.badge}
-                            <span className="visually-hidden"> waiting</span>
-                          </span>
-                        ) : (
-                          <ArrowRight className="overview-arrow" size={18} aria-hidden="true" />
-                        )}
+        <div className={showAttention ? 'home-cols' : undefined}>
+          {showAttention && (
+            <section aria-labelledby="attention-title">
+              <h2 id="attention-title" className="home-heading">
+                Needs action {ranked.length > 0 && <small>biggest first</small>}
+              </h2>
+              {ranked.length === 0 ? (
+                <p className="league-clear">
+                  <CircleCheck size={20} aria-hidden="true" />
+                  All clear. Nothing is waiting on you.
+                </p>
+              ) : (
+                <ol className="league">
+                  {ranked.map((alert) => (
+                    <li key={alert.label(2)}>
+                      <Link href={alert.href} className={`league-row ${themeClass(alert.theme)}`}>
+                        <strong>{alert.count}</strong>
+                        <span>{alert.label(alert.count)}</span>
+                        <ArrowRight size={16} aria-hidden="true" />
+                        <meter min={0} max={most} value={alert.count} aria-hidden="true" />
                       </Link>
                     </li>
                   ))}
-                </ul>
-              </section>
-            );
-          })}
+                </ol>
+              )}
+            </section>
+          )}
+
+          <section aria-labelledby="areas-title">
+            <h2 id="areas-title" className="home-heading">Go to</h2>
+            <div className="squad">
+              {groups.map((group) => {
+                const items = areas.filter((area) => area.group === group);
+                return (
+                  <section key={group} className={`squad-col ${themeClass(items[0]?.theme ?? 'brand')}`} aria-label={group}>
+                    <h2>
+                      <span>{group}</span>
+                      {waiting(items) > 0 && <em>{waiting(items)} waiting</em>}
+                    </h2>
+                    <ul>
+                      {items.map((area) => (
+                        <li key={area.href}>
+                          <Link href={area.href} className={`squad-link ${themeClass(area.theme)}`}>
+                            <area.icon size={18} aria-hidden="true" />
+                            <span>
+                              <strong>{area.title}</strong>
+                              <small>{area.text}</small>
+                            </span>
+                            {area.badge > 0 ? (
+                              <span className="squad-badge">
+                                {area.badge}
+                                <span className="visually-hidden"> waiting</span>
+                              </span>
+                            ) : (
+                              <ArrowRight className="squad-arrow" size={16} aria-hidden="true" />
+                            )}
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                );
+              })}
+            </div>
+          </section>
         </div>
       )}
     </HubShell>
   );
-}
-
-const groupIcons: Record<string, typeof UsersRound> = {
-  'Your team': UsersRound,
-  'My stuff': CalendarDays,
-  Operations: Activity,
-  Finance: PoundSterling,
-  Settings: Settings2,
-};
-
-/** Large outline icon for a group's brand panel. */
-function GroupIcon({ group }: { group: string }) {
-  const Icon = groupIcons[group] ?? Grid2X2;
-  return <Icon className="overview-brand-icon" size={120} strokeWidth={1.25} aria-hidden="true" />;
 }
