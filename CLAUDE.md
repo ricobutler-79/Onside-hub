@@ -44,6 +44,10 @@ Read README.md (structure, conventions) and SECURITY.md (model, rules) before ch
   password + authenticator and are never sent a sign-in link or code. Members with the staff role only sign in by
   emailed one-time code (`src/lib/team-login.ts`, `team_sign_in_method()`); the database accepts it through
   `app.trusted_session()`. Keep `CODE_DAYS` in `src/lib/auth.ts` and `app.code_verified()` at 7.
+- Applicant uploads: applicants may send only the kinds in `app.applicant_document()` (CV, identity, right to work,
+  qualification; keep `src/lib/applicant-files.ts` in sync) and never a DBS certificate. The database marks them
+  (`from_applicant`, `review_status`); only `review_applicant_file()` changes a review, and accepting a file never
+  verifies a check. Applicants get no read or delete on the storage bucket.
 - Contracts/e-signatures: never edit `document_templates` content or `signature_requests` rows; only the
   database functions `send_document`, `sign_document`, `decline_document` and `void_document` change them.
 - Franchise: pages use `requireFinance()`. Fees are calculated only in the `msf_lines` view; never compute or

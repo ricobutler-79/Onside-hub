@@ -7,7 +7,8 @@ import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { ADMIN_ROLES, requireMember } from '@/lib/auth';
 import { backWith, fields, friendlyError, parseForm, pathFrom } from '@/lib/actions';
-import { linkApplicantLogin, sendApplicantInvite, sendApplicantLink } from '@/lib/applicant-login';
+import { linkApplicantLogin, sendApplicantInvite, sendApplicantLink, sendApplicantReminder } from '@/lib/applicant-login';
+import { canNudge, isStuck, nextMove, type JourneyRow } from '@/lib/journey';
 import type { ApplicationAnswers } from '@/lib/application-form';
 import { env } from '@/lib/env';
 
@@ -162,4 +163,88 @@ export async function reviewApplicationForm(form: FormData) {
   backWith(back, 'notice', referees.length && !count
     ? 'Application accepted. Their referees have been added — send the requests when you’re ready.'
     : 'Application accepted.');
+}
+
+/** HR's decision on a file the applicant sent: accept it, or send it back saying what's needed. */
+export async function reviewApplicantFile(form: FormData) {
+  const back = applicationPath(form);
+  const input = parseForm(
+    z.object({
+      club: fields.slug,
+      application_id: fields.uuid,
+      document_id: fields.uuid,
+      decision: z.enum(['accepted', 'returned']),
+      note: z.string().max(500).optional(),
+    }),
+    form,
+  );
+  if (typeof input === 'string') backWith(back, 'error', input);
+
+  const { supabase } = await requireMember(input.club, ADMIN_ROLES);
+  const { error } = await supabase.rpc('review_applicant_file', {
+    p_document: input.document_id,
+    p_decision: input.decision,
+    p_note: input.note ?? null,
+  });
+  if (error) backWith(back, 'error', friendlyError(error));
+
+  revalidatePath(back);
+  backWith(back, 'notice', input.decision === 'accepted'
+    ? 'File accepted. The applicant will see that on their page.'
+    : 'Sent back. The applicant will see your note and can send a new copy.');
+}
+
+type NudgeTarget = { id: string; people: { first_name: string; email: string | null } };
+
+/**
+ * Remind applicants who are holding things up. With an application_id: that one person.
+ * Without: everyone who is stuck. Nobody gets more than one reminder a day, and only
+ * people we are actually waiting on are emailed.
+ */
+export async function nudgeApplicants(form: FormData) {
+  const back = pathFrom(form, (club) => `/${club}/recruitment`);
+  const input = parseForm(z.object({ club: fields.slug, application_id: fields.uuid.optional() }), form);
+  if (typeof input === 'string') backWith(back, 'error', input);
+
+  const { supabase, club } = await requireMember(input.club, ADMIN_ROLES);
+  const { data: journey, error } = await supabase.rpc('recruitment_journey', { p_org: club.id });
+  if (error) backWith(back, 'error', friendlyError(error));
+
+  const now = Date.now();
+  const due = ((journey ?? []) as JourneyRow[]).filter((row) =>
+    row.outcome === 'active' && nextMove(row)?.who === 'them' && canNudge(row, now)
+    && (input.application_id ? row.application_id === input.application_id : isStuck(row, now)));
+  if (due.length === 0) {
+    backWith(back, 'notice', input.application_id
+      ? 'No reminder sent: they’ve had one in the last day, or it’s our move.'
+      : 'Nobody needs a reminder right now.');
+  }
+
+  const { data: people } = await supabase
+    .from('applications')
+    .select('id, people ( first_name, email )')
+    .eq('org_id', club.id)
+    .in('id', due.map((row) => row.application_id));
+  const targets = new Map(((people ?? []) as unknown as NudgeTarget[]).map((a) => [a.id, a.people]));
+
+  let sent = 0;
+  for (const row of due.slice(0, 25)) {
+    const person = targets.get(row.application_id);
+    const email = person?.email?.toLowerCase();
+    const todo = nextMove(row)?.text;
+    if (!person || !email || !todo) continue;
+    try {
+      const result = await sendApplicantReminder(email, { firstName: person.first_name, clubName: club.name, todo: `${todo}.` });
+      if (result !== 'sent') continue;
+    } catch {
+      continue;
+    }
+    await supabase.from('applicant_nudges').insert({ org_id: club.id, application_id: row.application_id });
+    sent += 1;
+  }
+
+  revalidatePath(back);
+  backWith(back, sent ? 'notice' : 'error', sent
+    ? `${sent} reminder${sent === 1 ? '' : 's'} sent.`
+    : 'The reminder couldn’t be sent. Check the email settings and try again.');
 }

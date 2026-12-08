@@ -125,6 +125,7 @@ export const referenceStatusLabels: Record<ReferenceStatus, string> = {
 };
 
 export const documentKindLabels: Record<DocumentKind, string> = {
+  cv: 'CV',
   identity: 'Identity',
   right_to_work: 'Right to work',
   dbs: 'DBS certificate',

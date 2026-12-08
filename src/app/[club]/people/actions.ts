@@ -121,7 +121,7 @@ export async function uploadDocument(form: FormData) {
   const schema = z.object({
     club: fields.slug,
     person_id: fields.uuid,
-    kind: z.enum(['identity', 'right_to_work', 'dbs', 'qualification', 'reference', 'contract', 'training', 'screening_report', 'other']),
+    kind: z.enum(['cv', 'identity', 'right_to_work', 'dbs', 'qualification', 'reference', 'contract', 'training', 'screening_report', 'other']),
     file: z.instanceof(File),
   });
   const back = personPath(form);

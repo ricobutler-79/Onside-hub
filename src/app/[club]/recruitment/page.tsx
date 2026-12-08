@@ -1,12 +1,14 @@
 import Link from 'next/link';
-import { ChevronRight } from 'lucide-react';
+import { BellRing, Check, ChevronRight, Hourglass, Send } from 'lucide-react';
 import { HubShell } from '@/components/hub-shell';
 import { Field, Flash, PageHeading, Panel, Pill, param, type PageProps } from '@/components/ui';
 import { ADMIN_ROLES, requireMember } from '@/lib/auth';
 import { formatDate, outcomeLabels, stageLabels, workAreaLabels } from '@/lib/labels';
 import { isCoreStep } from '@/lib/core-steps';
 import type { Application, Outcome, Task, Vacancy } from '@/lib/types';
+import { JOURNEY_STEPS, STUCK_DAYS, averageDays, canNudge, idleDays, isStuck, journeySteps, nextMove, type JourneyRow } from '@/lib/journey';
 import { createVacancy, setVacancyOpen } from './actions';
+import { nudgeApplicants } from './applicant-actions';
 
 export const metadata = { title: 'Recruitment' };
 
@@ -26,7 +28,7 @@ export default async function RecruitmentPage({ params, searchParams }: PageProp
   const requested = param(query.outcome) as Outcome | undefined;
   const outcome: Outcome = requested && OUTCOME_FILTERS.includes(requested) ? requested : 'active';
 
-  const [applicationsResult, vacanciesResult] = await Promise.all([
+  const [applicationsResult, vacanciesResult, journeyResult] = await Promise.all([
     supabase
       .from('applications')
       .select(
@@ -37,9 +39,24 @@ export default async function RecruitmentPage({ params, searchParams }: PageProp
       .order('created_at', { ascending: false })
       .limit(300),
     supabase.from('vacancies').select('*').eq('org_id', club.id).order('is_open', { ascending: false }).order('title'),
+    // Dates and counts for each applicant's journey (never the contents of a form or file).
+    supabase.rpc('recruitment_journey', { p_org: club.id }),
   ]);
   const applications = (applicationsResult.data ?? []) as unknown as Row[];
   const vacancies = (vacanciesResult.data ?? []) as Vacancy[];
+
+  // The journey: where everyone is, whose move it is, who has gone quiet, and how long it takes.
+  const now = Date.now();
+  const journeyRows = (journeyResult.data ?? []) as JourneyRow[];
+  const journey = new Map(journeyRows.map((row) => [row.application_id, row]));
+  const active = journeyRows.filter((row) => row.outcome === 'active');
+  const onUs = active.filter((row) => nextMove(row)?.who === 'us').length;
+  const onThem = active.filter((row) => nextMove(row)?.who === 'them').length;
+  const stuck = active.filter((row) => isStuck(row, now));
+  const toForm = averageDays(journeyRows, 'invited_at', 'form_submitted_at');
+  const toCleared = averageDays(journeyRows, 'invited_at', 'cleared_at');
+  const days = (value: number | null) => (value === null ? '–' : `${value} day${value === 1 ? '' : 's'}`);
+  const nameOf = new Map(applications.map((app) => [app.id, app.people ? `${app.people.first_name} ${app.people.last_name}` : 'Unknown']));
 
   return (
     <HubShell club={club} role={role} email={email} finance={finance} operations={operations} section="recruitment">
@@ -49,6 +66,47 @@ export default async function RecruitmentPage({ params, searchParams }: PageProp
         description="Follow each applicant through the safer-recruitment process to clearance."
       />
       <Flash notice={param(query.notice)} error={param(query.error)} />
+
+      {outcome === 'active' && active.length > 0 && (
+        <section className="jb" aria-label="New starter journey">
+          <div className="jb-tiles">
+            <div className="jb-tile"><span>In progress</span><strong>{active.length}</strong><small>active applicants</small></div>
+            <div className={`jb-tile ${onUs ? 'is-us' : ''}`}><span>Our move</span><strong>{onUs}</strong><small>waiting on HR</small></div>
+            <div className="jb-tile"><span>Their move</span><strong>{onThem}</strong><small>waiting on the applicant</small></div>
+            <div className={`jb-tile ${stuck.length ? 'is-stuck' : ''}`}><span>Stuck</span><strong>{stuck.length}</strong><small>quiet for {STUCK_DAYS}+ days</small></div>
+            <div className="jb-tile"><span>Invite to form sent</span><strong>{days(toForm)}</strong><small>on average</small></div>
+            <div className="jb-tile"><span>Invite to cleared</span><strong>{days(toCleared)}</strong><small>on average</small></div>
+          </div>
+          {stuck.length > 0 && (
+            <div className="jb-stuck">
+              <header>
+                <h2><Hourglass size={16} aria-hidden="true" /> Gone quiet</h2>
+                <form action={nudgeApplicants}>
+                  <input type="hidden" name="club" value={club.slug} />
+                  <button className="button secondary small" type="submit"><BellRing size={14} aria-hidden="true" /> Remind everyone here</button>
+                </form>
+              </header>
+              <ul>
+                {stuck.map((row) => (
+                  <li key={row.application_id}>
+                    <Link href={`/${club.slug}/recruitment/${row.application_id}`}>
+                      <strong>{nameOf.get(row.application_id) ?? 'Applicant'}</strong>
+                      <small>{nextMove(row)?.text} · quiet for {idleDays(row, now)} days{row.last_nudged_at ? ` · reminded ${formatDate(row.last_nudged_at)}` : ''}</small>
+                    </Link>
+                    {canNudge(row, now) ? (
+                      <form action={nudgeApplicants}>
+                        <input type="hidden" name="club" value={club.slug} />
+                        <input type="hidden" name="application_id" value={row.application_id} />
+                        <button className="button secondary small" type="submit"><Send size={14} aria-hidden="true" /> Remind</button>
+                      </form>
+                    ) : <span className="jb-done">Reminded today</span>}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </section>
+      )}
 
       <div className="grid-sidebar">
         <section className="panel">
@@ -72,6 +130,8 @@ export default async function RecruitmentPage({ params, searchParams }: PageProp
                 const main = app.application_tasks.filter(isCoreStep);
                 const done = main.filter((t) => t.status === 'done' || t.status === 'not_applicable').length;
                 const cleared = Boolean(app.start_approved_at);
+                const row = journey.get(app.id);
+                const track = row ? { steps: journeySteps(row), move: nextMove(row), stuck: isStuck(row, now), idle: idleDays(row, now) } : null;
                 return (
                   <li key={app.id}>
                     <Link className={`person-row app-row ${cleared ? 'is-good' : app.approval_revoked_reason ? 'is-bad' : ''}`} href={`/${club.slug}/recruitment/${app.id}`}>
@@ -82,11 +142,25 @@ export default async function RecruitmentPage({ params, searchParams }: PageProp
                         <strong>{app.people ? `${app.people.first_name} ${app.people.last_name}` : 'Unknown'}</strong>
                         <small>{app.vacancies?.title ?? 'General application'} · started {formatDate(app.created_at)}</small>
                       </span>
+                      {track ? (
+                        <span className="app-progress jt">
+                          <span className="jt-steps" role="img" aria-label={`${track.steps.filter(Boolean).length} of ${JOURNEY_STEPS.length} journey steps done`}>
+                            {JOURNEY_STEPS.map((label, i) => (
+                              <span key={label} className={track.steps[i] ? 'is-done' : ''} title={label}>{track.steps[i] && <Check size={10} aria-hidden="true" />}</span>
+                            ))}
+                          </span>
+                          <small className={track.move ? `jt-move is-${track.move.who}${track.stuck ? ' is-stuck' : ''}` : 'jt-move'}>
+                            {track.move ? `${track.move.who === 'us' ? 'Our move' : 'Their move'}: ${track.move.text}` : 'Journey complete'}
+                            {track.stuck ? ` · quiet ${track.idle} days` : ''}
+                          </small>
+                        </span>
+                      ) : (
                       <span className="app-progress">
                         <span className="app-stage">{stageLabels[app.stage]}</span>
                         <meter className="progress" min={0} max={main.length || 1} value={done} />
                         <small>{done} of {main.length} main steps</small>
                       </span>
+                      )}
                       <span className="person-state">
                         {cleared ? 'Cleared to start' : app.approval_revoked_reason ? 'Clearance withdrawn' : 'Not cleared yet'}
                       </span>

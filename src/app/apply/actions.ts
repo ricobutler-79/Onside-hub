@@ -11,6 +11,8 @@ import { requireApplicant } from '@/lib/auth';
 import { backWith, fields, friendlyError, parseForm } from '@/lib/actions';
 import { parseApplicationForm, submitProblems } from '@/lib/application-form';
 import { sendApplicantLink } from '@/lib/applicant-login';
+import { APPLICANT_FILE_KINDS } from '@/lib/applicant-files';
+import { cleanFileName, detectMimeType, MAX_UPLOAD_BYTES, sha256Hex } from '@/lib/files';
 import { createClient } from '@/lib/supabase/server';
 
 export async function requestApplicantLink(form: FormData) {
@@ -181,4 +183,47 @@ export async function withdrawLeave(form: FormData) {
   if (error) backWith('/apply/leave', 'error', friendlyError(error));
   revalidatePath('/apply/leave');
   backWith('/apply/leave', 'notice', data === 'withdrawn' ? 'Request withdrawn.' : 'Cancellation requested. HR will confirm.');
+}
+
+/**
+ * An applicant sends one of their own files (CV, photo ID, right to work, a qualification).
+ * The database decides it is theirs and marks it "waiting" for HR; they can't open, change or
+ * remove it afterwards. The type is read from the file's bytes, never from its name.
+ */
+export async function uploadApplicantFile(form: FormData) {
+  const back = '/apply';
+  const input = parseForm(z.object({ form_id: fields.uuid, kind: z.enum(APPLICANT_FILE_KINDS), file: z.instanceof(File) }), form);
+  if (typeof input === 'string') backWith(back, 'error', 'Choose a file to send.');
+
+  const { supabase } = await requireApplicant();
+  // Their own application form tells us which club and person record this is for.
+  const { data: own } = await supabase.from('application_forms').select('org_id, person_id').eq('id', input.form_id).maybeSingle();
+  const person = own ? { id: own.person_id as string, org_id: own.org_id as string } : null;
+  if (!person) backWith(back, 'error', 'We couldn’t find your application. Sign in again and retry.');
+
+  const { file } = input;
+  if (file.size === 0 || file.size > MAX_UPLOAD_BYTES) backWith(back, 'error', 'Files must be under 10 MB. Try a photo instead of a scan.');
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const mimeType = detectMimeType(bytes);
+  if (!mimeType) backWith(back, 'error', 'Send a PDF or a photo (JPEG, PNG or HEIC).');
+
+  // Random path inside the applicant's own folder; never built from the file name.
+  const path = `${person.org_id}/${person.id}/${crypto.randomUUID()}`;
+  const upload = await supabase.storage.from('people-documents').upload(path, bytes, { contentType: mimeType, upsert: false });
+  if (upload.error) backWith(back, 'error', 'The upload didn’t go through. Please try again.');
+
+  const { error } = await supabase.from('documents').insert({
+    org_id: person.org_id,
+    person_id: person.id,
+    kind: input.kind,
+    storage_path: path,
+    file_name: cleanFileName(file.name),
+    mime_type: mimeType,
+    size_bytes: file.size,
+    sha256: await sha256Hex(bytes),
+  });
+  if (error) backWith(back, 'error', friendlyError(error));
+
+  revalidatePath('/apply');
+  backWith(back, 'notice', 'Thank you, we’ve got it. We’ll let you know here if we need anything else.');
 }
