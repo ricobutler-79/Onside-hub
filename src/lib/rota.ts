@@ -32,6 +32,18 @@ export const BAND_LABEL: Record<Band, string> = {
   breakfast: 'Breakfast', school_am: 'School AM', lunch: 'Lunch', school_pm: 'School PM', after: 'After-school clubs', late: 'Late session',
 };
 
+/**
+ * What a part of the day is called. Wraparound's own afternoon sessions are the Kids Club and the
+ * Late Kids Club; at schools they are after-school clubs. With both in view, both names are given.
+ */
+export function bandLabel(band: Band, streams: readonly ('wraparound' | 'schools')[]): string {
+  const wraparound = streams.includes('wraparound');
+  const schools = streams.includes('schools');
+  if (band === 'after' && wraparound) return schools ? 'Kids Club / After-school clubs' : 'Kids Club';
+  if (band === 'late' && wraparound) return schools ? 'Late Kids Club / Late session' : 'Late Kids Club';
+  return BAND_LABEL[band];
+}
+
 /** Which part of the day a shift belongs to: by its session name first, then by its start time. */
 export function sessionBand(label: string, startsAt: string): Band {
   const name = label.trim().toLowerCase();
