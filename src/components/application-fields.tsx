@@ -1,36 +1,112 @@
-// The editable application form. Plain HTML form fields with fixed slots for
-// history, qualifications and referees, so it works without any JavaScript.
+// The editable application form. Plain HTML, so it works without any JavaScript: extra
+// experience and qualification rows are revealed with "+ Add another" (nested <details>),
+// and experience is put in date order each time the form is saved.
+import { Plus } from 'lucide-react';
 import { Field } from '@/components/ui';
-import { DAYS, MAX_HISTORY, MAX_QUALIFICATIONS, REFEREES, type ApplicationAnswers } from '@/lib/application-form';
+import {
+  DAYS, HISTORY_KINDS, MAX_HISTORY, MAX_QUALIFICATIONS, REFEREES, REFEREE_KINDS,
+  historyKindLabels, refereeKindLabels, type ApplicationAnswers,
+} from '@/lib/application-form';
+
+export const APPLICATION_SECTIONS = [
+  { id: 'about', title: 'About you' },
+  { id: 'experience', title: 'Experience' },
+  { id: 'qualifications', title: 'Qualifications' },
+  { id: 'referees', title: 'Referees' },
+  { id: 'statement', title: 'Personal statement' },
+  { id: 'confirm', title: 'Confirm' },
+] as const;
+
+function Section({ id, intro, children }: { id: (typeof APPLICATION_SECTIONS)[number]['id']; intro?: React.ReactNode; children: React.ReactNode }) {
+  const index = APPLICATION_SECTIONS.findIndex((s) => s.id === id);
+  return (
+    <fieldset className="af-section" id={id}>
+      <legend><span className="af-step">{index + 1}</span>{APPLICATION_SECTIONS[index]!.title}</legend>
+      {intro && <p className="af-intro">{intro}</p>}
+      {children}
+    </fieldset>
+  );
+}
+
+/** Rows after the first few sit behind "+ Add another"; each one reveals the next. */
+function More({ from, shown, max, label, row }: { from: number; shown: number; max: number; label: string; row: (i: number) => React.ReactNode }) {
+  if (from >= max) return null;
+  return (
+    <details className="af-more" open={from < shown}>
+      <summary><Plus size={15} aria-hidden="true" /> {label}</summary>
+      {row(from)}
+      <More from={from + 1} shown={shown} max={max} label={label} row={row} />
+    </details>
+  );
+}
 
 export function ApplicationFields({ answers }: { answers: ApplicationAnswers }) {
   const a = answers;
-  const history = Array.from({ length: MAX_HISTORY }, (_, i) => a.history?.[i]);
-  const quals = Array.from({ length: MAX_QUALIFICATIONS }, (_, i) => a.qualifications?.[i]);
-  const shownHistory = Math.max(3, (a.history?.length ?? 0) + 1);
-  const shownQuals = Math.max(2, (a.qualifications?.length ?? 0) + 1);
+  const shownHistory = Math.max(1, a.history?.length ?? 0);
+  const shownQuals = Math.max(1, a.qualifications?.length ?? 0);
+
+  const historyRow = (i: number) => {
+    const h = a.history?.[i];
+    return (
+      <div className="af-entry" key={i}>
+        <div className="af-grid is-history">
+          <Field label="Type">
+            <select name={`history.${i}.kind`} defaultValue={h?.kind ?? 'job'}>
+              {HISTORY_KINDS.map((k) => <option key={k} value={k}>{historyKindLabels[k]}</option>)}
+            </select>
+          </Field>
+          <Field label="Employer or school"><input name={`history.${i}.organisation`} defaultValue={h?.organisation} maxLength={120} /></Field>
+          <Field label="Job title or course"><input name={`history.${i}.role`} defaultValue={h?.role} maxLength={120} /></Field>
+          <Field label="From"><input name={`history.${i}.from`} type="month" defaultValue={h?.from} /></Field>
+          <Field label="To"><input name={`history.${i}.to`} type="month" defaultValue={h?.to} /></Field>
+        </div>
+        <div className="af-ticks">
+          <label className="checkbox"><input type="checkbox" name={`history.${i}.current`} defaultChecked={h?.current} /><span>I’m still here</span></label>
+          <label className="checkbox"><input type="checkbox" name={`history.${i}.with_children`} defaultChecked={h?.with_children} /><span>Involved working with children</span></label>
+        </div>
+        <div className="af-grid is-two">
+          <Field label="What you did (optional)"><input name={`history.${i}.summary`} defaultValue={h?.summary} maxLength={600} placeholder="Age groups, activities, responsibilities" /></Field>
+          <div className="af-leaving"><Field label="Reason for leaving (optional)"><input name={`history.${i}.reason_leaving`} defaultValue={h?.reason_leaving} maxLength={300} /></Field></div>
+        </div>
+      </div>
+    );
+  };
+
+  const qualificationRow = (i: number) => {
+    const q = a.qualifications?.[i];
+    return (
+      <div className="af-grid is-qual" key={i}>
+        <Field label="Qualification or course"><input name={`qualifications.${i}.title`} defaultValue={q?.title} maxLength={160} placeholder="e.g. FA Level 1, GCSE PE" /></Field>
+        <Field label="Level or grade"><input name={`qualifications.${i}.level`} defaultValue={q?.level ?? q?.provider} maxLength={60} placeholder="e.g. Level 2, Pass, 7" /></Field>
+        <Field label="When"><input name={`qualifications.${i}.achieved`} type="month" defaultValue={q?.achieved} /></Field>
+      </div>
+    );
+  };
 
   return (
-    <>
-      <fieldset className="form-section">
-        <legend>About you</legend>
-        <div className="form-row">
+    <div className="af">
+      <nav className="af-nav" aria-label="Sections of the form">
+        {APPLICATION_SECTIONS.map((s, i) => <a key={s.id} href={`#${s.id}`}><span>{i + 1}</span>{s.title}</a>)}
+      </nav>
+
+      <Section id="about">
+        <div className="af-grid is-three">
           <Field label="Phone"><input name="phone" type="tel" autoComplete="tel" defaultValue={a.phone} maxLength={30} /></Field>
           <Field label="Date of birth"><input name="date_of_birth" type="date" autoComplete="bday" defaultValue={a.date_of_birth} /></Field>
-        </div>
-        <Field label="Address line 1"><input name="address_line1" autoComplete="address-line1" defaultValue={a.address_line1} maxLength={120} /></Field>
-        <Field label="Address line 2 (optional)"><input name="address_line2" autoComplete="address-line2" defaultValue={a.address_line2} maxLength={120} /></Field>
-        <div className="form-row">
-          <Field label="Town"><input name="town" autoComplete="address-level2" defaultValue={a.town} maxLength={80} /></Field>
           <Field label="Postcode"><input name="postcode" autoComplete="postal-code" defaultValue={a.postcode} maxLength={10} /></Field>
         </div>
-        <div className="form-row">
-          <Field label="Emergency contact name"><input name="emergency_name" defaultValue={a.emergency_name} maxLength={120} /></Field>
-          <Field label="Their relationship to you"><input name="emergency_relationship" defaultValue={a.emergency_relationship} maxLength={60} /></Field>
+        <div className="af-grid is-three">
+          <Field label="Address"><input name="address_line1" autoComplete="address-line1" defaultValue={a.address_line1} maxLength={120} /></Field>
+          <Field label="Address line 2 (optional)"><input name="address_line2" autoComplete="address-line2" defaultValue={a.address_line2} maxLength={120} /></Field>
+          <Field label="Town"><input name="town" autoComplete="address-level2" defaultValue={a.town} maxLength={80} /></Field>
         </div>
-        <Field label="Emergency contact phone"><input name="emergency_phone" type="tel" defaultValue={a.emergency_phone} maxLength={30} /></Field>
-        <div className="form-row">
-          <Field label="Do you have the right to work in the UK?">
+        <div className="af-grid is-three">
+          <Field label="Emergency contact"><input name="emergency_name" defaultValue={a.emergency_name} maxLength={120} placeholder="Their name" /></Field>
+          <Field label="Relationship to you"><input name="emergency_relationship" defaultValue={a.emergency_relationship} maxLength={60} /></Field>
+          <Field label="Their phone"><input name="emergency_phone" type="tel" defaultValue={a.emergency_phone} maxLength={30} /></Field>
+        </div>
+        <div className="af-grid is-three">
+          <Field label="Right to work in the UK?">
             <select name="right_to_work" defaultValue={a.right_to_work ?? ''}>
               <option value="">Choose…</option>
               <option value="yes">Yes</option>
@@ -45,132 +121,87 @@ export function ApplicationFields({ answers }: { answers: ApplicationAnswers }) 
               <option value="none">None</option>
             </select>
           </Field>
+          <Field label="Availability notes (optional)"><input name="availability_notes" defaultValue={a.availability_notes} maxLength={500} placeholder="e.g. term time only" /></Field>
         </div>
-        <div className="field">
-          <span>Which days could you work?</span>
-          <div className="button-row">
+        <div className="af-days">
+          <span>Days you could work</span>
+          <div className="af-pills">
             {DAYS.map((d) => (
-              <label key={d} className="checkbox">
+              <label key={d}>
                 <input type="checkbox" name="days" value={d} defaultChecked={a.days?.includes(d)} />
                 <span>{d[0]!.toUpperCase() + d.slice(1, 3)}</span>
               </label>
             ))}
           </div>
         </div>
-        <Field label="Anything else about your availability? (optional)">
-          <textarea name="availability_notes" defaultValue={a.availability_notes} maxLength={500} />
+      </Section>
+
+      <Section id="experience" intro="Jobs, education and volunteering since you left school. Add them in any order; we’ll put them in date order when you save.">
+        {historyRow(0)}
+        <More from={1} shown={shownHistory} max={MAX_HISTORY} label="Add another" row={historyRow} />
+        <Field label="Any gaps of 3 months or more? (optional)" hint="Tell us what you were doing, such as travel, caring or looking for work.">
+          <input name="gaps" defaultValue={a.gaps} maxLength={3000} />
         </Field>
-      </fieldset>
+      </Section>
 
-      <fieldset className="form-section">
-        <legend>Your experience: work, education and volunteering</legend>
-        <p className="muted small">
-          Start with the most recent. Include everything since leaving school, so there are no unexplained gaps.
-          Leave unused rows empty.
-        </p>
-        {history.map((h, i) =>
-          i < shownHistory ? (
-            <div className="entry" key={i}>
-              <div className="form-row">
-                <Field label="Organisation or school"><input name={`history.${i}.organisation`} defaultValue={h?.organisation} maxLength={120} /></Field>
-                <Field label="Role or course"><input name={`history.${i}.role`} defaultValue={h?.role} maxLength={120} /></Field>
-              </div>
-              <div className="form-row">
-                <Field label="From"><input name={`history.${i}.from`} type="month" defaultValue={h?.from} /></Field>
-                <Field label="To"><input name={`history.${i}.to`} type="month" defaultValue={h?.to} /></Field>
-              </div>
-              <div className="button-row">
-                <label className="checkbox"><input type="checkbox" name={`history.${i}.current`} defaultChecked={h?.current} /><span>I’m still here</span></label>
-                <label className="checkbox"><input type="checkbox" name={`history.${i}.with_children`} defaultChecked={h?.with_children} /><span>This involved working with children</span></label>
-              </div>
-              <Field label="What you did there (optional)" hint="A sentence or two: the age groups, activities or responsibilities.">
-                <textarea name={`history.${i}.summary`} defaultValue={h?.summary} maxLength={600} rows={2} />
-              </Field>
-              <Field label="Reason for leaving (optional)"><input name={`history.${i}.reason_leaving`} defaultValue={h?.reason_leaving} maxLength={300} /></Field>
-            </div>
-          ) : null,
-        )}
-        {shownHistory < MAX_HISTORY && <p className="small muted">Save to add another row.</p>}
-        <Field label="Gaps in your history" hint="Explain any time of 3 months or more not covered above, such as travel, caring or looking for work.">
-          <textarea name="gaps" defaultValue={a.gaps} maxLength={3000} />
-        </Field>
-      </fieldset>
+      <Section id="qualifications" intro="Coaching badges, first aid, safeguarding, and school or college qualifications.">
+        {qualificationRow(0)}
+        <More from={1} shown={shownQuals} max={MAX_QUALIFICATIONS} label="Add another" row={qualificationRow} />
+      </Section>
 
-      <fieldset className="form-section">
-        <legend>Qualifications and training</legend>
-        {quals.map((q, i) =>
-          i < shownQuals ? (
-            <div className="form-row three" key={i}>
-              <Field label="Qualification"><input name={`qualifications.${i}.title`} defaultValue={q?.title} maxLength={160} /></Field>
-              <Field label="Awarded by"><input name={`qualifications.${i}.provider`} defaultValue={q?.provider} maxLength={120} /></Field>
-              <Field label="When"><input name={`qualifications.${i}.achieved`} type="month" defaultValue={q?.achieved} /></Field>
-            </div>
-          ) : null,
-        )}
-      </fieldset>
-
-      <fieldset className="form-section">
-        <legend>Referees</legend>
-        <p className="muted small">
-          Two people who can comment on your work, ideally your current or most recent employer. They can’t be relatives.
-          We’ll email each of them a short online form to fill in.
-        </p>
+      <Section
+        id="referees"
+        intro="Two people we can ask about you, and they can’t be relatives. Ideally your current or most recent employer. Just left school or college? Choose “Teacher or tutor” and give a teacher who knows you well. We’ll email each of them a short form."
+      >
         {Array.from({ length: REFEREES }, (_, i) => {
           const r = a.referees?.[i];
           return (
-            <div className="entry" key={i}>
-              <div className="form-row">
-                <Field label={`Referee ${i + 1} name`}><input name={`referees.${i}.name`} defaultValue={r?.name} maxLength={120} /></Field>
-                <Field label="Email"><input name={`referees.${i}.email`} type="email" defaultValue={r?.email} maxLength={254} /></Field>
+            <div className="af-entry" key={i}>
+              <div className="af-grid is-referee">
+                <Field label={`Referee ${i + 1}`}>
+                  <select name={`referees.${i}.kind`} defaultValue={r?.kind ?? 'employer'}>
+                    {REFEREE_KINDS.map((k) => <option key={k} value={k}>{refereeKindLabels[k]}</option>)}
+                  </select>
+                </Field>
+                <Field label="Their name"><input name={`referees.${i}.name`} defaultValue={r?.name} maxLength={120} /></Field>
+                <Field label="Their email"><input name={`referees.${i}.email`} type="email" defaultValue={r?.email} maxLength={254} /></Field>
+                <Field label="Workplace or school"><input name={`referees.${i}.organisation`} defaultValue={r?.organisation} maxLength={120} /></Field>
+                <Field label="How they know you"><input name={`referees.${i}.relationship`} defaultValue={r?.relationship} maxLength={120} placeholder="e.g. my manager, my PE teacher" /></Field>
+                <Field label="Contact before an offer?">
+                  <select name={`referees.${i}.contact_before_offer`} defaultValue={r?.contact_before_offer ?? 'yes'}>
+                    <option value="yes">Yes</option>
+                    <option value="no">Only after an offer</option>
+                  </select>
+                </Field>
               </div>
-              <div className="form-row">
-                <Field label="Organisation"><input name={`referees.${i}.organisation`} defaultValue={r?.organisation} maxLength={120} /></Field>
-                <Field label="How they know you"><input name={`referees.${i}.relationship`} defaultValue={r?.relationship} maxLength={120} /></Field>
-              </div>
-              <Field label="May we contact them before an offer?">
-                <select name={`referees.${i}.contact_before_offer`} defaultValue={r?.contact_before_offer ?? 'yes'}>
-                  <option value="yes">Yes</option>
-                  <option value="no">No, only after an offer</option>
-                </select>
-              </Field>
             </div>
           );
         })}
-        <label className="checkbox">
+        <label className="checkbox af-agree">
           <input type="checkbox" name="referees_consent" defaultChecked={a.referees_consent} />
           <span>I’ve told my referees I’m giving their details, and I agree to Onside contacting them for a reference.</span>
         </label>
-      </fieldset>
+      </Section>
 
-      <fieldset className="form-section">
-        <legend>Your personal statement</legend>
-        <p className="muted small">
-          This is your chance to tell us about you. A few short paragraphs is plenty. You might cover:
-        </p>
-        <ul className="muted small prompts">
-          <li>why you want to work with children and young people</li>
-          <li>your experience of sport, play, coaching or childcare, paid or not</li>
-          <li>what you’re like to work with, and what you’d bring to the team</li>
-        </ul>
-        <Field label="Personal statement" hint="At least a few sentences. You can save and come back to it.">
-          <textarea name="statement" defaultValue={a.statement} maxLength={4000} rows={10} />
+      <Section id="statement" intro="Tell us about you in a few short paragraphs: why you want to work with children, your experience of sport, play or childcare (paid or not), and what you’d bring to the team.">
+        <Field label="Personal statement">
+          <textarea name="statement" defaultValue={a.statement} maxLength={4000} rows={7} />
         </Field>
-      </fieldset>
+      </Section>
 
-      <fieldset className="form-section">
-        <legend>Confirm</legend>
-        <label className="checkbox">
+      <Section id="confirm">
+        <label className="checkbox af-agree">
           <input type="checkbox" name="confirm_true" defaultChecked={a.confirm_true} />
           <span>The information I’ve given is true and complete. I understand false or missing information may lead to an offer being withdrawn.</span>
         </label>
-        <label className="checkbox">
+        <label className="checkbox af-agree">
           <input type="checkbox" name="confirm_checks" defaultChecked={a.confirm_checks} />
           <span>
             I understand this role works with children, so the club will check my identity, right to work, references and an
             enhanced DBS with barred list check before I start.
           </span>
         </label>
-      </fieldset>
-    </>
+      </Section>
+    </div>
   );
 }

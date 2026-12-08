@@ -9,7 +9,21 @@ const GAP_MONTHS = 3;
 
 export const DAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'] as const;
 
+export const HISTORY_KINDS = ['job', 'education', 'volunteering'] as const;
+export type HistoryKind = (typeof HISTORY_KINDS)[number];
+export const historyKindLabels: Record<HistoryKind, string> = { job: 'Job', education: 'Education', volunteering: 'Volunteering' };
+
+export const REFEREE_KINDS = ['employer', 'teacher', 'other'] as const;
+export type RefereeKind = (typeof REFEREE_KINDS)[number];
+export const refereeKindLabels: Record<RefereeKind, string> = {
+  employer: 'Employer or manager',
+  teacher: 'Teacher or tutor',
+  other: 'Other professional',
+};
+
 export type HistoryEntry = {
+  /** Job, education or volunteering. Older forms don't have it. */
+  kind?: string;
   organisation: string;
   role: string;
   from: string; // YYYY-MM
@@ -20,8 +34,12 @@ export type HistoryEntry = {
   /** What they did there, in their own words. Optional; older forms don't have it. */
   summary?: string;
 };
-export type Qualification = { title: string; provider: string; achieved: string };
-export type Referee = { name: string; email: string; organisation: string; relationship: string; contact_before_offer: string };
+export type Qualification = { title: string; provider: string; achieved: string; /** Level or grade obtained. */ level?: string };
+export type Referee = {
+  name: string; email: string; organisation: string; relationship: string; contact_before_offer: string;
+  /** Employer, teacher (for school and college leavers) or other professional. */
+  kind?: string;
+};
 
 export type ApplicationFields = {
   phone: string;
@@ -53,7 +71,7 @@ const limits: Record<string, number> = {
   phone: 30, address_line1: 120, address_line2: 120, town: 80, postcode: 10, date_of_birth: 10,
   emergency_name: 120, emergency_relationship: 60, emergency_phone: 30, right_to_work: 3,
   driving_licence: 12, availability_notes: 500, gaps: 3000, statement: 4000,
-  organisation: 120, role: 120, from: 7, to: 7, reason_leaving: 300, summary: 600,
+  organisation: 120, role: 120, from: 7, to: 7, reason_leaving: 300, summary: 600, kind: 20, level: 60,
   title: 160, provider: 120, achieved: 7, name: 120, email: 254, relationship: 120, contact_before_offer: 3,
 };
 
@@ -66,12 +84,22 @@ function clean(value: FormDataEntryValue | null, key: string): string {
 const month = (v: string) => (/^(19|20)\d{2}-(0[1-9]|1[0-2])$/.test(v) ? v : '');
 const oneOf = (v: string, allowed: string[]) => (allowed.includes(v) ? v : '');
 
+/**
+ * Most recent first: whatever they are still doing, then by when it ended, then by when it
+ * started. Entries with no dates go last, in the order they were typed.
+ */
+export function sortHistory(history: HistoryEntry[]): HistoryEntry[] {
+  const end = (h: HistoryEntry) => (h.current || (h.from && !h.to) ? '9999-12' : h.to || '');
+  return history.sort((a, b) => end(b).localeCompare(end(a)) || (b.from || '').localeCompare(a.from || ''));
+}
+
 /** Build clean answers from the posted form. Unknown fields are ignored. */
 export function parseApplicationForm(form: FormData): ApplicationAnswers {
   const get = (key: string) => clean(form.get(key), key);
   const history: HistoryEntry[] = [];
   for (let i = 0; i < MAX_HISTORY; i++) {
     const entry: HistoryEntry = {
+      kind: oneOf(clean(form.get(`history.${i}.kind`), 'kind'), [...HISTORY_KINDS]) || 'job',
       organisation: clean(form.get(`history.${i}.organisation`), 'organisation'),
       role: clean(form.get(`history.${i}.role`), 'role'),
       from: month(clean(form.get(`history.${i}.from`), 'from')),
@@ -83,11 +111,13 @@ export function parseApplicationForm(form: FormData): ApplicationAnswers {
     };
     if (entry.organisation || entry.role || entry.from) history.push(entry);
   }
+  sortHistory(history);
   const qualifications: Qualification[] = [];
   for (let i = 0; i < MAX_QUALIFICATIONS; i++) {
     const q = {
       title: clean(form.get(`qualifications.${i}.title`), 'title'),
       provider: clean(form.get(`qualifications.${i}.provider`), 'provider'),
+      level: clean(form.get(`qualifications.${i}.level`), 'level'),
       achieved: month(clean(form.get(`qualifications.${i}.achieved`), 'achieved')),
     };
     if (q.title) qualifications.push(q);
@@ -95,6 +125,7 @@ export function parseApplicationForm(form: FormData): ApplicationAnswers {
   const referees: Referee[] = [];
   for (let i = 0; i < REFEREES; i++) {
     referees.push({
+      kind: oneOf(clean(form.get(`referees.${i}.kind`), 'kind'), [...REFEREE_KINDS]) || 'employer',
       name: clean(form.get(`referees.${i}.name`), 'name'),
       email: clean(form.get(`referees.${i}.email`), 'email').toLowerCase(),
       organisation: clean(form.get(`referees.${i}.organisation`), 'organisation'),

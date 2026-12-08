@@ -11,7 +11,7 @@ import { sendApplicantLink, sendApplicantReminder } from '@/lib/applicant-login'
 import { inviteToApply } from '@/lib/invite-applicant';
 import { canNudge, isStuck, nextMove, type JourneyRow } from '@/lib/journey';
 import { sendTrainingRequest } from '@/lib/training-request';
-import type { ApplicationAnswers } from '@/lib/application-form';
+import { refereeKindLabels, type ApplicationAnswers, type RefereeKind } from '@/lib/application-form';
 
 const applicationPath = (form: FormData) =>
   pathFrom(form, (club, id) => `/${club}/recruitment/${id('application_id')}`);
@@ -102,7 +102,7 @@ export async function reviewApplicationForm(form: FormData) {
         referee_name: r.name,
         referee_email: r.email,
         referee_org: r.organisation || null,
-        relationship: r.relationship || null,
+        relationship: [r.kind && r.kind in refereeKindLabels ? refereeKindLabels[r.kind as RefereeKind] : null, r.relationship].filter(Boolean).join(' · ').slice(0, 120) || null,
       })),
     );
   }
