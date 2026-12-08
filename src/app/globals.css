@@ -2171,6 +2171,36 @@ button[aria-busy='true'] { opacity: 0.7; cursor: progress; }
   .board-label { white-space: normal; }
 }
 
+/* 11t. Before they start: a new starter's checks, training and documents on one page. ---------- */
+.sf { margin-bottom: 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--white); overflow: hidden; }
+.sf-head { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px 18px; background: var(--charcoal); border-bottom: 4px solid var(--red); color: var(--white); }
+.sf.is-ready .sf-head { border-bottom-color: var(--good); }
+.sf-head h2 { font-family: var(--display); font-weight: 600; font-size: 21px; }
+.sf-head p { margin-top: 1px; color: #d9dae0; font-size: 13.5px; }
+.sf-verdict { flex: none; padding: 4px 14px; background: var(--red); color: var(--white); font-family: var(--display); font-weight: 600; font-size: 15px; clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%); }
+.sf.is-ready .sf-verdict { background: var(--good); }
+.sf-blockers { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 10px 18px 0; list-style: none; }
+.sf-blockers li { padding: 3px 10px; border-radius: 999px; background: var(--bad-bg); color: var(--bad); font-size: 13px; font-weight: 600; }
+.sf-warn { display: flex; align-items: flex-start; gap: 8px; margin: 10px 18px 0; padding: 8px 12px; border-left: 4px solid var(--warn); border-radius: 0 8px 8px 0; background: var(--warn-bg); color: var(--warn); font-size: 13.5px; font-weight: 500; }
+.sf-warn svg { flex: none; margin-top: 2px; }
+.sf-cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 18px; padding: 12px 18px 14px; }
+.sf-col h3 { display: flex; align-items: center; gap: 7px; padding-bottom: 5px; border-bottom: 2px solid var(--charcoal); font-family: var(--display); font-weight: 600; font-size: 16px; }
+.sf-col h3 small { margin-left: auto; color: var(--muted); font-family: Roboto, Arial, sans-serif; font-size: 12px; font-weight: 500; }
+.sf-col ul { margin: 0; padding: 0; list-style: none; }
+.sf-col li { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 0 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.sf-mark { grid-row: span 2; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--good); color: var(--white); }
+.sf-col li strong { font-size: 14px; }
+.sf-col li small { grid-column: 2; color: var(--muted); font-size: 12.5px; overflow-wrap: anywhere; }
+.sf-col li.is-todo .sf-mark { background: var(--bad-bg); color: var(--bad); }
+.sf-col li.is-todo small { color: var(--bad); }
+.sf-col li.is-warn .sf-mark { background: var(--warn-bg); color: var(--warn); }
+.sf-col li.is-warn small { color: var(--warn); font-weight: 600; }
+.sf-col li.is-off .sf-mark { background: var(--neutral-bg); color: var(--neutral); }
+.sf-more { display: inline-block; margin-top: 7px; color: var(--accent-deep); font-size: 13px; font-weight: 600; }
+@media (max-width: 760px) {
+  .sf-cols { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+}
+
 /* 11q. A sent application, read back: facts as tiles, experience as a dated timeline with a red
         rail, referees as cards and the personal statement as a quote. Used by the applicant's
         "Your answers" and HR's application form panel. ----------------------------------- */
