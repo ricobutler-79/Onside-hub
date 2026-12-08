@@ -87,7 +87,7 @@ export default async function TeamPage({ params, searchParams }: PageProps<{ clu
         tone="neutral"
         eyebrow="Settings"
         title="Team & access"
-        description="Everyone signs in with a password and an authenticator app."
+        description="Owner, HR and recruiters sign in with a password and an authenticator app. Everyone else signs in with a one-time code sent to their email."
       />
       <Flash notice={param(query.notice)} error={param(query.error)} />
 
@@ -200,7 +200,7 @@ export default async function TeamPage({ params, searchParams }: PageProps<{ clu
       )}
 
       {tab === 'invite' && (
-        <Panel title="Invite someone" description="They get an email to set a password and an authenticator code. You can change any of this later on the team list.">
+        <Panel title="Invite someone" description="They get an email to get started. Owner, HR and recruiters set a password and an authenticator app; everyone else signs in with an emailed code. You can change any of this later on the team list.">
           <form className="form panel-body" action={inviteMember}>
             {hidden}
             <Field label="Email">

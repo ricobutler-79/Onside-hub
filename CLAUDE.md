@@ -22,7 +22,7 @@ Read README.md (structure, conventions) and SECURITY.md (model, rules) before ch
   policies using `app.is_owner/is_hr/is_recruiter/has_role`, `audit.record()` trigger,
   and assertions in `supabase/tests/security.test.sql`.
 - Data access only through `createClient()` from `src/lib/supabase/server.ts`.
-  `src/lib/supabase/admin.ts` bypasses RLS: invitations, two-step resets, Zinc, applicant sign-in and the OnsideID
+  `src/lib/supabase/admin.ts` bypasses RLS: invitations, two-step resets, Zinc, applicant sign-in, team code sign-in and the OnsideID
   school-check photo only (see its comment).
 - Zinc: results are written only via `apply_zinc_update()` after re-fetching from Zinc; never set a
   check to verified automatically from a Zinc result.
@@ -40,7 +40,10 @@ Read README.md (structure, conventions) and SECURITY.md (model, rules) before ch
 - Keep `labels.ts` `mandatoryChecks` / `restrictedDocuments` in sync with
   `app.mandatory_check()` / `app.restricted_document()`.
 - Applicant portal (`src/app/apply`): use `requireApplicant()`; applicants are aal1 users with no
-  membership, limited by `app.is_self()`. Never send emailed sign-in links to team members.
+  membership, limited by `app.is_self()`. Team sign-in: owner, HR manager and recruiter use
+  password + authenticator and are never sent a sign-in link or code. Members with the staff role only sign in by
+  emailed one-time code (`src/lib/team-login.ts`, `team_sign_in_method()`); the database accepts it through
+  `app.trusted_session()`. Keep `CODE_DAYS` in `src/lib/auth.ts` and `app.code_verified()` at 7.
 - Contracts/e-signatures: never edit `document_templates` content or `signature_requests` rows; only the
   database functions `send_document`, `sign_document`, `decline_document` and `void_document` change them.
 - Franchise: pages use `requireFinance()`. Fees are calculated only in the `msf_lines` view; never compute or

@@ -1,11 +1,13 @@
 'use server';
 
+import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import { createClient } from '@/lib/supabase/server';
 import { backWith, fields, parseForm } from '@/lib/actions';
 import { safeNext } from '@/lib/safe-next';
 import { env } from '@/lib/env';
+import { CODE_EMAIL_COOKIE, sendTeamCode } from '@/lib/team-login';
 
 const signInSchema = z.object({
   email: fields.email,
@@ -15,7 +17,7 @@ const signInSchema = z.object({
 
 export async function signIn(form: FormData) {
   const input = parseForm(signInSchema, form);
-  if (typeof input === 'string') backWith('/sign-in', 'error', input);
+  if (typeof input === 'string') backWith('/sign-in?with=password', 'error', input);
 
   const supabase = await createClient();
   const { error } = await supabase.auth.signInWithPassword({
@@ -23,9 +25,53 @@ export async function signIn(form: FormData) {
     password: input.password,
   });
   // One message for every failure, so the form doesn't reveal which emails exist.
-  if (error) backWith('/sign-in', 'error', 'Email or password not recognised.');
+  if (error) backWith('/sign-in?with=password', 'error', 'Email or password not recognised.');
 
   redirect(`/mfa/verify?next=${encodeURIComponent(safeNext(input.next))}`);
+}
+
+/**
+ * Most of the team sign in with a one-time code sent to their email. The answer is the same
+ * whether or not a code was sent, so the page never reveals who has an account or what role.
+ */
+export async function requestCode(form: FormData) {
+  const input = parseForm(z.object({ email: fields.email, next: z.string().optional() }), form);
+  if (typeof input === 'string') backWith('/sign-in', 'error', 'Enter a valid email address.');
+
+  const email = input.email.toLowerCase();
+  try {
+    await sendTeamCode(email);
+  } catch {
+    // Fall through to the same page.
+  }
+  const jar = await cookies();
+  jar.set(CODE_EMAIL_COOKIE, email, {
+    httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax', path: '/sign-in', maxAge: 15 * 60,
+  });
+  redirect(`/sign-in/code?next=${encodeURIComponent(safeNext(input.next))}`);
+}
+
+const codeSchema = z.object({
+  code: z.string().regex(/^\d{6,8}$/, 'enter the code from the email, numbers only'),
+  next: z.string().optional(),
+});
+
+export async function verifyCode(form: FormData) {
+  const next = safeNext(form.get('next'));
+  const back = `/sign-in/code?next=${encodeURIComponent(next)}`;
+  const input = parseForm(codeSchema, form);
+  if (typeof input === 'string') backWith(back, 'error', input);
+
+  const jar = await cookies();
+  const email = jar.get(CODE_EMAIL_COOKIE)?.value;
+  if (!email) backWith('/sign-in', 'error', 'That took a little too long. Enter your email again for a new code.');
+
+  const supabase = await createClient();
+  const { error } = await supabase.auth.verifyOtp({ email, token: input.code, type: 'email' });
+  if (error) backWith(back, 'error', 'That code isn’t right or has expired. Check the latest email, or ask for a new code.');
+
+  jar.delete({ name: CODE_EMAIL_COOKIE, path: '/sign-in' });
+  redirect(next);
 }
 
 export async function signOut() {
