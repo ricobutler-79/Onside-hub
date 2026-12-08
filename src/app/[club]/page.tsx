@@ -129,15 +129,15 @@ export default async function ClubHomePage({ params, searchParams }: PageProps<{
   const glance = [
     {
       show: operations, theme: 'rota' as Theme, icon: CalendarRange, href: `/${club.slug}/rota`,
-      label: 'On the rota today', alert: false, value: String(n(shiftsToday)), note: n(shiftsToday) === 1 ? 'shift' : 'shifts',
+      label: 'Rota today', alert: false, value: String(n(shiftsToday)), note: n(shiftsToday) === 1 ? 'shift' : 'shifts',
     },
     {
       show: operations, theme: (n(coverToday) > 0 ? 'brand' : 'pulse') as Theme, icon: CircleCheck, href: `/${club.slug}/rota?tab=today`,
-      label: 'Cover needed today', alert: n(coverToday) > 0, value: String(n(coverToday)), note: n(coverToday) > 0 ? 'Open the Today tab' : 'Everything is covered',
+      label: 'Cover today', alert: n(coverToday) > 0, value: String(n(coverToday)), note: n(coverToday) > 0 ? 'Open the Today tab' : 'Everything is covered',
     },
     {
       show: operations && Boolean(pulseWeek), theme: 'pulse' as Theme, icon: Activity, href: `/${club.slug}/pulse`,
-      label: 'Bookings this week', alert: false, value: pulseThisWeek.reduce((t, r) => t + Number(r.bookings), 0).toLocaleString('en-GB'),
+      label: 'Bookings', alert: false, value: pulseThisWeek.reduce((t, r) => t + Number(r.bookings), 0).toLocaleString('en-GB'),
       note: pulseWeek ? `${formatPounds(pulseThisWeek.reduce((t, r) => t + Number(r.gross_pence), 0))} · w/c ${shortDate(pulseWeek)}` : '',
     },
     {
@@ -146,7 +146,7 @@ export default async function ClubHomePage({ params, searchParams }: PageProps<{
     },
     {
       show: finance, theme: 'finance' as Theme, icon: PoundSterling, href: `/${club.slug}/payroll`,
-      label: 'Pay period', alert: false, value: new Date(`${period}-01T12:00:00Z`).toLocaleDateString('en-GB', { month: 'long', timeZone: 'UTC' }),
+      label: 'Pay period', alert: false, value: new Date(`${period}-01T12:00:00Z`).toLocaleDateString('en-GB', { month: 'short', timeZone: 'UTC' }),
       note: `${shortDate(periodRange(period).start)} to ${shortDate(periodRange(period).end)}`,
     },
   ].filter((item) => item.show);
@@ -296,7 +296,7 @@ export default async function ClubHomePage({ params, searchParams }: PageProps<{
           {tiles.map((area) => (
             <li key={area.href}>
               <Link href={area.href} className={`fixture ${themeClass(area.theme)}`}>
-                <span className="fixture-icon"><area.icon size={22} aria-hidden="true" /></span>
+                <span className="fixture-icon"><area.icon size={18} aria-hidden="true" /></span>
                 <span>
                   <strong>{area.title}</strong>
                   <small>{area.text}</small>
@@ -389,7 +389,7 @@ export default async function ClubHomePage({ params, searchParams }: PageProps<{
                       {items.map((area) => (
                         <li key={area.href}>
                           <Link href={area.href} className={`squad-link ${themeClass(area.theme)}`}>
-                            <area.icon size={18} aria-hidden="true" />
+                            <area.icon size={16} aria-hidden="true" />
                             <span>
                               <strong>{area.title}</strong>
                               <small>{area.text}</small>
