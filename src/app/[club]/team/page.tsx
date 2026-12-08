@@ -25,7 +25,7 @@ type Member = { user_id: string; email: string; role: Role; can_finance: boolean
 
 const roleHelp: Record<Role, string> = {
   owner: 'Everything, including team and access.',
-  hr_manager: 'Verifies checks, sees identity documents and safeguarding records, approves starts.',
+  hr_manager: 'Everything a recruiter can do, plus: verifies checks, sees identity documents and safeguarding records, approves starts.',
   recruiter: 'Manages applicants, references and recruitment steps. Can’t verify checks or see identity documents.',
   staff: 'Can see their own record only.',
 };
@@ -36,8 +36,8 @@ const roleIcon: Record<Role, typeof User> = { owner: Crown, hr_manager: ShieldCh
 const inviteRoles = [
   { value: 'staff', icon: User, text: 'Their own record only. Add Finance or Operations below if that’s all they need.' },
   { value: 'recruiter', icon: Search, text: 'Applicants, references and recruitment steps. No identity documents.' },
-  { value: 'hr_manager', icon: ShieldCheck, text: 'Verifies checks, sees identity documents, approves starts.' },
-  { value: 'owner', icon: Crown, text: 'Everything, including finance, operations and who has access.' },
+  { value: 'hr_manager', icon: ShieldCheck, text: 'Everything a recruiter can do, plus verifying checks, identity documents and approving starts.' },
+  { value: 'owner', icon: Crown, text: 'Everything HR can do, plus finance, operations and who has access.' },
 ] as const satisfies readonly { value: Role; icon: typeof User; text: string }[];
 
 const TABS = [
