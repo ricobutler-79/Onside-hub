@@ -17,6 +17,8 @@ export type HistoryEntry = {
   current: boolean;
   with_children: boolean;
   reason_leaving: string;
+  /** What they did there, in their own words. Optional; older forms don't have it. */
+  summary?: string;
 };
 export type Qualification = { title: string; provider: string; achieved: string };
 export type Referee = { name: string; email: string; organisation: string; relationship: string; contact_before_offer: string };
@@ -49,7 +51,7 @@ const limits: Record<string, number> = {
   phone: 30, address_line1: 120, address_line2: 120, town: 80, postcode: 10, date_of_birth: 10,
   emergency_name: 120, emergency_relationship: 60, emergency_phone: 30, right_to_work: 3,
   driving_licence: 12, availability_notes: 500, gaps: 3000, statement: 4000,
-  organisation: 120, role: 120, from: 7, to: 7, reason_leaving: 300,
+  organisation: 120, role: 120, from: 7, to: 7, reason_leaving: 300, summary: 600,
   title: 160, provider: 120, achieved: 7, name: 120, email: 254, relationship: 120, contact_before_offer: 3,
 };
 
@@ -75,6 +77,7 @@ export function parseApplicationForm(form: FormData): ApplicationAnswers {
       current: form.get(`history.${i}.current`) === 'on',
       with_children: form.get(`history.${i}.with_children`) === 'on',
       reason_leaving: clean(form.get(`history.${i}.reason_leaving`), 'reason_leaving'),
+      summary: clean(form.get(`history.${i}.summary`), 'summary'),
     };
     if (entry.organisation || entry.role || entry.from) history.push(entry);
   }
@@ -169,7 +172,7 @@ export function submitProblems(a: ApplicationAnswers, today = new Date()): strin
   if (referees.length < REFEREES || referees.some((r) => !r.name || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(r.email))) {
     problems.push('Two referees with names and email addresses');
   }
-  if (!a.statement || a.statement.length < 50) problems.push('Your supporting statement (at least a few sentences)');
+  if (!a.statement || a.statement.length < 50) problems.push('Your personal statement (at least a few sentences)');
   if (!a.confirm_true || !a.confirm_checks) problems.push('The two confirmations at the end');
   return problems;
 }

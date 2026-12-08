@@ -2033,6 +2033,28 @@ button[aria-busy='true'] { opacity: 0.7; cursor: progress; }
 @keyframes page-shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
 @media (prefers-reduced-motion: reduce) { .page-loading-bar, .page-loading-body span { animation: none; } }
 
+/* 11n. Application page: everything outstanding in one place. Our moves are numbered and link
+        to the part of the page where each is done; what we're waiting for sits beside them. */
+.todo { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 1px; margin-bottom: 16px; overflow: hidden; background: var(--line); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 6px 20px #22262f0d; }
+.todo-col { padding: 14px 16px 12px; background: var(--white); }
+.todo-col.is-us { box-shadow: inset 0 4px 0 var(--accent); }
+.todo-col.is-them { background: var(--canvas); }
+.todo-col h2 { display: flex; align-items: center; gap: 7px; margin-bottom: 8px; font-family: var(--display); font-weight: 600; font-size: 18px; }
+.todo-col h2 span { min-width: 22px; padding: 1px 7px; border-radius: 11px; background: var(--accent-soft); color: var(--accent-deep); font-family: Roboto, Arial, sans-serif; font-size: 12px; font-weight: 700; text-align: center; }
+.todo-col.is-them h2 span { background: var(--neutral-bg); color: var(--neutral); }
+.todo-col ol, .todo-col ul { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.todo-col li a { display: flex; align-items: center; gap: 10px; min-height: 38px; padding: 5px 8px; border-radius: 8px; color: var(--ink); font-size: 14.5px; text-decoration: none; }
+.todo-col li a:hover { background: var(--accent-soft); }
+.todo-col li a svg { flex: none; margin-left: auto; color: var(--muted); }
+.todo-n { display: grid; flex: none; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--accent); color: var(--white); font-size: 12px; font-weight: 700; }
+.todo-col.is-them li a { color: var(--muted); }
+.todo-col.is-them li a::before { content: ''; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--warn); }
+.todo-col > p { color: var(--muted); font-size: 14px; }
+.prompts { margin: 0 0 12px; padding-left: 20px; }
+.prompts li { margin: 2px 0; }
+.entries small.entry-summary { margin-top: 2px; color: var(--ink); font-size: 13px; }
+@media (max-width: 760px) { .todo { grid-template-columns: 1fr; } }
+
 /* Changing a shift: a sheet over the page (a link behind it closes it; no script needed). */
 .rb-modal { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 14px; overflow-y: auto; }
 .rb-modal-back { position: fixed; inset: 0; background: #1b1c20a6; backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); }

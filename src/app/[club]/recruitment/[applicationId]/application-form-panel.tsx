@@ -34,7 +34,7 @@ export function ApplicationFormPanel({
               {hidden}
               <p className="small muted spaced">
                 We’ll email {applicantEmail} a secure sign-in link. They complete their details, history with any gaps
-                explained, qualifications, referees and a supporting statement.
+                explained, qualifications, referees and a personal statement.
               </p>
               <button className="button accent" type="submit">
                 <Mail size={16} aria-hidden="true" /> Send application form
