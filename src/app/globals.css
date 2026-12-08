@@ -1730,6 +1730,10 @@ section.rb-school > .rb-band .rb-band-kind { display: inline-flex; align-items: 
 .rb-bands { display: flex; flex-wrap: wrap; overflow: hidden; }
 .rb-bands > * { flex: 1 1 290px; min-width: 0; box-shadow: -1px 0 0 var(--line), 0 -1px 0 var(--line); }
 .rb-bands .rb-band { border-top: 0; }
+/* The session's colour runs down the whole block, not just its heading. */
+.rb-bands > .rb-block { border-left: 4px solid var(--band); }
+.rb-bands > .rb-block > .rb-band { box-shadow: none; padding-left: 8px; }
+.rb-bands > .rb-block > .rb-row { padding-left: 8px; }
 .rb-site { border-top: 0; }
 .rb-site h3 { margin: 0; padding: 6px 12px 0; font-family: var(--display); font-weight: 600; font-size: 15px; color: var(--band); }
 .rb-row { display: grid; grid-template-columns: 96px minmax(0, 1fr); align-items: start; gap: 8px; padding: 5px 10px 5px 12px; border-top: 1px solid #eff0f3; }
