@@ -46,6 +46,16 @@ export function sessionBand(label: string, startsAt: string): Band {
   return start < '16:30' ? 'after' : 'late';
 }
 
+/**
+ * Wraparound or schools? Everything at a school we only coach at is schools. At a wraparound
+ * site the school-day sessions (morning PE, the lunch club, afternoon PE) are schools too:
+ * they are run for the school, separately from the breakfast, after-school and late clubs.
+ */
+export function shiftStream(siteIsWraparound: boolean, band: Band): 'wraparound' | 'schools' {
+  if (!siteIsWraparound) return 'schools';
+  return band === 'school_am' || band === 'lunch' || band === 'school_pm' ? 'schools' : 'wraparound';
+}
+
 /** "After-school club · Football" → "Football": the detail to show under a name, if any. */
 export function sessionDetail(label: string, band: Band): string {
   const [first, ...rest] = label.split(' · ');
