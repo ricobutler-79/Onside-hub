@@ -19,6 +19,10 @@ export type PulsePreview = {
   adjustments: string[];
   /** This setting already has a report for the week: saving replaces it, it never adds to it. */
   replaces: boolean;
+  /** The setting and week that were checked, so it is plain what Save will write to. */
+  siteId: string;
+  siteName: string;
+  week: string;
 };
 export type PulseImportState = {
   error?: string;
@@ -40,6 +44,8 @@ export async function importReport(_previous: PulseImportState, form: FormData):
       notes: z.string().max(4000).optional(),
       intent: z.enum(['check', 'save']),
       replace: z.literal('on').optional(),
+      checked_site: fields.uuid.optional(),
+      checked_week: fields.date.optional(),
     }),
     form,
   );
@@ -71,9 +77,16 @@ export async function importReport(_previous: PulseImportState, form: FormData):
     warnings: parsed.warnings,
     adjustments: parsed.adjustments ?? [],
     replaces: Boolean(existing),
+    siteId: site.id as string,
+    siteName: site.name as string,
+    week: input.week,
   };
   if (input.intent === 'check') return { preview, values };
 
+  // Save only what was checked: the same setting and week the preview was for.
+  if (input.checked_site !== site.id || input.checked_week !== input.week) {
+    return { error: 'The setting or week changed after the check. Press Check again, then save.', values };
+  }
   if (existing && input.replace !== 'on') {
     return { error: 'This setting already has a report for that week. Check it again, then press Replace report.', preview, values };
   }

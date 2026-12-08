@@ -19,7 +19,9 @@ export function PulseImportForm({ club, sites, week, siteId }: { club: string; s
       <div className="form-row">
         <label className="field">
           <span>Site</span>
-          <select name="site_id" defaultValue={v?.site_id ?? siteId ?? ''} required>
+          {/* Keyed on the answer: after Check or Save the form resets, and without a fresh element
+              the list fell back to the setting the page opened with, not the one chosen. */}
+          <select key={`${v?.site_id ?? ''}|${p?.week ?? ''}|${state.error ?? ''}`} name="site_id" defaultValue={v?.site_id ?? siteId ?? ''} required>
             <option value="" disabled>Choose…</option>
             {sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
           </select>
@@ -42,7 +44,8 @@ export function PulseImportForm({ club, sites, week, siteId }: { club: string; s
 
       {p && (
         <div className="callout">
-          <strong>Read {p.activities} activities · {p.bookings} bookings · {pounds(p.grossPence)}</strong>
+          <strong>{p.siteName} · w/c {new Date(`${p.week}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })}</strong>
+          <br />Read {p.activities} activities · {p.bookings} bookings · {pounds(p.grossPence)}
           {[...p.adjustments, ...p.warnings].length > 0 && (
             <ul className="blockers">
               {p.adjustments.map((a) => <li key={a}>{a}</li>)}
@@ -51,10 +54,12 @@ export function PulseImportForm({ club, sites, week, siteId }: { club: string; s
           )}
         </div>
       )}
+      {p && <input type="hidden" name="checked_site" value={p.siteId} />}
+      {p && <input type="hidden" name="checked_week" value={p.week} />}
       {p?.replaces && (
         <p className="callout warn">
           <input type="hidden" name="replace" value="on" />
-          <strong>This setting already has a report for this week.</strong> Saving replaces it with the figures above. Nothing is added together.
+          <strong>{p.siteName} already has a report for this week.</strong> Saving replaces it with the figures above. Nothing is added together.
         </p>
       )}
       <div className="button-row">
@@ -62,7 +67,7 @@ export function PulseImportForm({ club, sites, week, siteId }: { club: string; s
           {pending ? 'Reading…' : 'Check'}
         </button>
         {p && (
-          <button className="button accent" type="submit" name="intent" value="save" disabled={pending}>{p.replaces ? 'Replace report' : 'Save report'}</button>
+          <button className="button accent" type="submit" name="intent" value="save" disabled={pending}>{p.replaces ? `Replace ${p.siteName}’s report` : `Save for ${p.siteName}`}</button>
         )}
       </div>
     </form>
