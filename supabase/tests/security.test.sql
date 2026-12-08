@@ -1297,6 +1297,61 @@ select tests.equals($$ select count(*) from ids where public.team_sign_in_method
 select tests.equals($$ select count(*) from ids where public.team_sign_in_method('alex@applicant.test') is null $$, 1, 'applicant emails are not team emails for sign-in');
 reset role;
 
+-- ---------------------------------------------------------------------------
+-- Applicants sending their own files, HR's accept / send back, and the journey
+-- ---------------------------------------------------------------------------
+reset role;
+set local role authenticated;
+select tests.login(:applicant, 'aal1');
+insert into public.documents (org_id, person_id, kind, storage_path, file_name, mime_type, size_bytes, sha256, from_applicant, review_status)
+  select org_a, alex, 'cv', org_a || '/' || alex || '/cv-1', 'cv.pdf', 'application/pdf', 10, repeat('1', 64), false, null from ids;
+insert into public.documents (org_id, person_id, kind, storage_path, file_name, mime_type, size_bytes, sha256)
+  select org_a, alex, 'identity', org_a || '/' || alex || '/id-1', 'passport.jpg', 'image/jpeg', 10, repeat('2', 64) from ids;
+select tests.equals($$ select count(*) from public.documents where from_applicant and review_status = 'waiting' and uploaded_by = auth.uid() $$, 2,
+  'an applicant''s own uploads always start as waiting, whatever they send');
+select tests.fails($$ insert into public.documents (org_id, person_id, kind, storage_path, file_name, mime_type, size_bytes, sha256)
+  select org_a, alex, 'dbs', org_a || '/' || alex || '/dbs-1', 'dbs.pdf', 'application/pdf', 10, repeat('3', 64) from ids $$, 'add this document');
+select tests.fails($$ insert into public.documents (org_id, person_id, kind, storage_path, file_name, mime_type, size_bytes, sha256)
+  select org_a, person, 'cv', org_a || '/' || person || '/cv-x', 'cv.pdf', 'application/pdf', 10, repeat('4', 64) from ids $$, 'add this document');
+select tests.fails($$ select public.review_applicant_file(id, 'accepted') from public.documents limit 1 $$, 'File not found');
+update public.documents set review_status = 'accepted';
+select tests.equals($$ select count(*) from public.documents where review_status = 'waiting' $$, 2, 'applicants can''t accept their own files');
+delete from public.documents;
+select tests.equals($$ select count(*) from public.documents $$, 2, 'applicants can''t remove a file once sent');
+select tests.equals($$ select count(*) from ids, public.recruitment_journey(org_a) $$, 0, 'applicants can''t read the recruitment journey');
+select tests.equals($$ select count(*) from public.applicant_nudges $$, 0, 'applicants can''t see reminders');
+
+select tests.login(:outsider);
+select tests.equals($$ select count(*) from public.documents where from_applicant $$, 0, 'other clubs can''t see an applicant''s files');
+select tests.equals($$ select count(*) from ids, public.recruitment_journey(org_a) $$, 0, 'other clubs can''t read the journey');
+
+select tests.login(:recr);
+select tests.equals($$ select count(*) from public.documents where from_applicant $$, 1, 'recruiters see the CV but not the ID file');
+select public.review_applicant_file(id, 'accepted') from public.documents where from_applicant and kind::text = 'cv';
+select tests.equals($$ select count(*) from public.documents where from_applicant and review_status = 'accepted' and reviewed_by = auth.uid() $$, 1,
+  'a recruiter can accept a CV');
+select tests.equals($$ select count(*) from ids, public.recruitment_journey(org_a) j where j.files_accepted = 1 and j.files_waiting = 1 $$, 1,
+  'the journey counts files without showing them');
+insert into public.applicant_nudges (org_id, application_id) select org_a, application from ids;
+select tests.equals($$ select count(*) from public.applicant_nudges where sent_by = auth.uid() $$, 1, 'recruiters can record a reminder');
+select tests.fails($$ delete from public.applicant_nudges $$, 'permission denied');
+
+select tests.login(:hr);
+select tests.fails($$ select public.review_applicant_file(id, 'returned') from public.documents where from_applicant and kind = 'identity' $$, 'Say what you need');
+select public.review_applicant_file(id, 'returned', 'Too dark, please retake it') from public.documents where from_applicant and kind = 'identity';
+select tests.equals($$ select count(*) from public.documents where from_applicant and review_status = 'returned' $$, 1, 'HR can send an ID file back with a note');
+insert into public.documents (org_id, person_id, kind, storage_path, file_name, mime_type, size_bytes, sha256, from_applicant, review_status)
+  select org_a, alex, 'qualification', org_a || '/' || alex || '/hr-1', 'fa.pdf', 'application/pdf', 10, repeat('5', 64), true, 'accepted' from ids;
+select tests.equals($$ select count(*) from public.documents where storage_path like '%/hr-1' and not from_applicant and review_status is null $$, 1,
+  'a staff upload is never marked as the applicant''s');
+
+select tests.login(:staff, 'aal1');
+select tests.fails($$ insert into public.applicant_nudges (org_id, application_id) select org_a, application from ids $$, 'row-level security');
+select tests.login(:applicant, 'aal1');
+select tests.equals($$ select count(*) from public.documents where review_status = 'returned' and review_note is not null $$, 1,
+  'the applicant sees why a file was sent back');
+reset role;
+
 \o
 \echo 'All security tests passed.'
 rollback;

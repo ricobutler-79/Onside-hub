@@ -38,6 +38,7 @@ export type TaskStatus = 'todo' | 'in_progress' | 'done' | 'not_applicable';
 export type TaskResult = 'pending' | 'pass' | 'hold' | 'decline';
 export type ReferenceStatus = 'draft' | 'sent' | 'received' | 'verified' | 'concern';
 export type DocumentKind =
+  | 'cv'
   | 'identity'
   | 'right_to_work'
   | 'dbs'
@@ -163,6 +164,10 @@ export type DocumentRecord = {
   mime_type: string;
   size_bytes: number;
   uploaded_at: string;
+  /** Sent by the applicant from their portal; HR accepts it or sends it back. */
+  from_applicant: boolean;
+  review_status: 'waiting' | 'accepted' | 'returned' | null;
+  review_note: string | null;
 };
 
 /** One row of the central_record database view. */

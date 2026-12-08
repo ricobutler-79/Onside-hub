@@ -30,6 +30,8 @@ import {
   updateTask,
 } from '../actions';
 import { ApplicationFormPanel, type ApplicationFormRow } from './application-form-panel';
+import { ApplicantFilesPanel } from './applicant-files-panel';
+import type { ApplicantFile } from '@/lib/applicant-files';
 
 export const metadata = { title: 'Application' };
 
@@ -72,6 +74,17 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
   const blockers = (blockersResult.data ?? []) as string[];
   const declaration = declarationResult.data as Declaration | null;
   const applicationForm = formResult.data as ApplicationFormRow | null;
+
+  // Files the applicant sent from their portal. Row level security hides ID and right-to-work
+  // files from recruiters.
+  const { data: fileRows } = await supabase
+    .from('documents')
+    .select('id, kind, file_name, uploaded_at, review_status, review_note')
+    .eq('org_id', club.id)
+    .eq('person_id', application.people.id)
+    .eq('from_applicant', true)
+    .order('uploaded_at', { ascending: false });
+  const applicantFiles = (fileRows ?? []) as ApplicantFile[];
 
   const cookieStore = await cookies();
   const freshLinks = referees
@@ -324,6 +337,16 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
           </Panel>
 
           <ApplicationFormPanel hidden={hidden} form={applicationForm} applicantEmail={person.email} />
+
+          {applicationForm && (
+            <ApplicantFilesPanel
+              hidden={hidden}
+              files={applicantFiles}
+              firstName={person.first_name}
+              openHref={(id) => `/${club.slug}/people/${person.id}/documents/${id}`}
+              hr={hr}
+            />
+          )}
 
           <Panel title="Stage and outcome">
             <form className="form panel-body" action={updateApplication}>

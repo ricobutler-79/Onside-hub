@@ -1,12 +1,14 @@
 import Link from 'next/link';
-import { ArrowRight, Check, IdCard } from 'lucide-react';
+import { ArrowRight, Check, CircleCheck, Clock, FileUp, IdCard, RotateCcw } from 'lucide-react';
 import { ApplicantShell } from '@/components/applicant-shell';
 import { MyPayCard, type MyPay } from '@/components/my-pay';
-import { PageHeading, Panel, Pill } from '@/components/ui';
+import { Flash, PageHeading, Panel, Pill, param, type PageProps } from '@/components/ui';
 import { requireApplicant } from '@/lib/auth';
 import { formatDate, formatDays, formatMonth, formatPounds, signatureStatus } from '@/lib/labels';
 import type { SignatureRequest } from '@/lib/types';
 import { formStatus, type FormStatus } from '@/lib/form-status';
+import { applicantFileSlots, reviewLabels, slotState, type ApplicantFile } from '@/lib/applicant-files';
+import { uploadApplicantFile } from './actions';
 
 export const metadata = { title: 'Your applications' };
 
@@ -16,9 +18,10 @@ type StatementRow = { id: string; month: string; version: number; school_share_p
 
 type DocRow = Pick<SignatureRequest, 'id' | 'title' | 'legal_entity' | 'status' | 'sent_at'>;
 
-export default async function ApplicantHomePage() {
+export default async function ApplicantHomePage({ searchParams }: PageProps<object>) {
+  const query = await searchParams;
   const { supabase, email } = await requireApplicant();
-  const [formsResult, docsResult, leaveResult, statementsResult, shiftsResult, idResult, payResult] = await Promise.all([
+  const [formsResult, docsResult, leaveResult, statementsResult, shiftsResult, idResult, payResult, filesResult] = await Promise.all([
     supabase.from('application_forms').select('id, role_title, club_name, status, updated_at')
       .order('created_at', { ascending: false }),
     supabase.from('signature_requests').select('id, title, legal_entity, status, sent_at')
@@ -32,7 +35,11 @@ export default async function ApplicantHomePage() {
     supabase.rpc('my_onside_id'),
     // staff: their own pay for the current pay period
     supabase.rpc('my_pay'),
+    // candidates: the files they have sent us themselves, and what HR said about each
+    supabase.from('documents').select('id, kind, file_name, uploaded_at, review_status, review_note')
+      .eq('from_applicant', true).order('uploaded_at', { ascending: false }),
   ]);
+  const files = (filesResult.data ?? []) as ApplicantFile[];
   const pay = ((payResult.data ?? []) as MyPay[])[0];
   const hasOnsideId = ((idResult.data ?? []) as unknown[]).length > 0;
   const upcomingShifts = shiftsResult.count ?? 0;
@@ -45,18 +52,33 @@ export default async function ApplicantHomePage() {
   // Candidates: where they are and the one thing to do next.
   const openForm = forms.find((f) => f.status === 'draft' || f.status === 'changes_requested');
   const firstToSign = documents.find((d) => d.status === 'awaiting_employee');
+  // Files to send: one slot each for CV, photo ID, right to work and qualifications.
+  const slots = applicantFileSlots.map((slot) => {
+    const sent = files.filter((f) => f.kind === slot.kind);
+    return { ...slot, sent, state: slotState(sent) };
+  });
+  const essential = slots.filter((slot) => slot.kind !== 'qualification');
+  const filesDone = essential.every((slot) => slot.state === 'waiting' || slot.state === 'accepted');
+  const filesBack = slots.filter((slot) => slot.state === 'returned').length;
+  const uploadTo = forms[0]?.id;
+
   const journey = forms.length > 0 ? [
     { label: 'Application', done: !openForm, current: Boolean(openForm) },
-    { label: 'Checks', done: documents.length > 0, current: !openForm && documents.length === 0 },
-    { label: 'Documents', done: documents.length > 0 && toSign === 0, current: toSign > 0 },
+    { label: 'Your documents', done: filesDone, current: !openForm && !filesDone },
+    { label: 'Checks', done: documents.length > 0, current: !openForm && filesDone && documents.length === 0 },
+    { label: 'Sign', done: documents.length > 0 && toSign === 0, current: toSign > 0 },
   ] : [];
   const next = openForm
     ? { title: openForm.status === 'draft' ? 'Complete your application' : 'Update your application', text: `${openForm.role_title} · ${openForm.club_name}. You can save and come back at any time.`, href: `/apply/${openForm.id}`, label: 'Continue' }
     : firstToSign
       ? { title: 'Sign your documents', text: `${toSign} waiting for your signature.`, href: `/apply/sign/${firstToSign.id}`, label: 'Read and sign' }
-      : forms.length > 0
-        ? { title: 'Thank you, we have your application', text: 'We’ll be in touch about the next step. There’s nothing you need to do right now.', href: null, label: '' }
-        : null;
+      : filesBack > 0
+        ? { title: 'We need another copy', text: 'One of the files you sent wasn’t clear enough. See the note below and send it again.', href: '#files', label: 'See what’s needed' }
+        : forms.length > 0 && !filesDone
+          ? { title: 'Send us your documents', text: 'Your CV, photo ID and right to work. A clear phone photo is fine.', href: '#files', label: 'Add documents' }
+          : forms.length > 0
+            ? { title: 'Thank you, we have everything for now', text: 'We’re checking what you’ve sent and will be in touch about the next step. There’s nothing you need to do right now.', href: null, label: '' }
+            : null;
 
   return (
     <ApplicantShell email={email}>
@@ -65,6 +87,7 @@ export default async function ApplicantHomePage() {
         {upcomingShifts > 0 && <Link className="button secondary" href="/apply/rota">Your shifts · {upcomingShifts} coming up</Link>}
         {leave && <Link className="button secondary" href="/apply/leave">Annual leave · {formatDays(leave.remaining_days)} left</Link>}
       </PageHeading>
+      <Flash notice={param(query.notice)} error={param(query.error)} />
       {pay && <MyPayCard pay={pay} />}
       {next && (
         <section className="journey">
@@ -86,6 +109,55 @@ export default async function ApplicantHomePage() {
                 {next.label} <ArrowRight size={16} aria-hidden="true" />
               </Link>
             )}
+          </div>
+        </section>
+      )}
+      {uploadTo && (
+        <section className="up" id="files" aria-label="Your documents">
+          <header className="up-head">
+            <div>
+              <h2>Your documents</h2>
+              <p>A clear phone photo or a PDF is fine. Only the people handling your application can open these.</p>
+            </div>
+            <span className="up-count"><b>{essential.filter((slot) => slot.state === 'waiting' || slot.state === 'accepted').length}</b> of {essential.length} sent</span>
+          </header>
+          <div className="up-grid">
+            {slots.map((slot) => {
+              const Icon = slot.state === 'accepted' ? CircleCheck : slot.state === 'waiting' ? Clock : slot.state === 'returned' ? RotateCcw : FileUp;
+              const note = slot.sent.find((f) => f.review_status === 'returned' && f.review_note)?.review_note;
+              const canAdd = slot.state === 'empty' || slot.state === 'returned' || slot.many;
+              return (
+                <article key={slot.kind} className={`up-card is-${slot.state}`}>
+                  <span className="up-icon"><Icon size={20} aria-hidden="true" /></span>
+                  <div className="up-body">
+                    <h3>{slot.title}{slot.kind === 'qualification' && <small>Optional</small>}</h3>
+                    <p>{slot.help}</p>
+                    {slot.state === 'returned' && note && <p className="up-note"><strong>What we need:</strong> {note}</p>}
+                    {slot.sent.length > 0 && (
+                      <ul className="up-files">
+                        {slot.sent.map((f) => (
+                          <li key={f.id}>
+                            <span>{f.file_name}<small>Sent {formatDate(f.uploaded_at)}</small></span>
+                            <Pill tone={reviewLabels[f.review_status].tone}>{reviewLabels[f.review_status].label}</Pill>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    {canAdd && (
+                      <form className="up-form" action={uploadApplicantFile}>
+                        <input type="hidden" name="form_id" value={uploadTo} />
+                        <input type="hidden" name="kind" value={slot.kind} />
+                        <label className="visually-hidden" htmlFor={`file-${slot.kind}`}>Choose a file for {slot.title}</label>
+                        <input id={`file-${slot.kind}`} name="file" type="file" accept="application/pdf,image/jpeg,image/png,image/heic,.heic" required />
+                        <button className="button secondary small" type="submit">
+                          {slot.state === 'returned' ? 'Send a new copy' : slot.sent.length ? 'Add another' : 'Send'}
+                        </button>
+                      </form>
+                    )}
+                  </div>
+                </article>
+              );
+            })}
           </div>
         </section>
       )}

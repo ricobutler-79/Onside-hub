@@ -54,11 +54,49 @@ export async function sendApplicantInvite(
           ],
           steps: [
             'Tell us about you: your details, experience, qualifications and referees. It takes about 15 minutes and you can save and come back.',
+            'Send us your CV, photo ID and right to work. A clear phone photo is fine.',
             'We take up references and complete your safer-recruitment checks.',
             'Sign your documents online and get ready to start.',
           ],
           button: { label: 'Start your application', url: `${env.siteUrl}/auth/confirm?token_hash=${encodeURIComponent(token)}&type=email` },
           footnote: `This button works once and for a limited time. After that, go to ${env.siteUrl}/apply/sign-in and enter this email address to get a new link. If you weren’t expecting this, you can ignore it.`,
+        }),
+      });
+      if (sent) return 'sent';
+    }
+  }
+  return sendApplicantLink(email);
+}
+
+/**
+ * A friendly reminder to an applicant who has gone quiet: what is left to do and a one-time
+ * button back into the portal. Branded if email is set up, otherwise the standard sign-in
+ * link email. Team members are never sent a link.
+ */
+export async function sendApplicantReminder(
+  email: string,
+  details: { firstName: string; clubName: string; todo: string },
+): Promise<'sent' | 'team-member'> {
+  const admin = createAdminClient();
+  const { data: isTeam, error } = await admin.rpc('is_team_email', { p_email: email });
+  if (error) throw new Error('Could not check the email address');
+  if (isTeam) return 'team-member';
+
+  if (process.env.RESEND_API_KEY && process.env.EMAIL_FROM) {
+    const { data: link } = await admin.auth.admin.generateLink({ type: 'magiclink', email });
+    const token = link?.properties?.hashed_token;
+    if (token) {
+      const sent = await sendEmail({
+        to: email,
+        subject: `A quick reminder from ${details.clubName}`,
+        html: brandedEmail({
+          heading: `Nearly there, ${details.firstName}`,
+          paragraphs: [
+            `We’re looking forward to getting you started at ${details.clubName}. There’s one thing we need from you before we can move on:`,
+          ],
+          steps: [details.todo],
+          button: { label: 'Pick up where you left off', url: `${env.siteUrl}/auth/confirm?token_hash=${encodeURIComponent(token)}&type=email` },
+          footnote: `It only takes a few minutes and you can do it on your phone. This button works once; after that, go to ${env.siteUrl}/apply/sign-in for a new link. If you’ve changed your mind, just reply and let us know.`,
         }),
       });
       if (sent) return 'sent';
