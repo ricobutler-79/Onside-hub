@@ -196,3 +196,50 @@ export async function changeShift(form: FormData) {
   const many = `${count} session${count === 1 ? '' : 's'}`;
   backWith(back, 'notice', input.intent === 'remove' ? `${many} removed from the rota.` : `${many} updated.`);
 }
+
+// ------------------------------------------------------------- new term --
+
+const termPath = (form: FormData) => pathFrom(form, (club) => `/${club}/rota/term`);
+
+/**
+ * Copy one week of the rota across a range of dates as a draft. The database does the
+ * copying: it skips closures and holidays, leaves alone any site that already has shifts
+ * on a day, and leaves a shift open when its person has left or is already busy.
+ */
+export async function copyWeek(form: FormData) {
+  const back = termPath(form);
+  const input = parseForm(
+    z.object({ club: fields.slug, source: fields.date, from: fields.date, to: fields.date, site_id: fields.uuid.optional() }),
+    form,
+  );
+  if (typeof input === 'string') backWith(back, 'error', input);
+  const { supabase, club } = await requireOperations(input.club);
+  const { data, error } = await supabase.rpc('copy_rota_week', {
+    p_org: club.id, p_source: input.source, p_from: input.from, p_to: input.to, p_site: input.site_id ?? null,
+  });
+  if (error) backWith(back, 'error', friendlyError(error));
+  revalidatePath(back);
+  const count = Number(data ?? 0);
+  backWith(back, 'notice', count
+    ? `${count} draft shift${count === 1 ? '' : 's'} made. Check them, then publish.`
+    : 'Nothing new: those dates are already on the rota, or closed.');
+}
+
+/** Publish or discard the draft shifts between two dates. */
+export async function decideDraft(form: FormData) {
+  const back = termPath(form);
+  const input = parseForm(
+    z.object({ club: fields.slug, from: fields.date, to: fields.date, intent: z.enum(['publish', 'discard']) }),
+    form,
+  );
+  if (typeof input === 'string') backWith(back, 'error', input);
+  const { supabase, club } = await requireOperations(input.club);
+  const { data, error } = await supabase.rpc(input.intent === 'publish' ? 'publish_rota' : 'discard_draft_rota', {
+    p_org: club.id, p_from: input.from, p_to: input.to, p_site: null,
+  });
+  if (error) backWith(back, 'error', friendlyError(error));
+  revalidatePath(`/${club.slug}/rota`, 'layout');
+  const count = Number(data ?? 0);
+  const many = `${count} shift${count === 1 ? '' : 's'}`;
+  backWith(back, 'notice', input.intent === 'publish' ? `${many} published. Staff can see them now.` : `${many} discarded.`);
+}

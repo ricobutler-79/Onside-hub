@@ -466,6 +466,8 @@ export type Shift = {
   break_minutes: number;
   status: 'planned' | 'cancelled';
   note: string | null;
+  /** Not published yet: staff can't see it and payroll ignores it. */
+  is_draft?: boolean;
 };
 
 export type PayrollLineRow = {

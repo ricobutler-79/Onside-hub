@@ -1624,6 +1624,7 @@ a.rota-chip:hover { background: var(--accent-soft); color: var(--accent-deep); }
 a.rota-chip.is-open:hover { background: var(--bad); color: var(--white); }
 .rota-chip.is-leave { background: var(--warn-bg); color: var(--warn); box-shadow: inset 0 0 0 1px var(--warn); }
 .rota-chip.is-editing { box-shadow: 0 0 0 2px var(--accent); }
+.rota-chip.is-draft { outline: 1.5px dashed var(--muted); outline-offset: 1px; opacity: 0.85; }
 .rota-chip i { flex: none; width: 5px; height: 5px; border-radius: 50%; background: currentColor; opacity: 0.55; }
 
 .rota-edit { margin-bottom: 14px; padding: 14px 16px 16px; background: var(--white); border: 2px solid var(--accent); border-radius: 14px; box-shadow: 0 10px 28px #22262f1f; scroll-margin-top: 80px; }

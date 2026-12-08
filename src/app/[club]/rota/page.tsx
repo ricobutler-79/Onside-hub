@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { AlertTriangle, CalendarDays, ChevronLeft, ChevronRight, Plus, Settings2, X } from 'lucide-react';
+import { AlertTriangle, CalendarDays, ChevronLeft, ChevronRight, CopyPlus, Plus, Settings2, X } from 'lucide-react';
 import { HubShell } from '@/components/hub-shell';
 import { Field, Flash, PageHeading, Panel, Pill, param, type PageProps } from '@/components/ui';
 import { requireOperations } from '@/lib/auth';
@@ -86,6 +86,7 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
   const tab: Tab = TABS.some((t) => t.key === requestedTab) ? requestedTab! : 'week';
   const openThisWeek = shifts.filter((s) => !s.person_id).length;
   const working = new Set(shifts.map((s) => s.person_id).filter(Boolean)).size;
+  const draftCount = shifts.filter((s) => s.is_draft).length;
 
   const hidden = (
     <>
@@ -101,6 +102,7 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
         <Link className="button secondary" href={`?week=${addWeeks(week, -1)}${siteParam ? `&site=${siteParam}` : ''}`} aria-label="Previous week"><ChevronLeft size={16} aria-hidden="true" /></Link>
         <Link className="button secondary" href={`?week=${mondayOf(new Date())}${siteParam ? `&site=${siteParam}` : ''}`}><CalendarDays size={16} aria-hidden="true" /> This week</Link>
         <Link className="button secondary" href={`?week=${addWeeks(week, 1)}${siteParam ? `&site=${siteParam}` : ''}`} aria-label="Next week"><ChevronRight size={16} aria-hidden="true" /></Link>
+        <Link className="button secondary" href={`/${club.slug}/rota/term`}><CopyPlus size={16} aria-hidden="true" /> New term</Link>
         <Link className="button secondary" href={`/${club.slug}/rota/sessions`}><Settings2 size={16} aria-hidden="true" /> Sessions</Link>
       </PageHeading>
       <Flash notice={param(query.notice)} error={param(query.error)} />
@@ -123,6 +125,13 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
           <strong>{cover.length}</strong>
         </Link>
       </div>
+
+      {draftCount > 0 && (
+        <p className="callout warn spaced">
+          <strong>Draft.</strong> {draftCount} shift{draftCount === 1 ? '' : 's'} this week {draftCount === 1 ? 'is' : 'are'} not published yet (dashed outline), so staff can’t see {draftCount === 1 ? 'it' : 'them'}.{' '}
+          <Link href={`/${club.slug}/rota/term`}>Check and publish</Link>
+        </p>
+      )}
 
       <nav className="tabs" aria-label="Rota sections">
         {TABS.map((t) => (
@@ -252,7 +261,7 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
                       <td key={day} className={day === today ? 'is-today' : undefined}>
                         {g.own.filter((s) => s.shift_date === day && s.starts_at === row.starts_at && s.ends_at === row.ends_at && s.label === row.label).map((s) => (
                           <Link key={s.id} href={`${weekHref({ edit: s.id })}#edit`}
-                            className={`rota-chip${!s.person_id ? ' is-open' : onLeave.has(s.id) ? ' is-leave' : ''}${s.id === editing?.id ? ' is-editing' : ''}`}
+                            className={`rota-chip${!s.person_id ? ' is-open' : onLeave.has(s.id) ? ' is-leave' : ''}${s.is_draft ? ' is-draft' : ''}${s.id === editing?.id ? ' is-editing' : ''}`}
                             title={s.note ?? undefined}>
                             {!s.person_id ? <><AlertTriangle size={12} aria-hidden="true" /> Needs cover</> : shortName(s.person_id)}
                             {s.note && <i aria-hidden="true" />}
