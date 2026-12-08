@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import {
-  AlertTriangle, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Clock, CopyPlus, Moon, Plus, School, Settings2,
+  AlertTriangle, BellRing, CalendarDays, CircleCheck, ChevronDown, ChevronLeft, ChevronRight, Clock, CopyPlus, Moon, Plus, School, Settings2,
   Shapes, Sun, UserMinus, Utensils, Wallet, X,
 } from 'lucide-react';
 import { HubShell } from '@/components/hub-shell';
@@ -73,7 +73,7 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
   const bandOf = (s: Shift) => sessionBand(s.label, s.starts_at);
 
   // What is being looked at: all of it comes from the address, so links and Back work.
-  const tab = (['cover', 'add'] as const).find((t) => t === param(query.tab)) ?? 'rota';
+  const tab = (['today', 'cover', 'add'] as const).find((t) => t === param(query.tab)) ?? 'rota';
   const view = VIEWS.find((v) => v.key === param(query.view))?.key ?? 'school';
   const kind = (['wraparound', 'schools'] as const).find((k) => k === param(query.kind));
   const siteParam = sites.some((s) => s.id === param(query.site)) ? param(query.site) : undefined;
@@ -102,6 +102,11 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
   const dayOpen = dayShifts.filter(needsCover).length;
   const editing = allShifts.find((s) => s.id === param(query.edit));
   const draftCount = allShifts.filter((s) => s.is_draft).length;
+  // Today's alerts, and the next day that has a gap, for the Today tab.
+  const todayCover = cover.filter((c) => c.shift_date === today);
+  const nextGapDay = cover.find((c) => c.shift_date > today)?.shift_date;
+  const alertDays = [{ date: today, title: 'Today', list: todayCover }]
+    .concat(nextGapDay ? [{ date: nextGapDay, title: 'Next gap', list: cover.filter((c) => c.shift_date === nextGapDay) }] : []);
 
   const state: Record<string, string | undefined> = {
     week, day, view: view === 'school' ? undefined : view, kind, site: siteParam, band, q: q || undefined,
@@ -175,6 +180,9 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
           </div>
           <nav className="rb-tabs" aria-label="Rota sections">
             <Link href={href()} aria-current={tab === 'rota' ? 'page' : undefined}>Rota</Link>
+            <Link href={href({ tab: 'today' })} aria-current={tab === 'today' ? 'page' : undefined}>
+              <BellRing size={15} aria-hidden="true" /> Today{todayCover.length > 0 && <span>{todayCover.length}</span>}
+            </Link>
             <Link href={href({ tab: 'cover' })} aria-current={tab === 'cover' ? 'page' : undefined}>
               Cover{cover.length > 0 && <span>{cover.length}</span>}
             </Link>
@@ -385,6 +393,35 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
               </tbody>
             </table>
           </div>
+        </section>
+      ))}
+
+      {tab === 'today' && alertDays.map(({ date, title, list }) => (
+        <section key={date} className="rb-school rb-block">
+          <header className="rb-band">
+            <strong>{title} · {longDay(date)}</strong>
+            {list.length > 0
+              ? <span className="rb-alert"><AlertTriangle size={13} aria-hidden="true" /> {list.length} need{list.length === 1 ? 's' : ''} cover</span>
+              : <span className="rb-band-kind"><CircleCheck size={14} aria-hidden="true" /> All covered</span>}
+          </header>
+          {list.length === 0 && <p className="empty">Nothing needs cover today. Every shift has someone on it and nobody on the rota is on leave.</p>}
+          {[...new Set(list.map((c) => c.site_name))].map((siteName) => (
+            <div key={siteName} className="rb-site">
+              <h3>{siteName}</h3>
+              {list.filter((c) => c.site_name === siteName).map((c) => (
+                <div key={c.id} className="rb-row">
+                  <span className="rb-time">{timeText(c.starts_at)}–{timeText(c.ends_at)}</span>
+                  <div className="rb-people">
+                    <Link className={`rb-chip ${c.reason === 'open' ? 'is-open' : 'is-leave'}`}
+                      href={`?week=${mondayOf(new Date(`${date}T12:00:00Z`))}&day=${date}&edit=${c.id}#edit`}>
+                      <strong>{c.reason === 'open' ? <><AlertTriangle size={13} aria-hidden="true" /> Needs cover</> : 'On leave'}</strong>
+                      <small>{c.label} · tap to cover</small>
+                    </Link>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ))}
         </section>
       ))}
 

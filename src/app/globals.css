@@ -1718,6 +1718,9 @@ a.rota-chip.is-open:hover { background: var(--bad); color: var(--white); }
 .rb-band-kind { margin-left: auto; font-size: 12px; opacity: 0.85; }
 section.rb-school > .rb-band { padding: 9px 12px; border-top: 0; background: var(--band); box-shadow: none; color: var(--white); }
 section.rb-school > .rb-band strong { font-size: 18px; }
+section.rb-school > .rb-band .rb-band-kind { display: inline-flex; align-items: center; gap: 4px; }
+.rb-school > .empty { margin: 0; padding: 12px; }
+.rb-tabs a[aria-current] span { background: var(--red); }
 .rb-site { border-top: 1px solid var(--line); }
 .rb-site h3 { margin: 0; padding: 6px 12px 0; font-family: var(--display); font-weight: 600; font-size: 15px; color: var(--band); }
 .rb-row { display: grid; grid-template-columns: 96px minmax(0, 1fr); align-items: start; gap: 8px; padding: 5px 10px 5px 12px; border-top: 1px solid #eff0f3; }
