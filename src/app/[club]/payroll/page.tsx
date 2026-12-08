@@ -4,12 +4,16 @@ import { HubShell } from '@/components/hub-shell';
 import { Field, Flash, PageHeading, Panel, Pill, param, type PageProps } from '@/components/ui';
 import { requireFinance } from '@/lib/auth';
 import { formatBasisPoints, formatDate, formatDateTime, formatMonth, formatPounds } from '@/lib/labels';
-import { PERIOD, durationText, lastEndedPeriod, movePeriod, periodRange, timeText } from '@/lib/rota';
+import { PERIOD, durationText, lastEndedPeriod, movePeriod, payPeriod, periodRange, timeText } from '@/lib/rota';
 import type { HolidayPayLine, PayrollLineRow } from '@/lib/types';
 import { clearPay, confirmAllAsRostered, confirmPay, excludePay, handOver, reopenPeriod } from './actions';
 
 export const metadata = { title: 'Payroll' };
 
+type PersonTotals = {
+  person_id: string; person_name: string; basis: 'hourly' | 'salary' | null; hourly_pence: number | null; shifts: number;
+  scheduled_minutes: number; scheduled_pence: number; to_date_pence: number; confirmed_shifts: number; confirmed_pence: number; to_review: number;
+};
 type Handover = { id: string; line_count: number; total_pence: number; csv_sha256: string; handed_over_at: string };
 
 export default async function PayrollPage({ params, searchParams }: PageProps<{ club: string }>) {
@@ -17,13 +21,25 @@ export default async function PayrollPage({ params, searchParams }: PageProps<{ 
   const query = await searchParams;
   const { supabase, club, role, email, finance, operations } = await requireFinance(slug);
   const requested = param(query.period);
-  const period = requested && PERIOD.test(requested) ? requested : lastEndedPeriod();
-  const { start, end } = periodRange(period);
   const today = new Date().toISOString().slice(0, 10);
+  // Open on the last period that has ended if it has shifts to deal with; otherwise the one running now.
+  let period = requested && PERIOD.test(requested) ? requested : lastEndedPeriod();
+  if (!requested) {
+    const { count } = await supabase.from('payroll_lines').select('shift_id', { count: 'exact', head: true }).eq('org_id', club.id).eq('period', period);
+    if (!count) period = payPeriod(today);
+  }
+  const { start, end } = periodRange(period);
 
-  const [linesResult, handoverResult, holidayResult] = await Promise.all([
-    supabase.from('payroll_lines').select('*').eq('org_id', club.id).eq('period', period)
-      .order('person_name').order('shift_date').order('starts_at'),
+  // A period can hold more shifts than one request returns, so read them in pages.
+  const lines: PayrollLineRow[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data: page } = await supabase.from('payroll_lines').select('*').eq('org_id', club.id).eq('period', period)
+      .order('person_name').order('shift_date').order('starts_at').order('shift_id').range(from, from + 999);
+    lines.push(...((page ?? []) as PayrollLineRow[]));
+    if (!page || page.length < 1000) break;
+  }
+  const [peopleResult, handoverResult, holidayResult] = await Promise.all([
+    supabase.from('payroll_person_totals').select('*').eq('org_id', club.id).eq('period', period).order('person_name'),
     supabase.from('payroll_handovers').select('id, line_count, total_pence, csv_sha256, handed_over_at')
       .eq('org_id', club.id).eq('period', period).is('reopened_at', null).maybeSingle(),
     supabase.from('holiday_pay_lines').select('*').eq('org_id', club.id).eq('period', period)
@@ -31,7 +47,10 @@ export default async function PayrollPage({ params, searchParams }: PageProps<{ 
   ]);
   const holiday = (holidayResult.data ?? []) as HolidayPayLine[];
   const holidayPence = holiday.reduce((n, h) => n + Number(h.holiday_pence), 0);
-  const lines = (linesResult.data ?? []) as PayrollLineRow[];
+  const byPerson = (peopleResult.data ?? []) as PersonTotals[];
+  const hourly = byPerson.filter((p) => p.basis === 'hourly');
+  const rosteredPence = hourly.reduce((n, p) => n + Number(p.scheduled_pence), 0);
+  const toDatePence = hourly.reduce((n, p) => n + Number(p.to_date_pence), 0);
   const handover = handoverResult.data as Handover | null;
   const locked = !!handover;
   const ended = end < today;
@@ -73,10 +92,10 @@ export default async function PayrollPage({ params, searchParams }: PageProps<{ 
       <Flash notice={param(query.notice)} error={param(query.error)} />
 
       <div className="stat-row spaced">
+        <div className="stat"><span>Rostered pay</span><strong>{formatPounds(rosteredPence)}</strong><small>{hourly.length} hourly staff · {formatPounds(toDatePence)} worked so far</small></div>
         <div className="stat"><span>Confirmed pay</span><strong>{formatPounds(confirmedPence)}</strong><small>Hourly staff; salaries are paid as usual</small></div>
         <div className="stat"><span>Holiday pay</span><strong>{formatPounds(holidayPence)}</strong><small>Paid this period, on top</small></div>
         <div className="stat"><span>To review</span><strong>{toReview.length}</strong>{noRate > 0 && <small>{noRate} without a pay rate</small>}</div>
-        <div className="stat"><span>Confirmed</span><strong>{confirmed.length}</strong></div>
       </div>
 
       <div className="stepper" role="group" aria-label="Progress for this pay period">
@@ -114,7 +133,15 @@ export default async function PayrollPage({ params, searchParams }: PageProps<{ 
               )}
             </>
           ) : !ended ? (
-            <p className="small">This period ends on {formatDate(end)}. You can confirm shifts as they happen and hand over once it has ended.</p>
+            <>
+              <p className="small">This period ends on {formatDate(end)}. You can confirm shifts as they happen and hand over once it has ended.</p>
+              {toReview.length - noRate > 0 && (
+                <form className="button-row" action={confirmAllAsRostered}>
+                  {hidden}
+                  <button className="button secondary" type="submit">Confirm the {toReview.length - noRate} worked so far as rostered</button>
+                </form>
+              )}
+            </>
           ) : toReview.length > 0 ? (
             <>
               <p className="small">Confirm or leave out every worked shift before handing over.</p>
@@ -132,6 +159,32 @@ export default async function PayrollPage({ params, searchParams }: PageProps<{ 
           )}
         </div>
       </Panel>
+
+      {byPerson.length > 0 && (
+        <Panel title="Pay by person" description="From the rota: hours and pay at each person’s rate. Salaried staff are listed without a figure because they are paid as usual.">
+          <div className="table-scroll">
+            <table className="table">
+              <thead><tr><th>Who</th><th>Rate</th><th>Shifts</th><th>Hours</th><th>Rostered pay</th><th>Worked so far</th><th>Confirmed</th></tr></thead>
+              <tbody>
+                {byPerson.map((p) => (
+                  <tr key={p.person_id}>
+                    <td><strong>{p.person_name}</strong>{p.to_review > 0 && <small>{p.to_review} to review</small>}</td>
+                    <td>{p.basis === 'hourly' ? `${formatPounds(p.hourly_pence ?? 0)} an hour` : p.basis === 'salary' ? 'Salaried' : <Pill tone="warn">No rate</Pill>}</td>
+                    <td>{p.shifts}</td>
+                    <td>{durationText(p.scheduled_minutes)}</td>
+                    <td>{p.basis === 'hourly' ? <strong>{formatPounds(Number(p.scheduled_pence))}</strong> : '—'}</td>
+                    <td>{p.basis === 'hourly' ? formatPounds(Number(p.to_date_pence)) : '—'}</td>
+                    <td>{p.basis === 'hourly' ? formatPounds(Number(p.confirmed_pence)) : `${p.confirmed_shifts} shift${p.confirmed_shifts === 1 ? '' : 's'}`}</td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot>
+                <tr><td colSpan={4}><strong>Hourly staff total</strong></td><td><strong>{formatPounds(rosteredPence)}</strong></td><td><strong>{formatPounds(toDatePence)}</strong></td><td><strong>{formatPounds(confirmedPence)}</strong></td></tr>
+              </tfoot>
+            </table>
+          </div>
+        </Panel>
+      )}
 
       {holiday.length > 0 && (
         <Panel title="Holiday pay this period" description="Worked out on confirmed shifts and added to the handover file.">
