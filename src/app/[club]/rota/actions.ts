@@ -211,6 +211,25 @@ export async function changeShift(form: FormData) {
     : input.intent === 'open' ? `${many} now need${count === 1 ? 's' : ''} cover.` : `${many} updated.`);
 }
 
+/**
+ * Match a name on the rota that isn't a staff record to a member of staff. The database puts
+ * them on every shift with that name, leaving any that would double-book them as they are.
+ */
+export async function linkName(form: FormData) {
+  const back = pathFrom(form, (club) => `/${club}/rota?tab=link`);
+  const input = parseForm(z.object({ club: fields.slug, name: z.string().min(1).max(80), person_id: fields.uuid }), form);
+  if (typeof input === 'string') backWith(back, 'error', input);
+  const { supabase, club } = await requireOperations(input.club);
+  const { data, error } = await supabase.rpc('link_rota_name', { p_org: club.id, p_name: input.name, p_person: input.person_id });
+  if (error) backWith(back, 'error', friendlyError(error));
+  revalidatePath(`/${club.slug}/rota`);
+  const result = (Array.isArray(data) ? data[0] : data) as { linked?: number; skipped?: number } | null;
+  const linked = Number(result?.linked ?? 0);
+  const skipped = Number(result?.skipped ?? 0);
+  backWith(back, 'notice', `${linked} shift${linked === 1 ? '' : 's'} linked.${skipped
+    ? ` ${skipped} left as ${skipped === 1 ? 'it is' : 'they are'}: they already have a shift at that time.` : ''}`);
+}
+
 // ------------------------------------------------------------- new term --
 
 const termPath = (form: FormData) => pathFrom(form, (club) => `/${club}/rota/term`);

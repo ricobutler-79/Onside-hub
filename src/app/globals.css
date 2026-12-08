@@ -1740,6 +1740,16 @@ a.rb-chip.is-open:hover { background: var(--bad); }
 .rb-chip.is-provider small { color: var(--band); }
 .rb-chip.is-draft { border-style: dashed; border-color: var(--muted); opacity: 0.85; }
 
+.rb-link { margin: 0; padding: 0; list-style: none; }
+.rb-link li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(220px, 320px); align-items: center; gap: 8px 14px; padding: 9px 14px; border-top: 1px solid var(--line); }
+.rb-link li:first-child { border-top: 0; }
+.rb-link strong { display: block; font-family: var(--display); font-weight: 600; font-size: 17px; }
+.rb-link small { display: block; color: var(--muted); font-size: 12px; }
+.rb-link div a { font-size: 12px; }
+.rb-link form { display: flex; gap: 6px; }
+.rb-link select { flex: 1; min-width: 0; min-height: 36px; margin: 0; }
+@media (max-width: 640px) { .rb-link li { grid-template-columns: minmax(0, 1fr); } }
+
 /* Changing a shift: a sheet over the page (a link behind it closes it; no script needed). */
 .rb-modal { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 14px; overflow-y: auto; }
 .rb-modal-back { position: fixed; inset: 0; background: #1b1c20a6; backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); }

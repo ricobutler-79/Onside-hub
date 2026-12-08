@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import {
-  AlertTriangle, BellRing, CalendarDays, CircleCheck, ChevronDown, ChevronLeft, ChevronRight, Clock, CopyPlus, Moon, Plus, School, Settings2,
+  AlertTriangle, BellRing, CalendarDays, CircleCheck, ChevronDown, ChevronLeft, ChevronRight, Clock, CopyPlus, Link2, Moon, Plus, School, Settings2,
   Shapes, Sun, UserMinus, Utensils, Wallet, X,
 } from 'lucide-react';
 import { HubShell } from '@/components/hub-shell';
@@ -11,13 +11,14 @@ import { formatDate } from '@/lib/labels';
 import { addWeeks, isMonday, mondayOf } from '@/lib/pulse/weeks';
 import { BANDS, BAND_LABEL, sessionBand, sessionDetail, timeText, type Band } from '@/lib/rota';
 import type { Shift, Site } from '@/lib/types';
-import { addShift, changeShift } from './actions';
+import { addShift, changeShift, linkName } from './actions';
 
 export const metadata = { title: 'Rota' };
 
 type Person = { id: string; first_name: string; last_name: string };
 type Cover = { id: string; shift_date: string; starts_at: string; ends_at: string; label: string; site_name: string; reason: 'open' | 'on_leave' };
 type Kind = 'wraparound' | 'schools';
+type Unlinked = { name: string; shifts: number; upcoming: number; first_day: string; last_day: string; sites: string };
 type View = 'school' | 'session' | 'week';
 
 const KIND_LABEL: Record<Kind, string> = { wraparound: 'Wraparound', schools: 'Schools' };
@@ -51,7 +52,7 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London' }).format(new Date());
   const fortnight = addWeeks(today, 2);
 
-  const [shiftsResult, sitesResult, peopleResult, coverResult] = await Promise.all([
+  const [shiftsResult, sitesResult, peopleResult, coverResult, unlinkedResult] = await Promise.all([
     supabase.from('shifts').select('*').eq('org_id', club.id).eq('status', 'planned')
       .gte('shift_date', week).lt('shift_date', weekEnd).order('shift_date').order('starts_at').order('label').limit(3000),
     supabase.from('sites').select('id, name, kind').eq('org_id', club.id).eq('is_active', true).order('name'),
@@ -59,7 +60,10 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
       .order('first_name').order('last_name'),
     supabase.from('rota_cover').select('id, shift_date, starts_at, ends_at, label, site_name, reason').eq('org_id', club.id)
       .gte('shift_date', today < week ? today : week).lt('shift_date', fortnight > weekEnd ? fortnight : weekEnd).order('shift_date').order('starts_at'),
+    supabase.from('rota_unlinked').select('name, shifts, upcoming, first_day, last_day, sites').eq('org_id', club.id)
+      .order('shifts', { ascending: false }).order('name'),
   ]);
+  const unlinked = (unlinkedResult.data ?? []) as Unlinked[];
   const allShifts = (shiftsResult.data ?? []) as Shift[];
   const sites = (sitesResult.data ?? []) as Pick<Site, 'id' | 'name' | 'kind'>[];
   const people = (peopleResult.data ?? []) as Person[];
@@ -73,7 +77,7 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
   const bandOf = (s: Shift) => sessionBand(s.label, s.starts_at);
 
   // What is being looked at: all of it comes from the address, so links and Back work.
-  const tab = (['today', 'cover', 'add'] as const).find((t) => t === param(query.tab)) ?? 'rota';
+  const tab = (['today', 'cover', 'link', 'add'] as const).find((t) => t === param(query.tab)) ?? 'rota';
   const view = VIEWS.find((v) => v.key === param(query.view))?.key ?? 'school';
   const kind = (['wraparound', 'schools'] as const).find((k) => k === param(query.kind));
   const siteParam = sites.some((s) => s.id === param(query.site)) ? param(query.site) : undefined;
@@ -185,6 +189,9 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
             </Link>
             <Link href={href({ tab: 'cover' })} aria-current={tab === 'cover' ? 'page' : undefined}>
               Cover{cover.length > 0 && <span>{cover.length}</span>}
+            </Link>
+            <Link href={href({ tab: 'link' })} aria-current={tab === 'link' ? 'page' : undefined}>
+              <Link2 size={15} aria-hidden="true" /> To link{unlinked.length > 0 && <span>{unlinked.length}</span>}
             </Link>
             <Link href={href({ tab: 'add' })} aria-current={tab === 'add' ? 'page' : undefined}><Plus size={15} aria-hidden="true" /> Add</Link>
             <Link href={`/${club.slug}/rota/term`}><CopyPlus size={15} aria-hidden="true" /> New term</Link>
@@ -424,6 +431,43 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
           ))}
         </section>
       ))}
+
+      {tab === 'link' && (
+        <Panel title={unlinked.length ? `${unlinked.length} name${unlinked.length === 1 ? '' : 's'} not linked to staff` : 'Names to link'}
+          description="Names from the rota that aren’t matched to a staff record. They show on the rota, but don’t reach payroll until linked. Leave outside providers as they are.">
+          {unlinked.length === 0 ? (
+            <p className="empty">Every name on the rota is linked to a member of staff.</p>
+          ) : (
+            <ul className="rb-link">
+              {unlinked.map((u) => (
+                <li key={u.name}>
+                  <div>
+                    <strong>{u.name}</strong>
+                    <small>
+                      {u.shifts} shift{u.shifts === 1 ? '' : 's'}{u.upcoming !== u.shifts ? ` (${u.upcoming} still to come)` : ''} · {u.sites} ·{' '}
+                      {u.first_day === u.last_day ? formatDate(u.first_day) : `${formatDate(u.first_day)} to ${formatDate(u.last_day)}`}
+                    </small>
+                    <Link href={href({ tab: undefined, view: 'week', week: mondayOf(new Date(`${u.upcoming ? today : u.last_day}T12:00:00Z`)), day: undefined, q: u.name, kind: undefined, site: undefined, band: undefined })}>See on the rota</Link>
+                  </div>
+                  <form action={linkName}>
+                    <input type="hidden" name="club" value={club.slug} />
+                    <input type="hidden" name="name" value={u.name} />
+                    <select name="person_id" defaultValue="" required aria-label={`Who is ${u.name}?`}>
+                      <option value="" disabled>Who is this?</option>
+                      {people.map((p) => <option key={p.id} value={p.id}>{p.first_name} {p.last_name}</option>)}
+                    </select>
+                    <button className="button accent small" type="submit">Link</button>
+                  </form>
+                </li>
+              ))}
+            </ul>
+          )}
+          <p className="small muted panel-body">
+            Only active staff are listed: add the person in People first if they’re missing. If linking would put someone on two shifts at once,
+            those shifts are left as they are.
+          </p>
+        </Panel>
+      )}
 
       {tab === 'cover' && (
         <Panel title={cover.length ? `${cover.length} shift${cover.length === 1 ? '' : 's'} need cover` : 'Cover'}
