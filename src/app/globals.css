@@ -2185,7 +2185,7 @@ button[aria-busy='true'] { opacity: 0.7; cursor: progress; }
 .sum { display: grid; gap: 22px; }
 .sum-section { display: grid; gap: 10px; min-width: 0; }
 .sum-section > h3 { display: flex; align-items: center; gap: 10px; font-family: var(--display); font-weight: 600; font-size: 19px; color: var(--ink); }
-.sum-section > h3::after { content: ''; flex: 1; height: 2px; border-radius: 2px; background: linear-gradient(90deg, var(--red), transparent 70%); }
+.sum-section > h3::after { content: ''; flex: 1; height: 2px; border-radius: 2px; background: linear-gradient(90deg, var(--accent), transparent 70%); }
 .sum-muted { color: var(--muted); font-size: 14px; }
 .sum-facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 0; }
 .sum-facts > div { display: grid; gap: 2px; align-content: start; padding: 10px 12px; border-radius: 10px; background: var(--canvas); }
@@ -2195,7 +2195,7 @@ button[aria-busy='true'] { opacity: 0.7; cursor: progress; }
 .sum-facts dd small { display: block; margin-top: 4px; color: var(--muted); font-size: 13px; font-weight: 400; }
 .sum-days { display: flex; flex-wrap: wrap; gap: 4px; }
 .sum-days span { padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--white); color: #9a9da6; font-size: 12.5px; font-weight: 600; }
-.sum-days span.is-on { border-color: var(--red); background: var(--red); color: var(--white); }
+.sum-days span.is-on { border-color: var(--accent); background: var(--accent); color: var(--white); }
 .sum-timeline { display: grid; margin: 0; padding: 0; list-style: none; }
 .sum-timeline li { position: relative; display: grid; grid-template-columns: 84px 30px minmax(0, 1fr); gap: 0 10px; padding-bottom: 16px; }
 .sum-timeline li:last-child { padding-bottom: 0; }
@@ -2204,7 +2204,7 @@ button[aria-busy='true'] { opacity: 0.7; cursor: progress; }
 .sum-when { display: grid; align-content: start; padding-top: 4px; text-align: right; }
 .sum-when b { font-family: var(--display); font-weight: 600; font-size: 16px; line-height: 1.15; }
 .sum-when small { color: var(--muted); font-size: 12px; }
-.sum-node { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--red); color: var(--white); }
+.sum-node { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--accent); color: var(--white); }
 .sum-what { display: grid; gap: 2px; min-width: 0; padding-top: 3px; }
 .sum-what strong { font-size: 16px; }
 .sum-what > span { font-size: 14px; }
@@ -2226,10 +2226,43 @@ button[aria-busy='true'] { opacity: 0.7; cursor: progress; }
 .sum-avatar { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--charcoal); color: var(--white); font-family: var(--display); font-weight: 600; font-size: 18px; }
 .sum-consent { display: inline-flex; align-items: center; gap: 6px; color: var(--warn); font-size: 13.5px; font-weight: 600; }
 .sum-consent.is-yes { color: var(--good); }
-.sum-statement { position: relative; margin: 0; padding: 16px 18px 16px 46px; border-left: 4px solid var(--red); border-radius: 0 12px 12px 0; background: var(--canvas); }
-.sum-statement svg { position: absolute; left: 14px; top: 16px; color: var(--red); }
+.sum-statement { position: relative; margin: 0; padding: 16px 18px 16px 46px; border-left: 4px solid var(--accent); border-radius: 0 12px 12px 0; background: var(--canvas); }
+.sum-statement svg { position: absolute; left: 14px; top: 16px; color: var(--accent); }
 .sum-statement p { font-size: 15.5px; line-height: 1.6; }
 .sum-statement p + p { margin-top: 10px; }
+/* Staff view of the same answers: an at-a-glance strip first, then everything a notch tighter. */
+.sum-glance { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin: 0; padding: 0; list-style: none; }
+.sum-glance li { display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: 0 6px; align-items: center; padding: 7px 10px; border-radius: 10px; border-left: 3px solid currentColor; }
+.sum-glance li span { color: var(--ink); font-size: 12px; font-weight: 600; }
+.sum-glance li strong { grid-column: 2; font-family: var(--display); font-weight: 600; font-size: 16px; line-height: 1.15; }
+.sum-glance li.is-good { background: var(--good-bg); color: var(--good); }
+.sum-glance li.is-warn { background: var(--warn-bg); color: var(--warn); }
+.sum-glance li.is-bad { background: var(--bad-bg); color: var(--bad); }
+.sum.is-compact { gap: 14px; }
+.sum.is-compact .sum-section { gap: 7px; }
+.sum.is-compact .sum-section > h3 { font-size: 17px; }
+.sum.is-compact .sum-facts { gap: 5px; }
+.sum.is-compact .sum-facts > div { padding: 6px 10px; }
+.sum.is-compact .sum-facts dd { font-size: 14px; }
+.sum.is-compact .sum-timeline li { padding-bottom: 10px; }
+.sum.is-compact .sum-what strong, .sum.is-compact .sum-referees strong { font-size: 15px; }
+.sum.is-compact .sum-rows li { padding: 6px 10px; }
+.sum.is-compact .sum-referees li { padding: 9px 10px; }
+.sum.is-compact .sum-statement { padding: 10px 14px 10px 40px; }
+.sum.is-compact .sum-statement svg { left: 11px; top: 11px; }
+.sum.is-compact .sum-statement p { font-size: 14.5px; line-height: 1.5; }
+.rv-decide { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px 16px; margin-bottom: 14px; padding: 10px 12px; border-radius: 12px; background: var(--accent-soft); border-left: 4px solid var(--accent); }
+.rv-decide > p { padding-top: 6px; font-size: 14px; }
+.rv-decide-actions { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; }
+.rv-decide:has(.rv-back[open]) .rv-decide-actions { flex: 1 1 100%; }
+.rv-back-body { display: grid; gap: 8px; justify-items: start; margin-top: 8px; padding: 10px; border-radius: 10px; background: var(--white); }
+.rv-back-body .field, .rv-back-body textarea { width: 100%; }
+.stage-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 10px; align-items: end; }
+@media (max-width: 760px) {
+  .sum-glance { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .stage-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .stage-row > button { grid-column: 1 / -1; }
+}
 .sent-next { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 18px; margin-bottom: 16px; padding: 16px 18px; border-radius: 14px; background: var(--charcoal); border-bottom: 4px solid var(--red); color: var(--white); }
 .sent-next h2 { font-family: var(--display); font-weight: 600; font-size: 20px; }
 .sent-next p { margin-top: 2px; color: #d9dae0; font-size: 14px; }

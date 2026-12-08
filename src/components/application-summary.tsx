@@ -1,6 +1,6 @@
 // Read-only view of an application form, for staff and for applicants after sending it.
 // Laid out to be scanned: facts as tiles, experience as a dated timeline, referees as cards.
-import { Baby, Briefcase, Check, GraduationCap, HeartHandshake, Mail, Quote } from 'lucide-react';
+import { Baby, Briefcase, Check, GraduationCap, HeartHandshake, Mail, Quote, TriangleAlert } from 'lucide-react';
 import { findGaps, historyKindLabels, refereeKindLabels, type ApplicationAnswers, type HistoryKind, type RefereeKind } from '@/lib/application-form';
 import { formatDate } from '@/lib/labels';
 
@@ -11,7 +11,23 @@ const monthLabel = (ym: string) =>
 const kindIcon = { job: Briefcase, education: GraduationCap, volunteering: HeartHandshake } as const;
 const DAY_KEYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
 
-export function ApplicationSummary({ answers }: { answers: ApplicationAnswers }) {
+type Tone = 'good' | 'warn' | 'bad';
+
+/** The things a reviewer looks for first, worked out from the answers. Nothing here is a decision. */
+function glance(a: ApplicationAnswers, gaps: string[]): { label: string; value: string; tone: Tone }[] {
+  const referees = (a.referees ?? []).filter((r) => r.name && r.email);
+  const withChildren = (a.history ?? []).filter((h) => h.with_children).length;
+  const words = (a.statement ?? '').trim().split(/\s+/).filter(Boolean).length;
+  return [
+    { label: 'Right to work', value: a.right_to_work === 'yes' ? 'Says yes' : a.right_to_work === 'no' ? 'Says no' : 'Not answered', tone: a.right_to_work === 'yes' ? 'good' : 'bad' },
+    { label: 'History gaps', value: gaps.length === 0 ? 'None' : a.gaps ? `${gaps.length}, explained` : `${gaps.length}, not explained`, tone: gaps.length === 0 ? 'good' : a.gaps ? 'warn' : 'bad' },
+    { label: 'With children', value: withChildren ? `${withChildren} ${withChildren === 1 ? 'role' : 'roles'}` : 'None listed', tone: withChildren ? 'good' : 'warn' },
+    { label: 'Referees', value: `${referees.length} of 2${a.referees_consent ? ', agreed' : ', not agreed'}`, tone: referees.length >= 2 && a.referees_consent ? 'good' : 'bad' },
+    { label: 'Statement', value: words ? `${words} words` : 'Missing', tone: words >= 30 ? 'good' : words ? 'warn' : 'bad' },
+  ];
+}
+
+export function ApplicationSummary({ answers, review = false }: { answers: ApplicationAnswers; /** Staff view: tighter, with the at-a-glance strip. */ review?: boolean }) {
   const a = answers;
   const gaps = findGaps(a.history ?? []);
   const facts: [string, React.ReactNode, boolean?][] = [
@@ -25,7 +41,18 @@ export function ApplicationSummary({ answers }: { answers: ApplicationAnswers })
   const paragraphs = (a.statement ?? '').split(/\n\s*\n|\n/).map((p) => p.trim()).filter(Boolean);
 
   return (
-    <div className="sum">
+    <div className={review ? 'sum is-compact' : 'sum'}>
+      {review && (
+        <ul className="sum-glance" aria-label="At a glance">
+          {glance(a, gaps).map((g) => (
+            <li key={g.label} className={`is-${g.tone}`}>
+              {g.tone === 'good' ? <Check size={14} aria-hidden="true" /> : <TriangleAlert size={14} aria-hidden="true" />}
+              <span>{g.label}</span>
+              <strong>{g.value}</strong>
+            </li>
+          ))}
+        </ul>
+      )}
       <section className="sum-section">
         <h3>Personal details</h3>
         <dl className="sum-facts">

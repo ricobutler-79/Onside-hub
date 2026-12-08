@@ -1,5 +1,5 @@
 // "Application form" panel on the staff application page.
-import { Mail } from 'lucide-react';
+import { Check, Mail, Undo2 } from 'lucide-react';
 import { ApplicationSummary } from '@/components/application-summary';
 import { Field, Panel, Pill } from '@/components/ui';
 import type { ApplicationAnswers } from '@/lib/application-form';
@@ -56,6 +56,28 @@ export function ApplicationFormPanel({
       actions={<Pill tone={status.tone}>{status.staffLabel}</Pill>}
     >
       <div className="panel-body">
+        {form.status === 'submitted' && (
+          <form className="rv-decide" action={reviewApplicationForm}>
+            {hidden}
+            <input type="hidden" name="form_id" value={form.id} />
+            <p><strong>Read it, then decide.</strong> Accepting doesn’t verify any check.</p>
+            <div className="rv-decide-actions">
+              <button className="button accent small" name="decision" value="accept" type="submit">
+                <Check size={14} aria-hidden="true" /> Accept application
+              </button>
+              <details className="rv-back">
+                <summary className="button secondary small"><Undo2 size={14} aria-hidden="true" /> Send back</summary>
+                <div className="rv-back-body">
+                  <Field label="What should they change?" hint="They see this note, e.g. “Please explain the gap in 2024.”">
+                    <textarea name="review_note" maxLength={2000} rows={2} />
+                  </Field>
+                  <button className="button danger small" name="decision" value="changes" type="submit">Send back for changes</button>
+                </div>
+              </details>
+            </div>
+          </form>
+        )}
+
         {form.status === 'draft' || form.status === 'changes_requested' ? (
           <>
             {form.review_note && <p className="callout warn spaced">Your note: {form.review_note}</p>}
@@ -67,25 +89,7 @@ export function ApplicationFormPanel({
             </form>
           </>
         ) : (
-          <ApplicationSummary answers={form.data} />
-        )}
-
-        {form.status === 'submitted' && (
-          <form className="form spaced-top" action={reviewApplicationForm}>
-            {hidden}
-            <input type="hidden" name="form_id" value={form.id} />
-            <Field label="Note to the applicant" hint="Needed if you send it back, e.g. “Please explain the gap in 2024.”">
-              <textarea name="review_note" maxLength={2000} />
-            </Field>
-            <div className="button-row">
-              <button className="button accent small" name="decision" value="accept" type="submit">
-                Accept application
-              </button>
-              <button className="button secondary small" name="decision" value="changes" type="submit">
-                Send back for changes
-              </button>
-            </div>
-          </form>
+          <ApplicationSummary answers={form.data} review />
         )}
       </div>
     </Panel>
