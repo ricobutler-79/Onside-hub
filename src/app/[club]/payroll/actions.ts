@@ -13,7 +13,6 @@ import { escapeHtml, sendEmail } from '@/lib/email';
 import { formatDate } from '@/lib/labels';
 import { parsePounds } from '@/lib/profit-share';
 import { PERIOD, payrollCsv, type HolidayCsvLine, type PayrollCsvLine } from '@/lib/rota';
-import type { PayrollLineRow } from '@/lib/types';
 
 const period = z.string().regex(PERIOD, 'choose a pay period');
 const periodPath = (form: FormData) => {
@@ -48,26 +47,17 @@ export async function confirmPay(form: FormData) {
   backWith(back, 'notice', 'Shift confirmed.');
 }
 
-/** Confirm every past, unreviewed shift in the period exactly as rostered. */
+/** Confirm every past, unreviewed shift in the period exactly as rostered. The database does it in one go. */
 export async function confirmAllAsRostered(form: FormData) {
   const back = periodPath(form);
   const input = parseForm(z.object({ club: fields.slug, period }), form);
   if (typeof input === 'string') backWith(back, 'error', input);
   const { supabase, club } = await requireFinance(input.club);
-  const today = new Date().toISOString().slice(0, 10);
-  const { data } = await supabase.from('payroll_lines').select('shift_id, scheduled_minutes, scheduled_break, basis')
-    .eq('org_id', club.id).eq('period', input.period).is('decision', null).lte('shift_date', today);
-  const lines = (data ?? []) as Pick<PayrollLineRow, 'shift_id' | 'scheduled_minutes' | 'scheduled_break' | 'basis'>[];
-  let done = 0;
-  let skipped = 0;
-  for (const line of lines) {
-    if (!line.basis) { skipped++; continue; }
-    const { error } = await supabase.rpc('confirm_shift_pay', {
-      p_shift: line.shift_id, p_worked: line.scheduled_minutes + line.scheduled_break, p_break: line.scheduled_break,
-    });
-    if (error) backWith(back, 'error', `${done} confirmed, then: ${friendlyError(error)}`);
-    done++;
-  }
+  const { data, error } = await supabase.rpc('confirm_period_as_rostered', { p_org: club.id, p_period: input.period });
+  if (error) backWith(back, 'error', friendlyError(error));
+  const result = (Array.isArray(data) ? data[0] : data) as { confirmed?: number; skipped?: number } | null;
+  const done = Number(result?.confirmed ?? 0);
+  const skipped = Number(result?.skipped ?? 0);
   revalidatePath(back);
   backWith(back, 'notice', `${done} shift${done === 1 ? '' : 's'} confirmed as rostered.${skipped ? ` ${skipped} skipped: set the pay rate first.` : ''}`);
 }
@@ -103,15 +93,22 @@ export async function handOver(form: FormData) {
   if (typeof input === 'string') backWith(back, 'error', input);
   const { supabase, club } = await requireFinance(input.club);
   // Same query as the export route, so the fingerprint matches the file downloaded.
-  const [{ data }, { data: holiday }] = await Promise.all([
-    supabase.from('payroll_lines')
+  // Read every confirmed shift, in pages: the fingerprint must cover the same rows as the download.
+  const data: PayrollCsvLine[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data: page } = await supabase.from('payroll_lines')
       .select('person_name, shift_date, site_name, label, basis, hourly_pence, worked_minutes, break_minutes, amount_pence, reason')
-      .eq('org_id', club.id).eq('period', input.period).eq('decision', 'confirmed'),
+      .eq('org_id', club.id).eq('period', input.period).eq('decision', 'confirmed')
+      .order('shift_date').order('shift_id').range(from, from + 999);
+    data.push(...((page ?? []) as PayrollCsvLine[]));
+    if (!page || page.length < 1000) break;
+  }
+  const [{ data: holiday }] = await Promise.all([
     supabase.from('holiday_pay_lines')
       .select('person_name, method, rate_bp, from_period, to_period, earnings_pence, holiday_pence')
       .eq('org_id', club.id).eq('period', input.period),
   ]);
-  const csv = payrollCsv(input.period, (data ?? []) as PayrollCsvLine[], (holiday ?? []) as HolidayCsvLine[]);
+  const csv = payrollCsv(input.period, data, (holiday ?? []) as HolidayCsvLine[]);
   const sha256 = createHash('sha256').update(csv).digest('hex');
   const { error } = await supabase.rpc('hand_over_payroll', { p_org: club.id, p_period: input.period, p_sha256: sha256 });
   if (error) backWith(back, 'error', friendlyError(error));
