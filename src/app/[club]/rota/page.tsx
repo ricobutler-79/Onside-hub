@@ -133,7 +133,7 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
         className={`rb-chip${isOpen(s) ? ' is-open' : onLeave.has(s.id) ? ' is-leave' : !s.person_id ? ' is-provider' : ''}${s.is_draft ? ' is-draft' : ''}`}>
         <strong>{isOpen(s) ? <><AlertTriangle size={13} aria-hidden="true" /> Needs cover</> : s.person_id ? nameOf(s.person_id) : s.provider}</strong>
         {(detail || onLeave.has(s.id) || (!s.person_id && s.provider)) && (
-          <small>{[onLeave.has(s.id) ? 'On leave' : '', !s.person_id && s.provider ? 'Outside provider' : '', detail].filter(Boolean).join(' · ')}</small>
+          <small>{[onLeave.has(s.id) ? 'On leave' : '', !s.person_id && s.provider ? 'Name only' : '', detail].filter(Boolean).join(' · ')}</small>
         )}
         <span className="visually-hidden">, {span(s)}. Change</span>
       </Link>
@@ -250,7 +250,7 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
               <input type="hidden" name="shift_id" value={editing.id} />
               <Field label={editing.person_id ? 'Move or swap to' : editing.provider ? 'Give to a member of staff instead' : 'Who covers it'}>
                 <select name="person_id" defaultValue={editing.person_id ?? ''}>
-                  <option value="">{editing.provider ? `${editing.provider} (outside provider)` : 'Needs cover (nobody yet)'}</option>
+                  <option value="">{editing.provider ? `${editing.provider} (name only, not on the staff list)` : 'Needs cover (nobody yet)'}</option>
                   {people.map((p) => <option key={p.id} value={p.id}>{p.first_name} {p.last_name}</option>)}
                 </select>
               </Field>
@@ -483,7 +483,7 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
               <Field label="Repeat every week until (optional)" hint="Leave empty for a one-off shift.">
                 <input name="repeat_until" type="date" />
               </Field>
-              <Field label="Outside provider (optional)" hint="A business that runs this session for you. Leave “Who” open. It won’t need cover or be paid.">
+              <Field label="Name only (optional)" hint="Someone not on the staff list, such as an outside provider. Leave “Who” open. It won’t need cover or be paid through the hub.">
                 <input name="provider" maxLength={80} placeholder="Bounce & Beat" />
               </Field>
             </div>
