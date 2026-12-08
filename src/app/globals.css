@@ -1775,7 +1775,7 @@ a.rb-chip.is-open:hover { background: var(--bad); }
 .rg-card { display: none; margin-bottom: 14px; overflow: clip; background: var(--white); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 3px 12px #22262f0d; }
 .rg { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; }
 .rg th, .rg td { padding: 8px 10px; border-top: 1px solid var(--line); border-left: 1px solid #eff0f3; vertical-align: top; text-align: left; }
-.rg thead th { position: sticky; top: 99px; z-index: 5; padding: 8px 10px; border-top: 0; border-bottom: 3px solid var(--band, var(--charcoal)); background: var(--white); color: var(--ink); font-family: var(--display); font-weight: 600; font-size: 14px; white-space: nowrap; }
+.rg thead th { position: sticky; top: 99px; z-index: 5; padding: 8px 10px; border-top: 0; border-bottom: 3px solid var(--band, var(--charcoal)); background: var(--white); color: var(--ink); font-family: var(--display); font-weight: 600; font-size: 14px; line-height: 1.2; vertical-align: bottom; }
 .rg thead th svg { vertical-align: -2px; color: var(--band, var(--muted)); }
 .rg thead .is-breakfast { --band: #1f5f9e; }
 .rg thead .is-school_am, .rg thead .is-school_pm { --band: #3f4a94; }
