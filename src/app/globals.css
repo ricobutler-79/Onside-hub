@@ -2055,6 +2055,13 @@ button[aria-busy='true'] { opacity: 0.7; cursor: progress; }
 .entries small.entry-summary { margin-top: 2px; color: var(--ink); font-size: 13px; }
 @media (max-width: 760px) { .todo { grid-template-columns: 1fr; } }
 
+/* Add and invite in one step. */
+.invite-callout { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 18px; margin-bottom: 16px; }
+.invite-callout p { margin-top: 2px; font-size: 14px; }
+.checkbox.invite-now { align-items: flex-start; padding: 12px 14px; border: 1px solid var(--accent); border-radius: 10px; background: var(--accent-soft); }
+.checkbox.invite-now span { display: grid; gap: 2px; }
+.checkbox.invite-now small { color: var(--muted); font-size: 13px; }
+
 /* Changing a shift: a sheet over the page (a link behind it closes it; no script needed). */
 .rb-modal { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 14px; overflow-y: auto; }
 .rb-modal-back { position: fixed; inset: 0; background: #1b1c20a6; backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); }

@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { BellRing, Check, ChevronRight, Hourglass, Send } from 'lucide-react';
+import { BellRing, Check, ChevronRight, Hourglass, Send, UserPlus } from 'lucide-react';
 import { HubShell } from '@/components/hub-shell';
 import { Field, Flash, PageHeading, Panel, Pill, param, type PageProps } from '@/components/ui';
 import { ADMIN_ROLES, requireMember } from '@/lib/auth';
@@ -64,7 +64,11 @@ export default async function RecruitmentPage({ params, searchParams }: PageProp
         eyebrow="Your team"
         title="Recruitment"
         description="Follow each applicant through the safer-recruitment process to clearance."
-      />
+      >
+        <Link className="button accent" href={`/${club.slug}/people/new`}>
+          <UserPlus size={16} aria-hidden="true" /> Invite a new starter
+        </Link>
+      </PageHeading>
       <Flash notice={param(query.notice)} error={param(query.error)} />
 
       {outcome === 'active' && active.length > 0 && (

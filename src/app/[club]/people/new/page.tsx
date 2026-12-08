@@ -1,6 +1,7 @@
 import { HubShell } from '@/components/hub-shell';
 import { BackLink, Flash, PageHeading, Panel, param, type PageProps } from '@/components/ui';
 import { ADMIN_ROLES, requireMember } from '@/lib/auth';
+import { SubmitButton } from '@/components/submit-button';
 import { createPerson } from '../actions';
 import { PersonFields } from '../person-fields';
 
@@ -17,17 +18,22 @@ export default async function NewPersonPage({ params, searchParams }: PageProps<
       <PageHeading
         eyebrow="Your team"
         title="Add a person"
-        description="Their 12 safer-recruitment checks are created automatically."
+        description="Add a new starter and email them their application form in one step. Their safer-recruitment checks are created automatically."
       />
       <Flash error={param(query.error)} />
       <Panel title="Details">
         <form className="form panel-body" action={createPerson}>
           <input type="hidden" name="club" value={club.slug} />
           <PersonFields />
+          <label className="checkbox invite-now">
+            <input type="checkbox" name="invite" defaultChecked />
+            <span>
+              <strong>Email them the application form now</strong>
+              <small>Starts their recruitment and sends the Onside invitation to the email above. Untick for someone who already works here.</small>
+            </span>
+          </label>
           <div className="button-row">
-            <button className="button accent" type="submit">
-              Add person
-            </button>
+            <SubmitButton className="button accent" pendingText="Adding and sending…">Add person</SubmitButton>
           </div>
         </form>
       </Panel>
