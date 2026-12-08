@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { FileText } from 'lucide-react';
+import { Check, FileText } from 'lucide-react';
 import { DocumentText } from '@/components/document-text';
 import { HubShell } from '@/components/hub-shell';
 import { Field, Flash, PageHeading, Panel, Pill, param, type PageProps } from '@/components/ui';
@@ -7,6 +7,8 @@ import { HR_ROLES, requireMember } from '@/lib/auth';
 import { formatDate, templateKindLabels } from '@/lib/labels';
 import { AUTO_FIELDS, placeholders } from '@/lib/starter-templates';
 import type { DocumentTemplate } from '@/lib/types';
+import { SubmitButton } from '@/components/submit-button';
+import { STARTER_POLICIES, findPolicy } from '@/lib/starter-policies';
 import { loadStarterContracts, saveTextTemplate, setTemplateActive, uploadPolicyPdf } from './actions';
 
 export const metadata = { title: 'Contracts & policies' };
@@ -194,7 +196,34 @@ export default async function DocumentsPage({ params, searchParams }: PageProps<
       )}
 
       {tab === 'upload' && (
-        <Panel title="Upload a policy PDF" description="E.g. Code of Conduct or Employee Handbook. Staff read it and sign to confirm.">
+        <Panel title="Starter policies" description="The four every new starter signs. Upload each one once as a PDF; candidates then sign them in the Onside portal.">
+          <ul className="pol-slots">
+            {STARTER_POLICIES.map((name) => {
+              const have = findPolicy(name, latest.filter((t) => t.file_path && t.is_active));
+              return (
+                <li key={name} className={have ? 'is-have' : undefined}>
+                  <span className="pol-tick" aria-hidden="true">{have ? <Check size={14} /> : null}</span>
+                  <div>
+                    <strong>{name}</strong>
+                    <small>{have ? `Uploaded, version ${have.version}` : 'Not uploaded yet'}</small>
+                  </div>
+                  <form className="pol-upload" action={uploadPolicyPdf}>
+                    {hidden}
+                    <input type="hidden" name="title" value={name} />
+                    {have && <input type="hidden" name="family_id" value={have.family_id} />}
+                    <label className="visually-hidden" htmlFor={`pol-${name}`}>{name} PDF</label>
+                    <input id={`pol-${name}`} name="file" type="file" accept="application/pdf,.pdf" required />
+                    <SubmitButton className="button accent small" pendingText="Uploading…">{have ? 'Replace' : 'Upload'}</SubmitButton>
+                  </form>
+                </li>
+              );
+            })}
+          </ul>
+        </Panel>
+      )}
+
+      {tab === 'upload' && (
+        <Panel title="Upload another policy PDF" description="E.g. Code of Conduct or Employee Handbook. Staff read it and sign to confirm.">
           <form className="form panel-body" action={uploadPolicyPdf}>
             {hidden}
             <div className="form-row">

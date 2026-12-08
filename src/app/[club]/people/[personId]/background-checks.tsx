@@ -1,6 +1,6 @@
 // "Background checks" panel on a person's record (HR managers and owners only).
-import { ExternalLink, RefreshCw, ShieldCheck } from 'lucide-react';
-import { Panel, Pill } from '@/components/ui';
+import { ExternalLink, Info, RefreshCw, ShieldCheck } from 'lucide-react';
+import { Panel } from '@/components/ui';
 import { formatDate } from '@/lib/labels';
 import {
   describeScreening,
@@ -16,6 +16,11 @@ import {
   saveZincReport,
   sendBackgroundCheck,
 } from '../zinc-actions';
+
+const sentence = (status: string) => {
+  const words = status.replace(/-/g, ' ');
+  return words.charAt(0).toUpperCase() + words.slice(1);
+};
 
 export function BackgroundChecks({
   clubSlug,
@@ -48,54 +53,56 @@ export function BackgroundChecks({
       {requests.map((r) => {
         const state = describeScreening(r);
         return (
-          <div className="reference" key={r.id}>
-            <div className="button-row">
-              <strong>{r.package_name}</strong>
-              <Pill tone={state.tone}>{state.label}</Pill>
-            </div>
-            <span className="muted small">
-              Sent {formatDate(r.requested_at)}
-              {r.last_synced_at && ` · updated ${formatDate(r.last_synced_at)}`}
-            </span>
-
-            {r.checks.length > 0 && (
-              <div className="button-row">
-                {r.checks.map((c, i) => (
-                  <Pill key={`${c.type}-${i}`} tone={zincCheckTone(c.status)}>
-                    {zincCheckName(c.type)}: {c.status.replace(/-/g, ' ')}
-                  </Pill>
-                ))}
-              </div>
-            )}
-
-            {r.dbs_certificate_number && (
-              <dl className="facts small">
-                <dt>DBS certificate</dt>
-                <dd>{r.dbs_certificate_number}</dd>
-                <dt>Issued</dt>
-                <dd>{formatDate(r.dbs_issued_on)}</dd>
-                {r.dbs_level && (
-                  <>
-                    <dt>Level</dt>
-                    <dd>{r.dbs_level}</dd>
-                  </>
-                )}
-              </dl>
-            )}
-
-            <div className="button-row">
+          <section className="zinc" key={r.id} aria-label={`Zinc checks: ${r.package_name}`}>
+            <header className="zinc-head">
+              <span className="zinc-badge" aria-hidden="true"><ShieldCheck size={18} /></span>
+              <h3>Zinc background checks</h3>
               {r.provider_request_id && (
                 <form action={refreshBackgroundCheck}>
                   {hidden(r.id)}
                   <button className="button secondary small" type="submit">
-                    <RefreshCw size={14} aria-hidden="true" /> Refresh
+                    <RefreshCw size={14} aria-hidden="true" /> Refresh status
                   </button>
                 </form>
               )}
-              {r.report_url && (
-                <a className="button secondary small" href={r.report_url} target="_blank" rel="noopener noreferrer">
-                  <ExternalLink size={14} aria-hidden="true" /> Open in Zinc
-                </a>
+            </header>
+            <p className="zinc-package">
+              {r.package_name} · sent {formatDate(r.requested_at)}
+              {r.last_synced_at && ` · updated ${formatDate(r.last_synced_at)}`}
+            </p>
+            <p><span className={`zinc-state is-${state.tone}`}>{state.label}</span></p>
+
+            {r.checks.length > 0 && (
+              <ul className="zinc-rows">
+                {r.checks.map((c, i) => (
+                  <li key={`${c.type}-${i}`}>
+                    <span>{zincCheckName(c.type)}</span>
+                    <em className={`is-${zincCheckTone(c.status)}`}>{sentence(c.status)} in Zinc</em>
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            {r.dbs_certificate_number && (
+              <ul className="zinc-rows">
+                <li><span>DBS certificate</span><em>{r.dbs_certificate_number}</em></li>
+                <li><span>Issued</span><em>{formatDate(r.dbs_issued_on)}</em></li>
+                {r.dbs_level && <li><span>Level</span><em>{r.dbs_level}</em></li>}
+              </ul>
+            )}
+
+            {!isOpenScreening(r) && r.status !== 'cancelled' && r.provider_request_id && (
+              <p className="zinc-note"><Info size={16} aria-hidden="true" /> Results returned. Open the report to check the details Zinc supplied before you record anything.</p>
+            )}
+
+            <div className="zinc-actions">
+              {r.dbs_certificate_number && r.result !== 'consider' && !dbsAlreadyVerified && (
+                <form action={recordDbsFromZinc}>
+                  {hidden(r.id)}
+                  <button className="button zinc-go small" type="submit">
+                    <ShieldCheck size={14} aria-hidden="true" /> I’ve reviewed it – record DBS check
+                  </button>
+                </form>
               )}
               {r.provider_request_id && !isOpenScreening(r) && r.status !== 'cancelled' && (
                 <form action={saveZincReport}>
@@ -103,13 +110,10 @@ export function BackgroundChecks({
                   <button className="button secondary small" type="submit">Save report to documents</button>
                 </form>
               )}
-              {r.dbs_certificate_number && r.result !== 'consider' && !dbsAlreadyVerified && (
-                <form action={recordDbsFromZinc}>
-                  {hidden(r.id)}
-                  <button className="button accent small" type="submit">
-                    <ShieldCheck size={14} aria-hidden="true" /> I’ve reviewed it – record DBS check
-                  </button>
-                </form>
+              {r.report_url && (
+                <a className="zinc-link" href={r.report_url} target="_blank" rel="noopener noreferrer">
+                  Open Zinc report <ExternalLink size={14} aria-hidden="true" />
+                </a>
               )}
               {isOpenScreening(r) && (
                 <form action={cancelBackgroundCheck}>
@@ -118,7 +122,7 @@ export function BackgroundChecks({
                 </form>
               )}
             </div>
-          </div>
+          </section>
         );
       })}
 

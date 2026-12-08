@@ -10,6 +10,7 @@ import { z } from 'zod';
 import { HR_ROLES, requireMember } from '@/lib/auth';
 import { backWith, fields, friendlyError, parseForm, pathFrom } from '@/lib/actions';
 import { linkApplicantLogin, sendApplicantLink } from '@/lib/applicant-login';
+import { STARTER_POLICIES, findPolicy, policyState } from '@/lib/starter-policies';
 
 const personPath = (form: FormData) => pathFrom(form, (club, id) => `/${club}/people/${id('person_id')}`);
 const requestPath = (form: FormData) =>
@@ -68,6 +69,51 @@ export async function sendDocument(form: FormData) {
     }
   }
   redirect(`${base}/agreements/${data as string}?notice=${encodeURIComponent(notice)}`);
+}
+
+/**
+ * Send every starter policy this person hasn't been sent yet (or has had withdrawn), in one go,
+ * from their application page. Each one still goes through send_document; one email covers them all.
+ */
+export async function sendStarterPolicies(form: FormData) {
+  const back = pathFrom(form, (club, id) => `/${club}/recruitment/${id('application_id')}`);
+  const input = parseForm(z.object({ club: fields.slug, person_id: fields.uuid, application_id: fields.uuid }), form);
+  if (typeof input === 'string') backWith(back, 'error', input);
+
+  const { supabase, club } = await requireMember(input.club, HR_ROLES);
+  const [{ data: templates }, { data: requests }, { data: person }] = await Promise.all([
+    supabase.from('document_templates').select('id, title, version')
+      .eq('org_id', club.id).eq('kind', 'policy').eq('is_active', true),
+    supabase.from('signature_requests').select('title, status').eq('org_id', club.id).eq('person_id', input.person_id),
+    supabase.from('people').select('email').eq('id', input.person_id).eq('org_id', club.id).maybeSingle(),
+  ]);
+  const email = (person?.email as string | null | undefined)?.toLowerCase();
+  if (!email) backWith(back, 'error', 'Add their email address first, so they can be sent the policies to sign.');
+
+  const active = (templates ?? []) as { id: string; title: string; version: number }[];
+  const already = (requests ?? []) as { title: string; status: string }[];
+  let sent = 0;
+  for (const name of STARTER_POLICIES) {
+    const template = findPolicy(name, active);
+    if (!template || policyState(name, true, already) !== 'ready') continue;
+    const { error } = await supabase.rpc('send_document', {
+      p_template: template.id, p_person: input.person_id, p_application: input.application_id, p_fields: {},
+    });
+    if (error) backWith(back, 'error', `${name}: ${friendlyError(error)}`);
+    sent += 1;
+  }
+  if (sent === 0) backWith(back, 'notice', 'Nothing new to send.');
+
+  let notice = `${sent} ${sent === 1 ? 'policy' : 'policies'} sent. ${email} has been emailed a link to sign.`;
+  try {
+    await linkApplicantLogin(input.person_id, email);
+    const result = await sendApplicantLink(email);
+    if (result === 'team-member') notice = `${sent} ${sent === 1 ? 'policy' : 'policies'} sent. They’re on the team, so they sign in as usual and open /apply.`;
+  } catch {
+    notice = `${sent} sent, but the email couldn’t go out. They can ask for a link at /apply/sign-in.`;
+  }
+  revalidatePath(back);
+  backWith(back, 'notice', notice);
 }
 
 export async function countersignDocument(form: FormData) {
