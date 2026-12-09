@@ -68,14 +68,14 @@ export default async function SignInPage({ searchParams }: PageProps<object>) {
           ) : (
             <>
               <h2>Staff sign-in</h2>
-              <p>Enter your work email and we’ll send you a one-time code. There’s no password to remember.</p>
+              <p>Enter your email and we’ll send you a code or a sign-in button. There’s no password to remember.</p>
               <Flash notice={param(query.notice)} error={param(query.error)} />
               <form className="form" action={requestCode}>
                 <input type="hidden" name="next" value={next} />
                 <Field label="Work email">
                   <input name="email" type="email" autoComplete="email" required />
                 </Field>
-                <button className="button danger" type="submit">Email me a code</button>
+                <button className="button danger" type="submit">Send me a sign-in email</button>
               </form>
               <p className="welcome-foot">
                 <ShieldCheck size={13} aria-hidden="true" /> Only you can see your own details.
