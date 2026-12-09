@@ -14,18 +14,22 @@ export function ProfitStatement({
   version,
   publishedAt,
   amendmentReason,
+  draft = false,
 }: {
   snapshot: StatementSnapshot;
   clubName: string;
   version: number;
   publishedAt: string;
   amendmentReason: string | null;
+  /** An unpublished month shown for review: marked on the statement itself so a printout carries it. */
+  draft?: boolean;
 }) {
   const { terms } = snapshot;
   const pl = profitAndLoss(snapshot);
   const loss = pl.profitPence < 0;
   return (
-    <article className="pl">
+    <article className={draft ? 'pl is-draft' : 'pl'}>
+      {draft && <p className="pl-draft"><strong>Draft for review.</strong> Not confirmed. Figures may change before this statement is published.</p>}
       <header className="pl-head">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/brand/onside-coaching.png" alt={clubName} width={2048} height={884} />
@@ -37,8 +41,8 @@ export function ProfitStatement({
       <dl className="pl-meta">
         <div><dt>Prepared for</dt><dd>{snapshot.site}</dd></div>
         <div><dt>From</dt><dd>{clubName}</dd></div>
-        <div><dt>Issued</dt><dd>{formatDate(publishedAt)}</dd></div>
-        <div><dt>Version</dt><dd>{version}</dd></div>
+        <div><dt>{draft ? 'Status' : 'Issued'}</dt><dd>{draft ? 'Draft' : formatDate(publishedAt)}</dd></div>
+        <div><dt>Version</dt><dd>{draft ? 'Not issued' : version}</dd></div>
       </dl>
 
       {amendmentReason && (

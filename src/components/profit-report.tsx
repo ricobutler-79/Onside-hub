@@ -220,7 +220,7 @@ export function ProfitReport({ rows, costs, statementHref, preview = false, atte
         <div>
           <p>{last.club} · profit share report</p>
           <h2>{last.site}, {yearLabel(last.year_start)}</h2>
-          <p>{period}, from {rows.length} {preview ? '' : 'published '}{rows.length === 1 ? 'statement' : 'statements'}{preview ? ', including months not yet published' : ''}.</p>
+          <p>{period}, from {rows.length} {preview ? '' : 'published '}{rows.length === 1 ? 'statement' : 'statements'}{preview ? ', including draft months that are not confirmed' : ''}.</p>
         </div>
         <div className="rc-hero">
           <span>School’s share so far</span>

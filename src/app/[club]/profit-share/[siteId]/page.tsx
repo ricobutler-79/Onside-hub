@@ -250,6 +250,12 @@ export default async function ProfitSitePage({ params, searchParams }: PageProps
                 <textarea name="agreement_note" maxLength={2000} defaultValue={agreement?.agreement_note} />
               </Field>
             </div>
+            <div className="setup-form-wide">
+              <label className="checkbox">
+                <input type="checkbox" name="share_drafts" defaultChecked={agreement?.share_drafts ?? false} />
+                <span>Let the school review months before they are published. They are shown as drafts that are not confirmed.</span>
+              </label>
+            </div>
             <button className="button accent setup-form-wide" type="submit">{agreement ? 'Save agreement' : 'Create agreement'}</button>
           </form>
         </details>

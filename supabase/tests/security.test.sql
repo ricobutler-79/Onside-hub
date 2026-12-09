@@ -888,6 +888,7 @@ select tests.fails($$ select public.profit_statement_preview(pm_oct) from ids $$
 select tests.fails($$ select * from public.profit_share_report_preview((select brookhurst from ids)) $$, 'Site not found');
 select tests.fails($$ select * from public.profit_share_report_costs_preview((select brookhurst from ids)) $$, 'Site not found');
 select tests.fails($$ select public.governors_attendance_preview((select brookhurst from ids), 2026) $$, 'Site not found');
+select tests.equals($$ select count(*) from public.school_review_months() $$, 0, 'no drafts for the school unless sharing is turned on');
 select tests.equals($$ select count(*) where (public.governors_attendance((select brookhurst from ids), 2026)->>'week_count')::int >= 0 $$, 1,
   'a school contact can read attendance for its own published months');
 select tests.equals($$ select count(*) from public.profit_share_report $$, 1, 'the report uses only the current version of each statement');
