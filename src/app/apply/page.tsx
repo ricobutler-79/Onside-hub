@@ -4,8 +4,8 @@ import { ApplicantShell } from '@/components/applicant-shell';
 import { MyPayCard, type MyPay } from '@/components/my-pay';
 import { Flash, PageHeading, Panel, Pill, param, type PageProps } from '@/components/ui';
 import { requireApplicant } from '@/lib/auth';
-import { yearLabel } from '@/lib/report-charts';
-import { formatDate, formatDays, formatMonth, formatPounds, signatureStatus } from '@/lib/labels';
+import { SchoolStatements, type SchoolStatementRow } from '@/components/school-statements';
+import { formatDate, formatDays, signatureStatus } from '@/lib/labels';
 import type { SignatureRequest } from '@/lib/types';
 import { formStatus, type FormStatus } from '@/lib/form-status';
 import { applicantFileSlots, reviewLabels, slotState, type ApplicantFile } from '@/lib/applicant-files';
@@ -15,7 +15,7 @@ export const metadata = { title: 'Your applications' };
 
 type Row = { id: string; role_title: string; club_name: string; status: FormStatus; updated_at: string };
 
-type StatementRow = { id: string; month: string; version: number; school_share_pence: number; published_at: string; site: string };
+type StatementRow = SchoolStatementRow;
 
 type DocRow = Pick<SignatureRequest, 'id' | 'title' | 'legal_entity' | 'status' | 'sent_at'>;
 
@@ -50,7 +50,6 @@ export default async function ApplicantHomePage({ searchParams }: PageProps<obje
     ? await supabase.from('profit_share_report').select('year_start, school_share_to_date_pence').order('month', { ascending: false }).limit(1)
     : { data: null };
   const yearSoFar = ((yearRows ?? []) as { year_start: number; school_share_to_date_pence: number }[])[0];
-  const latest = statements[0];
   const leave = (leaveResult.data ?? [])[0] as { remaining_days: number } | undefined;
   const forms = (formsResult.data ?? []) as Row[];
   const documents = (docsResult.data ?? []) as DocRow[];
@@ -192,42 +191,8 @@ export default async function ApplicantHomePage({ searchParams }: PageProps<obje
           </table>
         </Panel>
       )}
-      {latest && (
-        <section className="sch" aria-label="Latest statement">
-          <div className="sch-latest">
-            <p>{latest.site} · latest statement</p>
-            <h2>{formatMonth(latest.month)}</h2>
-            <p>Issued {formatDate(latest.published_at)}{latest.version > 1 ? ` · revised (v${latest.version})` : ''}</p>
-          </div>
-          <dl className="sch-figures">
-            <div><dt>School’s share for the month</dt><dd>{formatPounds(latest.school_share_pence)}</dd></div>
-            {yearSoFar && <div><dt>School’s share so far in {yearLabel(Number(yearSoFar.year_start))}</dt><dd>{formatPounds(yearSoFar.school_share_to_date_pence)}</dd></div>}
-          </dl>
-          <div className="sch-actions">
-            <Link className="button danger" href={`/apply/statements/${latest.id}`}>Open {formatMonth(latest.month)}</Link>
-            <a className="button secondary" href={`/apply/statements/${latest.id}/download`} download>Download PDF</a>
-            <Link className="button secondary" href="/apply/statements/report">Report for governors</Link>
-          </div>
-        </section>
-      )}
-      {statements.length > 0 && (
-        <Panel title="All statements" description="Newest first. Open one to read it, or download it as a PDF.">
-          <table className="table">
-            <tbody>
-              {statements.map((st) => (
-                <tr key={st.id}>
-                  <td>
-                    <Link href={`/apply/statements/${st.id}`}>{st.site} · {formatMonth(st.month)}</Link>
-                    <small>Issued {formatDate(st.published_at)}{st.version > 1 ? ` · revised (v${st.version})` : ''}</small>
-                  </td>
-                  <td>School share <strong>{formatPounds(st.school_share_pence)}</strong></td>
-                  <td><a className="button secondary small" href={`/apply/statements/${st.id}/download`} download>PDF</a></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </Panel>
-      )}
+      <SchoolStatements statements={statements} yearSoFar={yearSoFar}
+        statementHref={(id) => `/apply/statements/${id}`} pdfHref={(id) => `/apply/statements/${id}/download`} reportHref="/apply/statements/report" />
       {(forms.length > 0 || (!leave && documents.length === 0 && statements.length === 0)) && (
         <Panel title={forms.length ? 'Your applications' : 'Nothing here yet'}>
           {forms.length === 0 ? (
