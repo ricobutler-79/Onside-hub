@@ -7,10 +7,13 @@ import type { SchoolNavItem } from '@/lib/school-nav';
 const short = (month: string) =>
   new Date(`${month.slice(0, 7)}-01T12:00:00Z`).toLocaleDateString('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' });
 
-export function SchoolNav({ items, current }: {
+export function SchoolNav({ items, current, overviewHref = '/apply', reportHref }: {
   items: SchoolNavItem[];
   /** 'overview', 'report', or the key of the statement being read. */
   current: string;
+  /** The hub's "View as the school" passes its own addresses; the school's portal uses the defaults. */
+  overviewHref?: string;
+  reportHref?: string;
 }) {
   if (items.length === 0) return null;
   const at = items.findIndex((i) => i.key === current);
@@ -24,8 +27,8 @@ export function SchoolNav({ items, current }: {
   return (
     <nav className="snav no-print" aria-label="Profit share">
       <div className="snav-main">
-        <Link href="/apply" aria-current={current === 'overview' ? 'page' : undefined}><LayoutGrid size={15} aria-hidden="true" /> Overview</Link>
-        <Link href={hasDrafts && !items.some((i) => !i.draft) ? '/apply/statements/report?preview=1' : '/apply/statements/report'}
+        <Link href={overviewHref} aria-current={current === 'overview' ? 'page' : undefined}><LayoutGrid size={15} aria-hidden="true" /> Overview</Link>
+        <Link href={reportHref ?? (hasDrafts && !items.some((i) => !i.draft) ? '/apply/statements/report?preview=1' : '/apply/statements/report')}
           aria-current={current === 'report' ? 'page' : undefined}><BarChart3 size={15} aria-hidden="true" /> Report for governors</Link>
         {here && (
           <span className="snav-step">
