@@ -414,6 +414,23 @@ details.inline-edit .form { padding: 16px; border: 1px solid var(--line); border
 .welcome-card h2 { font-family: var(--display); font-size: 26px; font-weight: 600; margin-bottom: 6px; }
 .welcome-card > p { color: var(--muted); margin-bottom: 18px; }
 .welcome-card .button { width: 100%; min-height: 48px; }
+.welcome-stack { display: grid; gap: 12px; width: min(420px, 100%); }
+.welcome-stack .welcome-card { width: 100%; }
+.welcome-card .field input { min-height: 48px; font-size: 16px; }
+.welcome-card .links { display: flex; justify-content: space-between; margin-top: 14px; font-size: 14px; }
+/* A second, clearly separate way in (HR from the staff page, staff from the HR page). */
+.door { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 14px 16px;
+  border: 1px solid var(--line); border-radius: 14px; background: var(--white); color: var(--ink); text-decoration: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease; }
+.door:hover { border-color: var(--charcoal); box-shadow: 0 6px 20px #22262f14; }
+.door-icon { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 10px; background: var(--charcoal); color: var(--white); }
+.door strong { display: block; font-size: 15px; }
+.door small { display: block; color: var(--muted); font-size: 13px; line-height: 1.4; }
+.door-go { display: inline-flex; align-items: center; gap: 4px; font-family: var(--display); font-size: 14px; font-weight: 600; white-space: nowrap; }
+/* HR sign-in: same welcome, charcoal card edge and a lock-room feel. */
+.welcome.is-hr .welcome-card { border-top-color: var(--charcoal); }
+.welcome-offers-below { display: none; }
+.gate-card .code-help { display: grid; gap: 6px; margin: 0 0 18px; padding: 12px 14px; list-style: none; border-radius: 12px; background: var(--canvas); font-size: 14px; }
 
 /* Candidate portal home: where you are, and the one next thing */
 .journey { margin-bottom: 16px; overflow: hidden; background: var(--white); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 6px 20px #22262f0d; }
@@ -2977,6 +2994,13 @@ path.rc-booked, rect.rc-booked { fill: #2a9d6f; }
   .welcome-steps { gap: 12px; }
   .welcome-form { align-items: flex-start; padding: 18px 12px 28px; }
   .welcome-card { padding: 22px; }
+  .welcome-stack { width: 100%; }
+  /* Staff sign-in on a phone: short branded header, the form, then what's inside. */
+  .welcome.is-signin .welcome-brand .welcome-steps { display: none; }
+  .welcome.is-signin .welcome-brand > p { margin-bottom: 0; }
+  .welcome-offers-below { display: block; margin-top: 6px; padding: 18px; border-radius: 14px; background: var(--charcoal); color: var(--white); }
+  .door { grid-template-columns: auto minmax(0, 1fr); }
+  .door-go { grid-column: 2; }
   .journey-next .button { width: 100%; }
   .summary-tiles.four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .filter-bar { padding: 10px 12px; }

@@ -8,6 +8,7 @@ import { backWith, fields, parseForm } from '@/lib/actions';
 import { safeNext } from '@/lib/safe-next';
 import { env } from '@/lib/env';
 import { CODE_EMAIL_COOKIE, sendTeamCode } from '@/lib/team-login';
+import { sendApplicantLink } from '@/lib/applicant-login';
 
 const signInSchema = z.object({
   email: fields.email,
@@ -31,19 +32,18 @@ export async function signIn(form: FormData) {
 }
 
 /**
- * Most of the team sign in with a one-time code sent to their email. The answer is the same
- * whether or not a code was sent, so the page never reveals who has an account or what role.
+ * Staff and candidates sign in from one email box. The answer is the same whether a code, a
+ * button or nothing was sent, so the page never reveals who has an account or what role.
  */
-export async function requestCode(form: FormData) {
+export async function requestSignIn(form: FormData) {
   const input = parseForm(z.object({ email: fields.email, next: z.string().optional() }), form);
   if (typeof input === 'string') backWith('/sign-in', 'error', 'Enter a valid email address.');
 
   const email = input.email.toLowerCase();
-  try {
-    await sendTeamCode(email);
-  } catch {
-    // Fall through to the same page.
-  }
+  // Team members with the staff role get a code; everyone else invited to the portal (staff
+  // and candidates) gets a sign-in button. Each function sends nothing to the other group, and
+  // owner, HR and recruiter addresses get neither.
+  await Promise.allSettled([sendTeamCode(email), sendApplicantLink(email)]);
   const jar = await cookies();
   jar.set(CODE_EMAIL_COOKIE, email, {
     httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax', path: '/sign-in', maxAge: 15 * 60,

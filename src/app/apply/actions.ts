@@ -10,21 +10,9 @@ import { z } from 'zod';
 import { requireApplicant } from '@/lib/auth';
 import { backWith, fields, friendlyError, parseForm } from '@/lib/actions';
 import { parseApplicationForm, submitProblems } from '@/lib/application-form';
-import { sendApplicantLink } from '@/lib/applicant-login';
 import { APPLICANT_FILE_KINDS } from '@/lib/applicant-files';
 import { cleanFileName, detectMimeType, MAX_UPLOAD_BYTES, sha256Hex } from '@/lib/files';
 import { createClient } from '@/lib/supabase/server';
-
-export async function requestApplicantLink(form: FormData) {
-  const input = parseForm(z.object({ email: fields.email }), form);
-  if (typeof input === 'string') backWith('/apply/sign-in', 'error', 'Enter a valid email address.');
-  try {
-    await sendApplicantLink(input.email.toLowerCase());
-  } catch {
-    // Fall through to the same message, so the page never reveals who has applied.
-  }
-  backWith('/apply/sign-in', 'notice', 'If that email has an application with us, a sign-in link is on its way.');
-}
 
 export async function signOutApplicant() {
   const supabase = await createClient();

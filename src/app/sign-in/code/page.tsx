@@ -14,9 +14,12 @@ export default async function SignInCodePage({ searchParams }: PageProps<object>
     <Gate>
       <h1>Check your email</h1>
       <p>
-        If that email signs in with a code, we’ve just sent one. It can take a minute, and it’s worth a look in junk.
-        HR and owners sign in with a password instead.
+        We’ve sent you a sign-in email. It can take a minute, and it’s worth a look in junk.
       </p>
+      <ul className="code-help">
+        <li><strong>Got a button?</strong> Tap it and you’re in. You can close this page.</li>
+        <li><strong>Got a 6-digit code?</strong> Type it in below.</li>
+      </ul>
       <Flash error={param(query.error)} />
       <form className="form" action={verifyCode}>
         <input type="hidden" name="next" value={next} />
@@ -36,8 +39,8 @@ export default async function SignInCodePage({ searchParams }: PageProps<object>
         </button>
       </form>
       <div className="links">
-        <Link href="/sign-in">Send a new code</Link>
-        <Link href="/sign-in?with=password">Use a password</Link>
+        <Link href="/sign-in">Send again</Link>
+        <Link href="/sign-in?with=password">HR sign-in</Link>
       </div>
     </Gate>
   );
