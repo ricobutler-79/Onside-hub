@@ -25,6 +25,13 @@ export default async function SchoolViewPage({ params }: PageProps<{ club: strin
       .eq('org_id', club.id).eq('site_id', site.id).order('month', { ascending: false }).limit(1),
     supabase.from('school_contacts').select('id', { count: 'exact', head: true }).eq('org_id', club.id).eq('site_id', site.id),
   ]);
+  // Months still being worked on, for the preview below. Shares come from profit_month_totals.
+  const { data: draftRows } = await supabase.from('profit_month_totals')
+    .select('id, month, status, school_share_pence, income_lines, cost_lines')
+    .eq('org_id', club.id).eq('site_id', site.id).neq('status', 'published').order('month', { ascending: false });
+  const drafts: SchoolStatementRow[] = ((draftRows ?? []) as { id: string; month: string; school_share_pence: number; income_lines: number; cost_lines: number }[])
+    .filter((m) => m.income_lines > 0)
+    .map((m) => ({ id: m.month.slice(0, 7), month: m.month, version: 1, school_share_pence: m.school_share_pence, published_at: '', site: site.name as string }));
   const statements = (rows ?? []) as SchoolStatementRow[];
   const yearSoFar = ((yearRows ?? []) as { year_start: number; school_share_to_date_pence: number }[])[0];
 
@@ -38,10 +45,16 @@ export default async function SchoolViewPage({ params }: PageProps<{ club: strin
         {' '}Links here open the hub’s copy of each statement.
       </p>
       {statements.length === 0 ? (
-        <p className="callout warn">Nothing is published for {site.name as string} yet, so the school would see an empty page. Publish a month and it appears here.</p>
+        <p className="callout warn">Nothing is published for {site.name as string} yet, so the school would see an empty page today.</p>
       ) : (
         <SchoolStatements statements={statements} yearSoFar={yearSoFar}
           statementHref={(id) => `${base}/statements/${id}`} pdfHref={(id) => `${base}/statements/${id}/download`} reportHref={`${base}/${site.id}/report`} />
+      )}
+      {drafts.length > 0 && (
+        <>
+          <h2 className="preview-rule">Preview: not published yet <small>Only you can see this. It is how these months will look to the school once they are published.</small></h2>
+          <SchoolStatements draft statements={drafts} statementHref={(month) => `${base}/${site.id}/school-view/${month}`} />
+        </>
       )}
     </HubShell>
   );

@@ -883,6 +883,8 @@ set local role authenticated;
 select tests.login(:applicant, 'aal1');
 select tests.equals($$ select count(*) from public.profit_statements $$, 2, 'the school sees its published statements');
 select tests.equals($$ select count(*) from public.profit_lines $$, 0, 'but not the working figures');
+select tests.fails($$ select public.profit_statement_preview((select id from public.profit_months limit 1)) $$, 'Month not found');
+select tests.fails($$ select public.profit_statement_preview(pm_oct) from ids $$, 'Month not found');
 select tests.equals($$ select count(*) from public.profit_share_report $$, 1, 'the report uses only the current version of each statement');
 select tests.equals($$ select school_share_to_date_pence from public.profit_share_report $$, 16998, 'and totals the school share for the year so far');
 select tests.equals($$ select count(*) from public.profit_share_report_costs where cost_pence is null $$, 0, 'cost categories come from the same statements');
