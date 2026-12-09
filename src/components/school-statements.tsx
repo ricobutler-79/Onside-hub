@@ -8,14 +8,17 @@ import { yearLabel } from '@/lib/report-charts';
 
 export type SchoolStatementRow = { id: string; month: string; version: number; school_share_pence: number; published_at: string; site: string };
 
-export function SchoolStatements({ statements, yearSoFar, statementHref, pdfHref, reportHref }: {
+export function SchoolStatements({ statements, yearSoFar, statementHref, pdfHref, reportHref, draft = false }: {
   /** Current, unwithdrawn published statements, newest first. */
   statements: SchoolStatementRow[];
   /** From profit_share_report: the year the newest statement falls in, and the share so far. */
   yearSoFar?: { year_start: number; school_share_to_date_pence: number };
   statementHref: (id: string) => string;
-  pdfHref: (id: string) => string;
-  reportHref: string;
+  /** Left out in a preview: there is no PDF or report until a month is published. */
+  pdfHref?: (id: string) => string;
+  reportHref?: string;
+  /** Finance's preview of months that are not published yet. */
+  draft?: boolean;
 }) {
   const latest = statements[0];
   return (
@@ -25,7 +28,7 @@ export function SchoolStatements({ statements, yearSoFar, statementHref, pdfHref
           <div className="sch-latest">
             <p>{latest.site} · latest statement</p>
             <h2>{formatMonth(latest.month)}</h2>
-            <p>Issued {formatDate(latest.published_at)}{latest.version > 1 ? ` · revised (v${latest.version})` : ''}</p>
+            <p>{draft ? 'Not published yet' : `Issued ${formatDate(latest.published_at)}${latest.version > 1 ? ` · revised (v${latest.version})` : ''}`}</p>
           </div>
           <dl className="sch-figures">
             <div><dt>School’s share for the month</dt><dd>{formatPounds(latest.school_share_pence)}</dd></div>
@@ -33,8 +36,8 @@ export function SchoolStatements({ statements, yearSoFar, statementHref, pdfHref
           </dl>
           <div className="sch-actions">
             <Link className="button danger" href={statementHref(latest.id)}>Open {formatMonth(latest.month)}</Link>
-            <a className="button secondary" href={pdfHref(latest.id)} download>Download PDF</a>
-            <Link className="button secondary" href={reportHref}>Report for governors</Link>
+            {pdfHref && <a className="button secondary" href={pdfHref(latest.id)} download>Download PDF</a>}
+            {reportHref && <Link className="button secondary" href={reportHref}>Report for governors</Link>}
           </div>
         </section>
       )}
@@ -46,10 +49,10 @@ export function SchoolStatements({ statements, yearSoFar, statementHref, pdfHref
                 <tr key={st.id}>
                   <td>
                     <Link href={statementHref(st.id)}>{st.site} · {formatMonth(st.month)}</Link>
-                    <small>Issued {formatDate(st.published_at)}{st.version > 1 ? ` · revised (v${st.version})` : ''}</small>
+                    <small>{draft ? 'Not published yet' : `Issued ${formatDate(st.published_at)}${st.version > 1 ? ` · revised (v${st.version})` : ''}`}</small>
                   </td>
                   <td>School share <strong>{formatPounds(st.school_share_pence)}</strong></td>
-                  <td><a className="button secondary small" href={pdfHref(st.id)} download>PDF</a></td>
+                  {pdfHref && <td><a className="button secondary small" href={pdfHref(st.id)} download>PDF</a></td>}
                 </tr>
               ))}
             </tbody>
