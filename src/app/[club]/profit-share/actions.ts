@@ -43,6 +43,7 @@ export async function saveAgreement(form: FormData) {
       loss_rule: z.enum(['zero_school_share', 'share_loss']),
       cost_visibility: z.enum(['category', 'itemised']),
       agreement_note: z.string().max(2000).optional(),
+      share_drafts: z.literal('on').optional(),
     }),
     form,
   );
@@ -58,6 +59,7 @@ export async function saveAgreement(form: FormData) {
       loss_rule: input.loss_rule,
       cost_visibility: input.cost_visibility,
       agreement_note: input.agreement_note ?? '',
+      share_drafts: input.share_drafts === 'on',
       updated_at: new Date().toISOString(),
     },
     { onConflict: 'site_id' },

@@ -45,6 +45,10 @@ export default async function ApplicantHomePage({ searchParams }: PageProps<obje
   const hasOnsideId = ((idResult.data ?? []) as unknown[]).length > 0;
   const upcomingShifts = shiftsResult.count ?? 0;
   const statements = (statementsResult.data ?? []) as StatementRow[];
+  // School contacts, when Onside has turned on draft review for their site: unpublished months to look over.
+  const { data: reviewRows } = await supabase.rpc('school_review_months');
+  const reviews: StatementRow[] = ((reviewRows ?? []) as { month_id: string; site: string; month: string; school_share_pence: number }[])
+    .map((r) => ({ id: r.month_id, month: r.month, version: 1, school_share_pence: Number(r.school_share_pence), published_at: '', site: r.site }));
   // School contacts: the year so far, worked out in the database from published statements only.
   const { data: yearRows } = statements.length
     ? await supabase.from('profit_share_report').select('year_start, school_share_to_date_pence').order('month', { ascending: false }).limit(1)
@@ -88,7 +92,7 @@ export default async function ApplicantHomePage({ searchParams }: PageProps<obje
 
   return (
     <ApplicantShell email={email}>
-      <PageHeading eyebrow="Onside portal" title={statements.length && !forms.length && !documents.length ? 'Your profit share statements' : 'Your applications and documents'}>
+      <PageHeading eyebrow="Onside portal" title={(statements.length || reviews.length) && !forms.length && !documents.length ? 'Your profit share statements' : 'Your applications and documents'}>
         {hasOnsideId && <Link className="button danger" href="/apply/id"><IdCard size={16} aria-hidden="true" /> Your Onside ID</Link>}
         {upcomingShifts > 0 && <Link className="button secondary" href="/apply/rota">Your shifts · {upcomingShifts} coming up</Link>}
         {leave && <Link className="button secondary" href="/apply/leave">Annual leave · {formatDays(leave.remaining_days)} left</Link>}
@@ -193,7 +197,14 @@ export default async function ApplicantHomePage({ searchParams }: PageProps<obje
       )}
       <SchoolStatements statements={statements} yearSoFar={yearSoFar}
         statementHref={(id) => `/apply/statements/${id}`} pdfHref={(id) => `/apply/statements/${id}/download`} reportHref="/apply/statements/report" />
-      {(forms.length > 0 || (!leave && documents.length === 0 && statements.length === 0)) && (
+      {reviews.length > 0 && (
+        <>
+          <h2 className="preview-rule">Drafts for review <small>Not confirmed. These months have not been published and their figures may change.</small></h2>
+          <SchoolStatements draft draftLabel="Draft for review, not confirmed" statements={reviews}
+            statementHref={(id) => `/apply/statements/draft/${id}`} reportHref="/apply/statements/report?preview=1" />
+        </>
+      )}
+      {(forms.length > 0 || (!leave && documents.length === 0 && statements.length === 0 && reviews.length === 0)) && (
         <Panel title={forms.length ? 'Your applications' : 'Nothing here yet'}>
           {forms.length === 0 ? (
             <p className="empty">

@@ -30,10 +30,10 @@ export default async function StatementPreviewPage({ params }: PageProps<{ club:
       <PageHeading eyebrow="Statement preview" title={`${snapshot.site} · ${formatMonth(month)}`}
         description="How this month’s statement will read once it is published." />
       <p className="callout warn">
-        <strong>Preview, not published.</strong> The school cannot see this. Figures follow the month as it stands now and will change if you edit it.
+        <strong>Draft, not published.</strong> The school sees this only if you have turned on draft review for the site. Figures follow the month as it stands now and will change if you edit it.
       </p>
       <section className="panel">
-        <ProfitStatement snapshot={snapshot} clubName={snapshot.club} version={1} publishedAt={new Date().toISOString()} amendmentReason={null} />
+        <ProfitStatement snapshot={snapshot} clubName={snapshot.club} version={1} publishedAt={new Date().toISOString()} amendmentReason={null} draft />
       </section>
     </HubShell>
   );

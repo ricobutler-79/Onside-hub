@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { HubShell } from '@/components/hub-shell';
 import { PrintButton } from '@/components/print-button';
-import { ProfitReport, pickReport, type ReportCost, type ReportRow } from '@/components/profit-report';
+import { ProfitReport, pickReport, type Attendance, type ReportCost, type ReportRow } from '@/components/profit-report';
 import { BackLink, PageHeading, param, type PageProps } from '@/components/ui';
 import { requireFinance } from '@/lib/auth';
 import { yearLabel } from '@/lib/report-charts';
@@ -19,28 +19,50 @@ export default async function SiteReportPage({ params, searchParams }: PageProps
 
   const base = `/${club.slug}/profit-share`;
   const { data } = await supabase.from('profit_share_report').select('*').eq('org_id', club.id).eq('site_id', site.id).order('month');
-  const { years, yearStart, rows } = pickReport((data ?? []) as ReportRow[], site.id as string, Number(param(query.year)) || undefined);
-  const { data: costData } = yearStart !== undefined
-    ? await supabase.from('profit_share_report_costs').select('category, cost_pence').eq('org_id', club.id).eq('site_id', site.id).eq('year_start', yearStart)
-    : { data: [] };
+  const published = (data ?? []) as ReportRow[];
+  // Finance can also look ahead: the same report with months that are not published yet.
+  const { data: ahead } = await supabase.rpc('profit_share_report_preview', { p_site: site.id });
+  const withDrafts = ((ahead ?? []) as (ReportRow & { is_preview: boolean; month: string })[])
+    .map((r) => ({ ...r, statement_id: r.statement_id ?? `preview:${r.month.slice(0, 7)}` }));
+  const hasDrafts = withDrafts.some((r) => r.is_preview);
+  const preview = hasDrafts && (param(query.preview) === '1' || published.length === 0);
+  const { years, yearStart, rows } = pickReport(preview ? withDrafts : published, site.id as string, Number(param(query.year)) || undefined);
+  const { data: costData } = yearStart === undefined ? { data: [] }
+    : preview
+      ? await supabase.rpc('profit_share_report_costs_preview', { p_site: site.id })
+      : await supabase.from('profit_share_report_costs').select('category, cost_pence').eq('org_id', club.id).eq('site_id', site.id).eq('year_start', yearStart);
+  const costs = ((costData ?? []) as (ReportCost & { year_start?: number })[]).filter((c) => c.year_start === undefined || Number(c.year_start) === yearStart);
+  // Attendance from Pulse: the school's version follows published months; the preview takes every week.
+  const { data: attendance } = yearStart === undefined ? { data: null }
+    : await supabase.rpc(preview ? 'governors_attendance_preview' : 'governors_attendance', { p_site: site.id, p_year: yearStart });
+  const here = `${base}/${site.id}/report`;
+  const statementHref = (id: string) => id.startsWith('preview:') ? `${base}/${site.id}/school-view/${id.slice(8)}` : `${base}/statements/${id}`;
 
   return (
     <HubShell club={club} role={role} email={email} finance={finance} operations={operations} section="profit-share">
       <BackLink href={`${base}/${site.id}`}>{site.name as string}</BackLink>
-      <PageHeading eyebrow="Profit share" title="Report for the school" description="Charts to go with the statements. Built from published statements only, so this is exactly what the school sees.">
+      <PageHeading eyebrow="Profit share" title="Report for governors" description="Charts for the school to share with its governors, to go with the statements.">
         {rows.length > 0 && <PrintButton label="Print or save as PDF" />}
       </PageHeading>
       {years.length > 1 && (
         <nav className="tabs no-print" aria-label="Choose a year">
           {years.map((y) => (
-            <Link key={y} className="tab" href={`${base}/${site.id}/report?year=${y}`} aria-current={y === yearStart ? 'page' : undefined}>{yearLabel(y)}</Link>
+            <Link key={y} className="tab" href={`${here}?year=${y}${preview ? '&preview=1' : ''}`} aria-current={y === yearStart ? 'page' : undefined}>{yearLabel(y)}</Link>
           ))}
         </nav>
       )}
+      {preview ? (
+        <p className="callout warn no-print">
+          <strong>Preview, not what the school sees yet.</strong> This includes months that are not published. The school’s report only uses published statements.
+          {published.length > 0 && <> <Link href={here}>Show the published report</Link></>}
+        </p>
+      ) : hasDrafts && (
+        <p className="callout no-print">This is exactly what the school sees. <Link href={`${here}?preview=1`}>Preview it with the months not yet published</Link></p>
+      )}
       {rows.length === 0 ? (
-        <p className="callout">Nothing is published for {site.name as string} yet. Publish a month’s statement and the report builds itself from it.</p>
+        <p className="callout">There is nothing to show for {site.name as string} yet. Enter a month’s income and costs and the report builds itself.</p>
       ) : (
-        <ProfitReport rows={rows} costs={(costData ?? []) as ReportCost[]} statementHref={(id) => `${base}/statements/${id}`} />
+        <ProfitReport rows={rows} costs={costs} statementHref={statementHref} preview={preview} attendance={attendance as Attendance | null} />
       )}
     </HubShell>
   );

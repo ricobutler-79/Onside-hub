@@ -60,7 +60,7 @@ export default async function ProfitSitePage({ params, searchParams }: PageProps
       <PageHeading eyebrow="Profit share" title={site.name}
         description={agreement ? `Agreement from ${formatMonth(agreement.starts_month)} · school share ${formatBps(rates[0]?.school_share_bps)}` : 'No agreement yet.'}>
         <Link className="button secondary" href={`${base}/${site.id}/weeks`}>Weekly sales</Link>
-        <Link className="button secondary" href={`${base}/${site.id}/report`}>Report for the school</Link>
+        <Link className="button secondary" href={`${base}/${site.id}/report`}>Report for governors</Link>
         <Link className="button secondary" href={`${base}/${site.id}/school-view`}>View as the school</Link>
         {agreement && (
           <form action={openMonth} className="month-jump">
@@ -249,6 +249,12 @@ export default async function ProfitSitePage({ params, searchParams }: PageProps
               <Field label="Agreed calculation (shown on statements)" hint="Optional, e.g. which costs are included">
                 <textarea name="agreement_note" maxLength={2000} defaultValue={agreement?.agreement_note} />
               </Field>
+            </div>
+            <div className="setup-form-wide">
+              <label className="checkbox">
+                <input type="checkbox" name="share_drafts" defaultChecked={agreement?.share_drafts ?? false} />
+                <span>Let the school review months before they are published. They are shown as drafts that are not confirmed.</span>
+              </label>
             </div>
             <button className="button accent setup-form-wide" type="submit">{agreement ? 'Save agreement' : 'Create agreement'}</button>
           </form>

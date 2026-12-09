@@ -73,9 +73,15 @@ Read README.md (structure, conventions) and SECURITY.md (model, rules) before ch
   out in the database. `src/lib/profit-weeks.ts` `yearStart` must match `public.profit_year_start`.
 - Profit share statements and payroll entries/handovers are written only by their database functions; don't
   add table write grants for them.
-- School contacts use the Onside portal (`requireApplicant()`) and must only ever see published statements.
+- School contacts use the Onside portal (`requireApplicant()`). They see published statements, and, only when the site's
+  agreement has `share_drafts` on (the owner's decision), unpublished months for review through `school_review_months()` and
+  `profit_statement_preview()`. Every screen showing one must say it is a draft that is not confirmed. Their row level
+  security is unchanged: no direct read of months, lines or agreements.
 - Profit share report (charts for governors): reads only `profit_share_report` / `profit_share_report_costs`, which use current,
   unwithdrawn published statements and work out year-to-date totals. Never chart working figures or total them in the app.
+  Its attendance section reads `governors_attendance()` (Pulse counts for weeks in published months; no names). Finance's
+  previews (`profit_statement_preview`, `profit_share_report_preview`, `governors_attendance_preview`) answer finance, and the
+  school only while `share_drafts` is on.
 - Never log or print personal data. Never commit `.env*` files.
 - OnsideID: "cleared" is `app.is_cleared()` and must match `app.start_check()` (the three checks; not the start training). The school check
   (`src/app/check/[club]`) goes only through `check_staff_id()`; never show a school more than it returns.

@@ -2238,6 +2238,12 @@ path.rc-income, rect.rc-income { fill: var(--rc-income); }
 path.rc-costs, rect.rc-costs { fill: var(--rc-costs); }
 path.rc-school, rect.rc-school { fill: var(--rc-school); }
 path.rc-onside, rect.rc-onside { fill: var(--rc-onside); }
+path.rc-booked, rect.rc-booked { fill: #2a9d6f; }
+.rc-part { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin-top: 8px; padding-top: 14px; border-top: 2px solid var(--charcoal); font-family: var(--display); font-weight: 600; font-size: 22px; }
+.rc-part small { color: var(--muted); font-family: Roboto, Arial, sans-serif; font-size: 13.5px; font-weight: 400; }
+.rc-tiles dd.is-text { font-size: 17px; line-height: 1.25; }
+.rc-quiet td, .rc-quiet th { padding-top: 6px; padding-bottom: 6px; font-size: 13.5px; }
+.rc-table.rc-quiet td:nth-child(2), .rc-table.rc-quiet th:nth-child(2) { text-align: left; }
 .rc-svg path:hover, .rc-split rect:hover { opacity: 0.82; }
 .rc-line { fill: none; stroke: var(--rc-school); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 .rc-wash { fill: var(--rc-school); opacity: 0.1; }
@@ -2521,6 +2527,7 @@ path.rc-onside, rect.rc-onside { fill: var(--rc-onside); }
 
 /* 12d. Profit share statement as a profit and loss account ---------------------------------- */
 .pl { padding: 22px 24px 24px; }
+.pl-draft { margin: 0 0 14px; padding: 9px 14px; border: 2px dashed var(--warn); border-radius: 8px; background: var(--warn-bg); color: var(--warn); font-size: 14px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .pl-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-bottom: 14px; border-bottom: 2px solid var(--charcoal); }
 .pl-head img { width: 132px; height: auto; }
 .pl-head > div { text-align: right; }

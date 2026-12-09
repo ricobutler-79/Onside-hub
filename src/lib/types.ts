@@ -384,6 +384,8 @@ export type ProfitAgreement = {
   loss_rule: 'zero_school_share' | 'share_loss';
   cost_visibility: 'category' | 'itemised';
   agreement_note: string;
+  /** The school's contacts may review unpublished months (clearly marked as drafts). */
+  share_drafts: boolean;
 };
 
 export type ProfitRate = { id: string; site_id: string; from_month: string; school_share_bps: number };

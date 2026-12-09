@@ -25,6 +25,8 @@ export default async function SchoolViewPage({ params }: PageProps<{ club: strin
       .eq('org_id', club.id).eq('site_id', site.id).order('month', { ascending: false }).limit(1),
     supabase.from('school_contacts').select('id', { count: 'exact', head: true }).eq('org_id', club.id).eq('site_id', site.id),
   ]);
+  const { data: agreement } = await supabase.from('profit_agreements').select('share_drafts').eq('org_id', club.id).eq('site_id', site.id).maybeSingle();
+  const shared = Boolean((agreement as { share_drafts: boolean } | null)?.share_drafts);
   // Months still being worked on, for the preview below. Shares come from profit_month_totals.
   const { data: draftRows } = await supabase.from('profit_month_totals')
     .select('id, month, status, school_share_pence, income_lines, cost_lines')
@@ -39,21 +41,27 @@ export default async function SchoolViewPage({ params }: PageProps<{ club: strin
     <HubShell club={club} role={role} email={email} finance={finance} operations={operations} section="profit-share">
       <BackLink href={`${base}/${site.id}`}>{site.name as string}</BackLink>
       <PageHeading eyebrow="Profit share" title="View as the school"
-        description={`What ${site.name as string}’s contacts see when they sign in. Drafts and withdrawn statements never appear.`} />
+        description={`What ${site.name as string}’s contacts see when they sign in. Withdrawn statements never appear.`} />
       <p className="callout">
         {contacts ? `${contacts} school ${contacts === 1 ? 'contact has' : 'contacts have'} access.` : 'No school contact has been added yet, so nobody at the school can sign in.'}
         {' '}Links here open the hub’s copy of each statement.
       </p>
       {statements.length === 0 ? (
-        <p className="callout warn">Nothing is published for {site.name as string} yet, so the school would see an empty page today.</p>
+        <p className="callout warn">Nothing is published for {site.name as string} yet, so the school would see {shared && drafts.length > 0 ? 'only the drafts below' : 'an empty page'} today.</p>
       ) : (
         <SchoolStatements statements={statements} yearSoFar={yearSoFar}
           statementHref={(id) => `${base}/statements/${id}`} pdfHref={(id) => `${base}/statements/${id}/download`} reportHref={`${base}/${site.id}/report`} />
       )}
       {drafts.length > 0 && (
         <>
-          <h2 className="preview-rule">Preview: not published yet <small>Only you can see this. It is how these months will look to the school once they are published.</small></h2>
-          <SchoolStatements draft statements={drafts} statementHref={(month) => `${base}/${site.id}/school-view/${month}`} />
+          <h2 className="preview-rule">
+            {shared ? 'Drafts for review' : 'Preview: not published yet'}
+            <small>{shared
+              ? 'The school can see these too, marked as drafts that are not confirmed. Turn this off in the agreement.'
+              : 'Only you can see this. To let the school review drafts, tick the box in the site’s agreement.'}</small>
+          </h2>
+          <SchoolStatements draft draftLabel={shared ? 'Draft for review, not confirmed' : 'Not published yet'} statements={drafts}
+            statementHref={(month) => `${base}/${site.id}/school-view/${month}`} />
         </>
       )}
     </HubShell>
