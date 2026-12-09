@@ -2292,6 +2292,17 @@ path.rc-booked, rect.rc-booked { fill: #2a9d6f; }
   .rc-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .rc-hero { justify-items: start; }
   .rc-hero strong { font-size: 32px; }
+  /* The figures table: each month becomes a small card, one labelled line per figure. */
+  .rc-figures thead { display: none; }
+  .rc-figures, .rc-figures tbody, .rc-figures tfoot, .rc-figures tr, .rc-figures td, .rc-figures th { display: block; }
+  .rc-figures tr { padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .rc-figures tbody tr:last-child { border-bottom: 0; }
+  .rc .rc-figures td, .rc .rc-figures th, .rc .rc-figures tfoot td, .rc .rc-figures tfoot th, .rc .rc-figures th:first-child, .rc .rc-figures td:first-child, .rc .rc-figures td:last-child, .rc .rc-figures th:last-child { padding: 2px 6px; border: 0; }
+  .rc-figures td:first-child, .rc-figures th:first-child, .rc-figures tfoot th:first-child { padding-bottom: 4px; font-family: var(--display); font-size: 16px; font-weight: 600; text-align: left; }
+  .rc-figures td[data-label] { display: flex; justify-content: space-between; gap: 12px; text-align: right; }
+  .rc-figures td[data-label]::before { content: attr(data-label); color: var(--muted); font-weight: 400; text-align: left; }
+  .rc-figures tfoot tr { margin-top: 2px; border-top: 2px solid var(--charcoal); border-bottom: 0; }
+  .rc-figures tfoot th, .rc-figures tfoot td { border-top: 0; }
 }
 @media print {
   .rc, .rc-head, .rc-key, .rc-svg, .rc-split { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
