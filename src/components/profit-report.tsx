@@ -15,6 +15,22 @@ export type ReportCost = { category: string; cost_pence: number };
 
 type Series = { name: string; cls: string; values: number[] };
 
+/** Places booked, from Pulse (governors_attendance). Counts only. */
+export type Attendance = {
+  week_count: number; bookings: number; places: number; booked_with_places: number;
+  weeks: { week_start: string; bookings: number }[];
+  clubs: { name: string; bookings: number; places: number }[];
+  days: { dow: number; bookings: number }[];
+  quietest: { name: string; dow: number; sessions: number; bookings: number; places: number }[];
+};
+const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
+const whole = (n: number) => new Intl.NumberFormat('en-GB').format(n);
+const shortCount = (n: number) => (Math.abs(n) >= 10000 ? `${Number((n / 1000).toFixed(1))}k` : whole(n));
+const weekTick = (week: string) => new Date(`${week}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+type Format = { tick: (n: number) => string; value: (n: number) => string };
+const MONEY: Format = { tick: shortPounds, value: (n) => formatPounds(n) };
+const COUNT: Format = { tick: shortCount, value: whole };
+
 const W = 640, H = 250, L = 50, R = 14, T = 18, B = 30;
 const plotW = W - L - R, plotH = H - T - B;
 
@@ -26,13 +42,13 @@ function column(x: number, w: number, y0: number, y1: number) {
     : `M${x},${y0}V${y1 - r}q0,${r} ${r},${r}H${x + w - r}q${r},0 ${r},${-r}V${y0}Z`;
 }
 
-function Frame({ ticks, y, children, label }: { ticks: number[]; y: (v: number) => number; children: React.ReactNode; label: string }) {
+function Frame({ ticks, y, children, label, format = MONEY }: { ticks: number[]; y: (v: number) => number; children: React.ReactNode; label: string; format?: Format }) {
   return (
     <svg className="rc-svg" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={label}>
       {ticks.map((t) => (
         <g key={t}>
           <line className={t === 0 ? 'rc-base' : 'rc-grid'} x1={L} x2={W - R} y1={y(t)} y2={y(t)} />
-          <text className="rc-tick" x={L - 8} y={y(t) + 4} textAnchor="end">{shortPounds(t)}</text>
+          <text className="rc-tick" x={L - 8} y={y(t) + 4} textAnchor="end">{format.tick(t)}</text>
         </g>
       ))}
       {children}
@@ -40,7 +56,11 @@ function Frame({ ticks, y, children, label }: { ticks: number[]; y: (v: number) 
   );
 }
 
-function Columns({ months, series, label, mark }: { months: string[]; series: Series[]; label: string; mark?: boolean }) {
+function Columns({ months, series, label, mark, format = MONEY, names }: {
+  months: string[]; series: Series[]; label: string; mark?: boolean; format?: Format;
+  /** Axis label and full name for each column, when the columns are not months. */
+  names?: { tick: string; full: string }[];
+}) {
   const { min, max, ticks } = axis(series.flatMap((s) => s.values));
   const y = (v: number) => T + (plotH * (max - v)) / (max - min);
   const band = plotW / months.length;
@@ -50,22 +70,22 @@ function Columns({ months, series, label, mark }: { months: string[]; series: Se
   const only = series.length === 1 ? series[0]!.values : [];
   const top = only.indexOf(Math.max(...only));
   return (
-    <Frame ticks={ticks} y={y} label={label}>
+    <Frame ticks={ticks} y={y} label={label} format={format}>
       {months.map((m, i) => {
         const x0 = L + band * i + (band - groupW) / 2;
         return (
           <g key={m}>
             {series.map((s, k) => (
               <path key={s.name} className={s.cls} d={column(x0 + k * (barW + 2), barW, y(0), y(s.values[i]!))}>
-                <title>{`${formatMonth(m)}: ${s.name} ${formatPounds(s.values[i])}`}</title>
+                <title>{`${names?.[i]?.full ?? formatMonth(m)}: ${s.name} ${format.value(s.values[i]!)}`}</title>
               </path>
             ))}
             {mark && (i === top || i === months.length - 1) && (
               <text className="rc-val" x={x0 + groupW / 2} y={only[i]! >= 0 ? y(only[i]!) - 6 : y(only[i]!) + 14} textAnchor="middle">
-                {formatPounds(only[i])}
+                {format.value(only[i]!)}
               </text>
             )}
-            <text className="rc-tick" x={L + band * i + band / 2} y={H - 9} textAnchor="middle">{monthTick(m)}</text>
+            <text className="rc-tick" x={L + band * i + band / 2} y={H - 9} textAnchor="middle">{names?.[i]?.tick ?? monthTick(m)}</text>
           </g>
         );
       })}
@@ -136,22 +156,22 @@ function Split({ parts }: { parts: { name: string; cls: string; pence: number }[
   );
 }
 
-function Ranked({ rows }: { rows: ReportCost[] }) {
+function Ranked({ rows, cls = 'rc-costs', format = MONEY, label = 'Costs by type, largest first' }: { rows: ReportCost[]; cls?: string; format?: Format; label?: string }) {
   const max = Math.max(...rows.map((r) => r.cost_pence), 1);
   const row = 30, labelW = 178, valueW = 92, width = 640;
   const short = (s: string) => (s.length > 26 ? `${s.slice(0, 25)}…` : s);
   return (
-    <svg className="rc-svg" viewBox={`0 0 ${width} ${rows.length * row + 4}`} role="img" aria-label="Costs by type, largest first">
+    <svg className="rc-svg" viewBox={`0 0 ${width} ${rows.length * row + 4}`} role="img" aria-label={label}>
       {rows.map((r, i) => {
         const w = Math.max(2, ((width - labelW - valueW) * Math.max(0, r.cost_pence)) / max);
         const y = i * row + 6;
         return (
           <g key={r.category}>
             <text className="rc-name" x={labelW - 10} y={y + 14} textAnchor="end">{short(r.category)}</text>
-            <path className="rc-costs" d={`M${labelW},${y}H${labelW + w - 4}q4,0 4,4V${y + 14}q0,4 -4,4H${labelW}Z`}>
-              <title>{`${r.category}: ${formatPounds(r.cost_pence)}`}</title>
+            <path className={cls} d={`M${labelW},${y}H${labelW + w - 4}q4,0 4,4V${y + 14}q0,4 -4,4H${labelW}Z`}>
+              <title>{`${r.category}: ${format.value(r.cost_pence)}`}</title>
             </path>
-            <text className="rc-val" x={labelW + w + 8} y={y + 14}>{formatPounds(r.cost_pence)}</text>
+            <text className="rc-val" x={labelW + w + 8} y={y + 14}>{format.value(r.cost_pence)}</text>
           </g>
         );
       })}
@@ -168,13 +188,15 @@ function Chart({ title, sub, children }: { title: string; sub: string; children:
   );
 }
 
-export function ProfitReport({ rows, costs, statementHref, preview = false }: {
+export function ProfitReport({ rows, costs, statementHref, preview = false, attendance }: {
   /** One site, one September-to-August year, oldest month first. */
   rows: ReportRow[];
   costs: ReportCost[];
   statementHref: (id: string) => string;
   /** Finance's preview: some months are not published yet. */
   preview?: boolean;
+  /** Places booked for the same year; left out when there are no weeks to show. */
+  attendance?: Attendance | null;
 }) {
   const last = rows.at(-1);
   if (!last) return null;
@@ -248,6 +270,8 @@ export function ProfitReport({ rows, costs, statementHref, preview = false }: {
         </div>
       </div>
 
+      {attendance && Number(attendance.week_count) > 0 && <AttendanceSection a={attendance} />}
+
       <figure className="rc-card">
         <figcaption><strong>The figures</strong><span>Taken from each month’s statement</span></figcaption>
         <div className="table-scroll">
@@ -274,6 +298,59 @@ export function ProfitReport({ rows, costs, statementHref, preview = false }: {
       </figure>
       <p className="rc-foot">{preview ? `Preview prepared by ${last.club}. It includes months that are not published yet, so figures may change.` : `Prepared by ${last.club} from published statements only. The monthly statements remain the formal record.`}</p>
     </article>
+  );
+}
+
+/** Fill as a whole percentage, for display beside counts that are shown in full. */
+const fill = (booked: number, places: number) => (places > 0 ? `${Math.round((100 * booked) / places)}%` : '—');
+
+function AttendanceSection({ a }: { a: Attendance }) {
+  const weeks = a.weeks.map((w) => w.week_start);
+  const top = a.clubs.filter((c) => Number(c.bookings) > 0).slice(0, 8);
+  const period = Number(a.week_count) === 1 ? `the week of ${weekTick(weeks[0]!)}` : `${a.week_count} weeks, ${weekTick(weeks[0]!)} to ${weekTick(weeks.at(-1)!)}`;
+  return (
+    <>
+      <h3 className="rc-part">Attendance <small>Places booked in {period}</small></h3>
+      <dl className="rc-tiles">
+        <div><dt>Places booked</dt><dd>{whole(Number(a.bookings))}</dd></div>
+        <div><dt>Places available</dt><dd>{whole(Number(a.places))}</dd></div>
+        <div><dt>Filled</dt><dd>{fill(Number(a.booked_with_places), Number(a.places))}</dd><small>of sessions with a set number of places</small></div>
+        <div><dt>Busiest club</dt><dd className="is-text">{top[0]?.name ?? '—'}</dd></div>
+      </dl>
+      <div className="rc-grid2">
+        {a.weeks.length > 1 && (
+          <Chart title="Places booked each week" sub="Every club and session added together">
+            <Columns months={weeks} format={COUNT} label="Places booked each week" mark
+              names={weeks.map((w) => ({ tick: weekTick(w), full: `Week of ${weekTick(w)}` }))}
+              series={[{ name: 'Places booked', cls: 'rc-booked', values: a.weeks.map((w) => Number(w.bookings)) }]} />
+          </Chart>
+        )}
+        <Chart title="Best attended clubs" sub="Places booked, most first">
+          <Ranked cls="rc-booked" format={COUNT} label="Clubs by places booked, most first"
+            rows={top.map((c) => ({ category: c.name, cost_pence: Number(c.bookings) }))} />
+        </Chart>
+        <Chart title="Places booked by day" sub="Which days of the week are busiest">
+          <Columns months={a.days.map((d) => String(d.dow))} format={COUNT} label="Places booked by day of the week" mark
+            names={a.days.map((d) => ({ tick: (DAYS[d.dow - 1] ?? '').slice(0, 3), full: DAYS[d.dow - 1] ?? '' }))}
+            series={[{ name: 'Places booked', cls: 'rc-booked', values: a.days.map((d) => Number(d.bookings)) }]} />
+        </Chart>
+        <figure className="rc-card">
+          <figcaption><strong>Quietest sessions</strong><span>Lowest share of places filled, by club and day</span></figcaption>
+          <table className="table rc-table rc-quiet">
+            <thead><tr><th>Club</th><th>Day</th><th>Booked</th><th>Places</th><th>Filled</th></tr></thead>
+            <tbody>
+              {a.quietest.map((q) => (
+                <tr key={`${q.name}${q.dow}`}>
+                  <td>{q.name}</td><td>{DAYS[q.dow - 1]}</td>
+                  <td>{whole(Number(q.bookings))}</td><td>{whole(Number(q.places))}</td>
+                  <td>{fill(Number(q.bookings), Number(q.places))}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </figure>
+      </div>
+    </>
   );
 }
 

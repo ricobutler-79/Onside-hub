@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { HubShell } from '@/components/hub-shell';
 import { PrintButton } from '@/components/print-button';
-import { ProfitReport, pickReport, type ReportCost, type ReportRow } from '@/components/profit-report';
+import { ProfitReport, pickReport, type Attendance, type ReportCost, type ReportRow } from '@/components/profit-report';
 import { BackLink, PageHeading, param, type PageProps } from '@/components/ui';
 import { requireFinance } from '@/lib/auth';
 import { yearLabel } from '@/lib/report-charts';
@@ -32,6 +32,9 @@ export default async function SiteReportPage({ params, searchParams }: PageProps
       ? await supabase.rpc('profit_share_report_costs_preview', { p_site: site.id })
       : await supabase.from('profit_share_report_costs').select('category, cost_pence').eq('org_id', club.id).eq('site_id', site.id).eq('year_start', yearStart);
   const costs = ((costData ?? []) as (ReportCost & { year_start?: number })[]).filter((c) => c.year_start === undefined || Number(c.year_start) === yearStart);
+  // Attendance from Pulse: the school's version follows published months; the preview takes every week.
+  const { data: attendance } = yearStart === undefined ? { data: null }
+    : await supabase.rpc(preview ? 'governors_attendance_preview' : 'governors_attendance', { p_site: site.id, p_year: yearStart });
   const here = `${base}/${site.id}/report`;
   const statementHref = (id: string) => id.startsWith('preview:') ? `${base}/${site.id}/school-view/${id.slice(8)}` : `${base}/statements/${id}`;
 
@@ -59,7 +62,7 @@ export default async function SiteReportPage({ params, searchParams }: PageProps
       {rows.length === 0 ? (
         <p className="callout">There is nothing to show for {site.name as string} yet. Enter a month’s income and costs and the report builds itself.</p>
       ) : (
-        <ProfitReport rows={rows} costs={costs} statementHref={statementHref} preview={preview} />
+        <ProfitReport rows={rows} costs={costs} statementHref={statementHref} preview={preview} attendance={attendance as Attendance | null} />
       )}
     </HubShell>
   );

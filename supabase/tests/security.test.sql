@@ -887,6 +887,9 @@ select tests.fails($$ select public.profit_statement_preview((select id from pub
 select tests.fails($$ select public.profit_statement_preview(pm_oct) from ids $$, 'Month not found');
 select tests.fails($$ select * from public.profit_share_report_preview((select brookhurst from ids)) $$, 'Site not found');
 select tests.fails($$ select * from public.profit_share_report_costs_preview((select brookhurst from ids)) $$, 'Site not found');
+select tests.fails($$ select public.governors_attendance_preview((select brookhurst from ids), 2026) $$, 'Site not found');
+select tests.equals($$ select count(*) where (public.governors_attendance((select brookhurst from ids), 2026)->>'week_count')::int >= 0 $$, 1,
+  'a school contact can read attendance for its own published months');
 select tests.equals($$ select count(*) from public.profit_share_report $$, 1, 'the report uses only the current version of each statement');
 select tests.equals($$ select school_share_to_date_pence from public.profit_share_report $$, 16998, 'and totals the school share for the year so far');
 select tests.equals($$ select count(*) from public.profit_share_report_costs where cost_pence is null $$, 0, 'cost categories come from the same statements');
@@ -904,6 +907,7 @@ select tests.equals($$ select count(*) from public.profit_share_report $$, 0, 'a
 select tests.login(:outsider);
 select tests.equals($$ select count(*) from public.profit_statements $$, 0, 'other clubs see no statements');
 select tests.equals($$ select count(*) from public.profit_share_report $$, 0, 'or any report');
+select tests.fails($$ select public.governors_attendance((select brookhurst from ids), 2026) $$, 'Site not found');
 
 -- ------------------------------------- profit share: weekly sales ----
 -- The year runs 1 September to 31 August; week 1 starts on the Monday on or before 1 September.

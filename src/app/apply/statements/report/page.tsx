@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { ApplicantShell } from '@/components/applicant-shell';
 import { PrintButton } from '@/components/print-button';
-import { ProfitReport, pickReport, type ReportCost, type ReportRow } from '@/components/profit-report';
+import { ProfitReport, pickReport, type Attendance, type ReportCost, type ReportRow } from '@/components/profit-report';
 import { BackLink, PageHeading, param, type PageProps } from '@/components/ui';
 import { requireApplicant } from '@/lib/auth';
 import { yearLabel } from '@/lib/report-charts';
@@ -17,6 +17,9 @@ export default async function SchoolReportPage({ searchParams }: PageProps<objec
   const { data: costData } = siteId && yearStart !== undefined
     ? await supabase.from('profit_share_report_costs').select('category, cost_pence').eq('site_id', siteId).eq('year_start', yearStart)
     : { data: [] };
+  const { data: attendance } = siteId && yearStart !== undefined
+    ? await supabase.rpc('governors_attendance', { p_site: siteId, p_year: yearStart })
+    : { data: null };
   const link = (site: string, year: number) => `/apply/statements/report?site=${site}&year=${year}`;
 
   return (
@@ -38,7 +41,7 @@ export default async function SchoolReportPage({ searchParams }: PageProps<objec
       {rows.length === 0 ? (
         <p className="callout">There are no published statements yet. The report appears here as soon as the first one is published.</p>
       ) : (
-        <ProfitReport rows={rows} costs={(costData ?? []) as ReportCost[]} statementHref={(id) => `/apply/statements/${id}`} />
+        <ProfitReport rows={rows} costs={(costData ?? []) as ReportCost[]} statementHref={(id) => `/apply/statements/${id}`} attendance={attendance as Attendance | null} />
       )}
     </ApplicantShell>
   );
