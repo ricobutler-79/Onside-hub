@@ -3,6 +3,7 @@ import { ApplicantShell } from '@/components/applicant-shell';
 import { SubmitButton } from '@/components/submit-button';
 import { BackLink, Field, Flash, PageHeading, Panel, param, type PageProps } from '@/components/ui';
 import { requireApplicant } from '@/lib/auth';
+import { env } from '@/lib/env';
 import { formatDate } from '@/lib/labels';
 import { confirmMyDetails } from '../actions';
 
@@ -61,7 +62,7 @@ export default async function MyDetailsPage({ searchParams }: PageProps<object>)
               <div><dt>Role</dt><dd>{r.job_title ?? '—'}</dd></div>
               <div><dt>Club</dt><dd>{r.club}</dd></div>
             </dl>
-            <p className="dc-locked"><Lock size={13} aria-hidden="true" /> Your name, email and role are set by HR. If one is wrong, tell your manager and we’ll put it right.</p>
+            <p className="dc-locked"><Lock size={13} aria-hidden="true" /> Your name, email and role are set by HR. If one is wrong, tell your manager and we’ll put it right. Your email is how you sign in, so we change it for you.</p>
           </fieldset>
 
           <fieldset className="af-section">
@@ -97,6 +98,16 @@ export default async function MyDetailsPage({ searchParams }: PageProps<object>)
           </section>
         </form>
       ))}
+
+      {records.length > 0 && (
+        <section className="dc-back">
+          <h2>Coming back later</h2>
+          <p>
+            Go to <strong>{env.siteUrl.replace(/^https?:\/\//, '')}/apply/sign-in</strong> and enter <strong>{email}</strong>. We’ll email you a sign-in button each
+            time, so there’s no password to remember. Your rota, annual leave, pay and Onside ID will be here too as we switch each one on.
+          </p>
+        </section>
+      )}
     </ApplicantShell>
   );
 }

@@ -3070,6 +3070,10 @@ path.rc-booked, rect.rc-booked { fill: #2a9d6f; }
 .dc-confirm .checkbox { font-size: 15px; font-weight: 500; }
 .dc-confirm .button { justify-self: end; min-height: 50px; padding: 10px 26px; font-size: 16px; }
 .dc-nudge .button { min-height: 48px; padding: 10px 22px; }
+.dc-back { margin-top: 14px; padding: 14px 18px; border-radius: 14px; background: var(--white); border: 1px solid var(--line); border-left: 4px solid var(--red); }
+.dc-back h2 { font-family: var(--display); font-weight: 600; font-size: 17px; }
+.dc-back p { margin-top: 4px; color: var(--muted); font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+.dc-back strong { color: var(--ink); }
 
 .jb-tiles.dc-tiles { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .jb-tile.dc-good strong { color: var(--good); }
