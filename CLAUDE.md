@@ -74,6 +74,8 @@ Read README.md (structure, conventions) and SECURITY.md (model, rules) before ch
 - Profit share statements and payroll entries/handovers are written only by their database functions; don't
   add table write grants for them.
 - School contacts use the Onside portal (`requireApplicant()`) and must only ever see published statements.
+- Profit share report (charts for governors): reads only `profit_share_report` / `profit_share_report_costs`, which use current,
+  unwithdrawn published statements and work out year-to-date totals. Never chart working figures or total them in the app.
 - Never log or print personal data. Never commit `.env*` files.
 - OnsideID: "cleared" is `app.is_cleared()` and must match `app.start_check()` (the three checks; not the start training). The school check
   (`src/app/check/[club]`) goes only through `check_staff_id()`; never show a school more than it returns.

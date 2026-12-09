@@ -881,6 +881,9 @@ set local role authenticated;
 select tests.login(:applicant, 'aal1');
 select tests.equals($$ select count(*) from public.profit_statements $$, 2, 'the school sees its published statements');
 select tests.equals($$ select count(*) from public.profit_lines $$, 0, 'but not the working figures');
+select tests.equals($$ select count(*) from public.profit_share_report $$, 1, 'the report uses only the current version of each statement');
+select tests.equals($$ select school_share_to_date_pence from public.profit_share_report $$, 16998, 'and totals the school share for the year so far');
+select tests.equals($$ select count(*) from public.profit_share_report_costs where cost_pence is null $$, 0, 'cost categories come from the same statements');
 select tests.equals($$ select count(*) from public.profit_months $$, 0, 'or the months');
 select tests.equals($$ select count(*) from public.profit_agreements $$, 0, 'or the agreement settings');
 
@@ -891,8 +894,10 @@ select tests.equals($$ select count(*) from public.profit_months where month = '
   'withdrawing the current statement reopens the month');
 select tests.login(:applicant, 'aal1');
 select tests.equals($$ select count(*) from public.profit_statements $$, 1, 'withdrawn statements disappear for the school');
+select tests.equals($$ select count(*) from public.profit_share_report $$, 0, 'and from the report: a superseded version never comes back');
 select tests.login(:outsider);
 select tests.equals($$ select count(*) from public.profit_statements $$, 0, 'other clubs see no statements');
+select tests.equals($$ select count(*) from public.profit_share_report $$, 0, 'or any report');
 
 -- ------------------------------------- profit share: weekly sales ----
 -- The year runs 1 September to 31 August; week 1 starts on the Monday on or before 1 September.

@@ -187,6 +187,9 @@ export default async function ApplicantHomePage({ searchParams }: PageProps<obje
       )}
       {statements.length > 0 && (
         <Panel title="Profit share statements" description="Published statements for your school. Open one to read it, or download it as a PDF.">
+          <p className="panel-body">
+            <Link className="button accent small" href="/apply/statements/report">Report for governors, with charts</Link>
+          </p>
           <table className="table">
             <tbody>
               {statements.map((st) => (
