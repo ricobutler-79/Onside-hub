@@ -21,3 +21,10 @@ test('policyState: signed beats sent, withdrawn or declined can be sent again', 
     { title: 'Code of Conduct', status: 'voided' }, { title: 'code of conduct', status: 'completed' },
   ]), 'signed');
 });
+
+test('policyState: a policy waiting for HR to countersign says so', () => {
+  assert.equal(policyState('Restrictive Covenant', true, [{ title: 'Restrictive Covenant', status: 'awaiting_employer' }]), 'countersign');
+  assert.equal(policyState('Restrictive Covenant', true, [
+    { title: 'Restrictive Covenant', status: 'awaiting_employer' }, { title: 'Restrictive Covenant', status: 'completed' },
+  ]), 'signed');
+});

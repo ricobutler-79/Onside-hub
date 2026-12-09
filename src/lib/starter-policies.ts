@@ -16,7 +16,7 @@ export function findPolicy<T extends { title: string; version: number }>(name: s
   return templates.filter((t) => plain(t.title) === plain(name)).sort((a, b) => b.version - a.version)[0];
 }
 
-export type PolicyState = 'missing' | 'ready' | 'sent' | 'signed';
+export type PolicyState = 'missing' | 'ready' | 'sent' | 'countersign' | 'signed';
 
 /** Where one policy stands for one person, from the requests already sent to them. */
 export function policyState(
@@ -26,6 +26,7 @@ export function policyState(
 ): PolicyState {
   const mine = requests.filter((r) => plain(r.title) === plain(name));
   if (mine.some((r) => r.status === 'completed')) return 'signed';
-  if (mine.some((r) => r.status === 'awaiting_employee' || r.status === 'awaiting_employer')) return 'sent';
+  if (mine.some((r) => r.status === 'awaiting_employer')) return 'countersign';   // the employee has signed; HR countersigns
+  if (mine.some((r) => r.status === 'awaiting_employee')) return 'sent';
   return hasTemplate ? 'ready' : 'missing';
 }

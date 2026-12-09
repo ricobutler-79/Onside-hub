@@ -107,10 +107,75 @@ Talking to us does not automatically waive a restriction. Any consent or agreed 
 
 If you would like to talk through any part of the agreement, please speak to a Director. You should understand the arrangements before signing and may seek independent advice.`;
 
-/** Every document HR can load in one go: the two contracts, the training agreement and two policies. */
+const restrictiveCovenant = `Employee: {{name}}
+
+Date: {{today}}
+
+This agreement is between the Company and the Employee named above and forms part of the Employee's contract of employment. It protects client relationships, team stability and the sustainability of the business. The accompanying guidance explains its purpose but does not replace or amend its terms.
+
+# Definitions
+
+Restricted Business means any coaching, sports or related activity carried on by the Company during the six months immediately before employment ends and in which the Employee was directly involved.
+
+Relevant Period means the six months immediately before employment ends.
+
+Restricted Client means a school, organisation or other client that was a client of the Company during the Relevant Period and with whom the Employee had material dealings in that period.
+
+Prospective Client means a school or organisation in active discussions with the Company about its services when employment ends and with whom the Employee had material dealings during the Relevant Period.
+
+# Client relationships
+
+For six months after employment ends, the Employee must not directly or indirectly provide, offer or seek to provide Restricted Business to a Restricted Client or Prospective Client.
+
+This clause does not restrict work for other schools or organisations that fall outside those definitions. Any separate restriction in this agreement must also be considered.
+
+# Confidential information
+
+During and after employment, the Employee must not use or disclose confidential information belonging to the Company or its clients, except to perform their role or where disclosure is permitted or required by law.
+
+This includes non-public client information, contacts, service requirements, prices, schedules and operational arrangements. The Employee must take reasonable care to protect this information and return Company materials when requested or when employment ends.
+
+Nothing in this agreement prevents a protected disclosure, reporting concerns to a regulator or the police, cooperating with a lawful investigation, exercising statutory rights or obtaining confidential legal advice.
+
+# Company materials and copyright
+
+Materials created or obtained in the course of employment that relate to Company business remain Company property, subject to applicable law. Written, digital and electronic materials must be returned when requested or when employment ends.
+
+# Protecting the team
+
+During employment and for six months after employment ends, the Employee must not encourage or attempt to encourage any other Company employee, coach or teacher with whom they had material contact to leave the Company.
+
+# Employment by clients
+
+For six months after employment ends, the Employee must not be employed or engaged by a Restricted Client. This restriction applies only to clients meeting the definition above, including its material-dealings requirement.
+
+# Non competition
+
+During employment and for three months after employment ends, the Employee must not work in a role that directly competes with the Restricted Business without the Company's written consent.
+
+After employment ends, the Employee must not represent themselves as associated with the Company in a way that could reasonably cause confusion or harm its reputation.
+
+# Intellectual property
+
+Intellectual property created or developed by the Employee in the course of employment that relates to Company business belongs to the Company, subject to applicable law. The Employee will provide reasonable assistance, at the Company's expense, to protect and use it where required.
+
+# Social media and online accounts
+
+Work-related content, contacts and materials created as part of the Employee's role on authorised work accounts remain Company property. Purely personal accounts that are not used for Company business are excluded. The Employee will reasonably assist with transferring access to work accounts when employment ends.
+
+# Fairness and severability
+
+Each restriction is intended to operate independently. If any provision is unenforceable, it may be severed only to the extent the law permits, without affecting the remaining provisions. This clause does not require a court to rewrite an unreasonable restriction.
+
+# Acceptance
+
+I have read and understood this agreement and the accompanying guidance, and I agree to be bound by it. The Company countersigns for itself.`;
+
+/** Every document HR can load in one go: the two contracts, the training agreement and three policies. */
 export const starterDocuments: StarterDocument[] = [
   ...starterContracts.map((t): StarterDocument => ({ ...t, kind: 'contract' })),
   { kind: 'contract', title: 'Training Agreement', requiresCountersign: true, body: trainingAgreement },
+  { kind: 'policy', title: 'Restrictive Covenant', requiresCountersign: true, body: restrictiveCovenant },
   { kind: 'policy', title: 'Restrictive Covenant Guidance', requiresCountersign: false, body: covenantGuidance },
   { kind: 'policy', title: 'Employee Handbook', requiresCountersign: false, body: handbookText },
 ];

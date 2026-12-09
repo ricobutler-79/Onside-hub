@@ -41,7 +41,7 @@ import type { ApplicantFile } from '@/lib/applicant-files';
 export const metadata = { title: 'Application' };
 
 const policyStateLabels: Record<PolicyState, string> = {
-  missing: 'Awaiting document', ready: 'Ready to send', sent: 'Waiting for signature', signed: 'Signed',
+  missing: 'Awaiting document', ready: 'Ready to send', sent: 'Waiting for signature', countersign: 'Needs HR countersignature', signed: 'Signed',
 };
 
 type Params = { club: string; applicationId: string };
