@@ -1,12 +1,13 @@
 import Link from 'next/link';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { HubShell } from '@/components/hub-shell';
+import { SchoolContacts } from '@/components/school-contacts';
 import { Flash, PageHeading, Panel, Pill, param, type PageProps } from '@/components/ui';
 import { requireFinance } from '@/lib/auth';
 import { formatMonth, formatPounds } from '@/lib/labels';
 import { MONTH, formatBps, lastMonth, moveMonth, statusPill } from '@/lib/profit-share';
-import type { ProfitMonthTotals, Site } from '@/lib/types';
-import { openMonth } from './actions';
+import type { ProfitMonthTotals, SchoolContact, Site } from '@/lib/types';
+import { addContact, openMonth, removeContact, sendContactLink } from './actions';
 
 export const metadata = { title: 'Profit share' };
 
@@ -17,11 +18,14 @@ export default async function ProfitSharePage({ params, searchParams }: PageProp
   const requested = param(query.month);
   const month = requested && MONTH.test(requested) ? requested : lastMonth();
 
-  const [sitesResult, agreementsResult, monthsResult] = await Promise.all([
+  const [sitesResult, agreementsResult, monthsResult, contactsResult] = await Promise.all([
     supabase.from('sites').select('id, name, kind, is_active').eq('org_id', club.id).order('name'),
     supabase.from('profit_agreements').select('site_id'),
     supabase.from('profit_month_totals').select('*').eq('org_id', club.id).eq('month', `${month}-01`),
+    supabase.from('school_contacts').select('id, site_id, name, email').eq('org_id', club.id).order('name'),
   ]);
+  const contacts = (contactsResult.data ?? []) as Pick<SchoolContact, 'id' | 'site_id' | 'name' | 'email'>[];
+  const contactsFor = (siteId: string) => contacts.filter((c) => c.site_id === siteId);
   const sites = (sitesResult.data ?? []) as Pick<Site, 'id' | 'name' | 'kind' | 'is_active'>[];
   const withAgreement = new Set((agreementsResult.data ?? []).map((a: { site_id: string }) => a.site_id));
   const months = new Map(((monthsResult.data ?? []) as ProfitMonthTotals[]).map((m) => [m.site_id, m]));
@@ -31,7 +35,10 @@ export default async function ProfitSharePage({ params, searchParams }: PageProp
   const started = partners.map((site) => months.get(site.id)).filter((m): m is ProfitMonthTotals => Boolean(m));
   const published = started.filter((m) => m.status === 'published').length;
   const notStarted = partners.length - started.length;
-  const tab = param(query.tab) === 'others' && others.length > 0 ? 'others' : 'partners';
+  const requestedTab = param(query.tab);
+  const tab = requestedTab === 'others' && others.length > 0 ? 'others' : requestedTab === 'contacts' ? 'contacts' : 'partners';
+  // Sites to list on the contacts tab: partner schools, plus any other site that already has a contact.
+  const contactSites = sites.filter((s) => withAgreement.has(s.id) || contactsFor(s.id).length > 0);
 
   return (
     <HubShell club={club} role={role} email={email} finance={finance} operations={operations} section="profit-share">
@@ -66,6 +73,9 @@ export default async function ProfitSharePage({ params, searchParams }: PageProp
             <Link className="tab" href={`?month=${month}`} aria-current={tab === 'partners' ? 'page' : undefined}>
               Partner schools <span className="tab-count">{partners.length}</span>
             </Link>
+            <Link className="tab" href={`?month=${month}&tab=contacts`} aria-current={tab === 'contacts' ? 'page' : undefined}>
+              School contacts <span className="tab-count">{contacts.length}</span>
+            </Link>
             {others.length > 0 && (
               <Link className="tab" href={`?month=${month}&tab=others`} aria-current={tab === 'others' ? 'page' : undefined}>
                 Sites without an agreement <span className="tab-count">{others.length}</span>
@@ -90,7 +100,12 @@ export default async function ProfitSharePage({ params, searchParams }: PageProp
                     <tr key={site.id}>
                       <td>
                         <Link href={`${base}/${site.id}`}>{site.name}</Link>
-                        <small><Link href={`${base}/${site.id}/school-view`}>View as the school</Link></small>
+                        <small>
+                          <Link href={`?month=${month}&tab=contacts#site-${site.id}`}>
+                            {contactsFor(site.id).length === 0 ? 'No school contacts yet' : contactsFor(site.id).map((c) => c.name).join(', ')}
+                          </Link>
+                          {' · '}<Link href={`${base}/${site.id}/school-view`}>View as the school</Link>
+                        </small>
                       </td>
                       <td>{m ? <Pill tone={statusPill[m.status].tone}>{statusPill[m.status].label}</Pill> : <span className="muted">Not started</span>}</td>
                       <td>{m ? formatPounds(m.income_pence) : '—'}</td>
@@ -113,6 +128,17 @@ export default async function ProfitSharePage({ params, searchParams }: PageProp
           </div>
         )}
       </Panel>
+      )}
+
+      {tab === 'contacts' && sites.length > 0 && (
+        <SchoolContacts
+          clubSlug={club.slug}
+          base={base}
+          sites={contactSites}
+          partners={partners}
+          contacts={contacts}
+          actions={{ add: addContact, remove: removeContact, send: sendContactLink }}
+        />
       )}
 
       {tab === 'others' && (

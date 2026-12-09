@@ -16,6 +16,9 @@ import { looksLikeWeekReport, readWeekReport, readWeeklySales, weekNumber } from
 const month = z.string().regex(MONTH, 'choose a month');
 const sitePath = (form: FormData, open?: 'rate' | 'standing' | 'contacts' | 'agreement') =>
   pathFrom(form, (club, id) => `/${club}/profit-share/${id('site_id')}${open ? `?open=${open}` : ''}`);
+/** Contacts are managed on a site's page, or from the School contacts tab on the profit share list. */
+const contactsBack = (form: FormData) =>
+  form.get('view') === 'list' ? pathFrom(form, (club) => `/${club}/profit-share?tab=contacts`) : sitePath(form, 'contacts');
 const monthPath = (form: FormData) => {
   const value = String(form.get('month') ?? '');
   return pathFrom(form, (club, id) => `/${club}/profit-share/${id('site_id')}/${MONTH.test(value) ? value : ''}`);
@@ -102,7 +105,7 @@ export async function deleteRate(form: FormData) {
 }
 
 export async function addContact(form: FormData) {
-  const back = sitePath(form, 'contacts');
+  const back = contactsBack(form);
   const input = parseForm(
     z.object({ club: fields.slug, site_id: fields.uuid, name: z.string().min(2).max(120), email: fields.email }),
     form,
@@ -148,7 +151,7 @@ export async function addContact(form: FormData) {
 }
 
 export async function removeContact(form: FormData) {
-  const back = sitePath(form, 'contacts');
+  const back = contactsBack(form);
   const input = parseForm(z.object({ club: fields.slug, site_id: fields.uuid, contact_id: fields.uuid }), form);
   if (typeof input === 'string') backWith(back, 'error', input);
   const { supabase, club } = await requireFinance(input.club);
@@ -159,7 +162,7 @@ export async function removeContact(form: FormData) {
 }
 
 export async function sendContactLink(form: FormData) {
-  const back = sitePath(form, 'contacts');
+  const back = contactsBack(form);
   const input = parseForm(z.object({ club: fields.slug, site_id: fields.uuid, contact_id: fields.uuid }), form);
   if (typeof input === 'string') backWith(back, 'error', input);
   const { supabase, club } = await requireFinance(input.club);
