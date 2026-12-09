@@ -82,6 +82,11 @@ Read README.md (structure, conventions) and SECURITY.md (model, rules) before ch
   Its attendance section reads `governors_attendance()` (Pulse counts for weeks in published months; no names). Finance's
   previews (`profit_statement_preview`, `profit_share_report_preview`, `governors_attendance_preview`) answer finance, and the
   school only while `share_drafts` is on.
+- Staff details check: staff read and confirm their own details only through `my_details()` and `confirm_my_details()`
+  (phone, date of birth, address, emergency contact; never name, email or HR-only fields). `person_details` stays HR only and
+  `detail_checks` is written only by those functions and `record_details_invites()` (HR). Invitations go through
+  `src/lib/staff-invite.ts`: team members are sent to the hub's own sign-in, never a link. Keep the portal page phone-first
+  (16px fields, no sticky bar over the form).
 - Never log or print personal data. Never commit `.env*` files.
 - OnsideID: "cleared" is `app.is_cleared()` and must match `app.start_check()` (the three checks; not the start training). The school check
   (`src/app/check/[club]`) goes only through `check_staff_id()`; never show a school more than it returns.

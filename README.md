@@ -69,6 +69,19 @@ HR sends contracts and policies from a person’s record; the person signs in th
 Code: `src/app/[club]/documents/`, `src/app/[club]/people/agreement-actions.ts`, `src/app/apply/sign/`,
 `supabase/migrations/*_contracts_signatures.sql`. Have contract wording checked by your employment adviser.
 
+## Staff details check
+
+HR: *People → Details check* (`/[club]/people/details-check`). Staff: the Onside portal (`/apply/details`).
+
+- **Invite (HR):** one press emails every current member of staff not yet invited an Onside-branded invitation with a
+  one-time button to their details page; another reminds those invited more than a day ago. Each person can also be
+  invited on their own. The page shows who has confirmed, who is waiting and who has no email address.
+- **Confirm (staff):** they see their name, email and role (set by HR) and check their mobile number, date of birth,
+  home address and emergency contact, correct anything wrong and confirm. Corrections apply straight away.
+
+Code: `src/app/[club]/people/details-check/`, `src/app/apply/details/`, `src/lib/staff-invite.ts`,
+`src/lib/details-check.ts`, `supabase/migrations/*_staff_details_check.sql`.
+
 ## Annual leave
 
 HR: *Annual leave* (`/[club]/leave`). Staff: the Onside portal (`/apply/leave`).

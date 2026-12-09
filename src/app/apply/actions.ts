@@ -227,3 +227,35 @@ export async function uploadApplicantFile(form: FormData) {
   revalidatePath('/apply');
   backWith(back, 'notice', 'Thank you, we’ve got it. We’ll let you know here if we need anything else.');
 }
+
+// ------------------------------------------------------------ your details --
+
+const detailsSchema = z.object({
+  person_id: fields.uuid,
+  phone: z.string().min(5, 'add your phone number').max(30),
+  date_of_birth: fields.date,
+  home_address: z.string().min(5, 'add your address').max(300),
+  emergency_contact: z.string().min(5, 'add an emergency contact').max(200),
+  correct: z.literal('on', 'tick the box to confirm your details are correct'),
+});
+
+/** Staff: save any corrections to their own details and confirm them. The database checks it is their own record. */
+export async function confirmMyDetails(form: FormData) {
+  const back = '/apply/details';
+  const input = parseForm(detailsSchema, form);
+  if (typeof input === 'string') backWith(back, 'error', input);
+
+  const { supabase } = await requireApplicant();
+  const { error } = await supabase.rpc('confirm_my_details', {
+    p_person: input.person_id,
+    p_phone: input.phone,
+    p_date_of_birth: input.date_of_birth,
+    p_home_address: input.home_address,
+    p_emergency_contact: input.emergency_contact,
+  });
+  if (error) backWith(back, 'error', friendlyError(error));
+
+  revalidatePath(back);
+  revalidatePath('/apply');
+  backWith(back, 'notice', 'Thank you. Your details are confirmed.');
+}

@@ -1319,6 +1319,7 @@ select tests.equals($$ select count(*) from public.central_record_exports $$, 0,
 -- Sign-in by emailed one-time code (staff role only)
 -- ---------------------------------------------------------------------------
 -- A session started by an emailed one-time code: aal1, with "otp" in the amr claim.
+reset role;
 create function tests.login_code(p_user uuid, p_age_seconds bigint default 0, p_method text default 'otp') returns void
 language plpgsql as $$
 begin
@@ -1399,7 +1400,9 @@ select tests.equals($$ select count(*) from ids, public.recruitment_journey(org_
   'the journey counts files without showing them');
 insert into public.applicant_nudges (org_id, application_id) select org_a, application from ids;
 select tests.equals($$ select count(*) from public.applicant_nudges where sent_by = auth.uid() $$, 1, 'recruiters can record a reminder');
-select tests.fails($$ delete from public.applicant_nudges $$, 'permission denied');
+-- No delete policy: row level security leaves a delete with nothing to remove.
+delete from public.applicant_nudges;
+select tests.equals($$ select count(*) from public.applicant_nudges where sent_by = auth.uid() $$, 1, 'a reminder can''t be deleted');
 
 select tests.login(:hr);
 select tests.fails($$ select public.review_applicant_file(id, 'returned') from public.documents where from_applicant and kind = 'identity' $$, 'Say what you need');
@@ -1431,8 +1434,10 @@ select tests.fails($$ update public.organisations set training_contact_email = '
 select tests.login(:recr);
 insert into public.training_requests (org_id, application_id, sent_to) select org_a, application, 'training@club-a.test' from ids;
 select tests.equals($$ select count(*) from public.training_requests where sent_by = auth.uid() $$, 1, 'recruiters can record a training request');
-select tests.fails($$ update public.training_requests set sent_to = 'other@club-a.test' $$, 'permission denied');
-select tests.fails($$ delete from public.training_requests $$, 'permission denied');
+-- No update or delete policy: row level security leaves both with nothing to change.
+update public.training_requests set sent_to = 'other@club-a.test';
+delete from public.training_requests;
+select tests.equals($$ select count(*) from public.training_requests where sent_to = 'training@club-a.test' $$, 1, 'a training request can''t be changed or deleted');
 select tests.login(:staff, 'aal1');
 select tests.equals($$ select count(*) from public.training_requests $$, 0, 'staff can''t see training requests');
 select tests.fails($$ insert into public.training_requests (org_id, application_id, sent_to) select org_a, application, 'x@club-a.test' from ids $$, 'row-level security');
@@ -1475,6 +1480,75 @@ set local role service_role;
 select set_config('request.jwt.claims', '{"role":"service_role"}', true);
 select tests.equals($$ select count(*) from ids where public.login_exists(' Alex@Applicant.test ') $$, 1, 'an invited applicant has a login');
 select tests.equals($$ select count(*) from ids where public.login_exists('nobody@nowhere.test') $$, 0, 'an unknown address has no login');
+reset role;
+
+-- ---------------------------------------------------------------------------
+-- Staff check their own details (detail_checks, my_details, confirm_my_details)
+-- ---------------------------------------------------------------------------
+reset role;
+insert into auth.users (id, email) values ('00000000-0000-0000-0000-000000000010', 'sky@staff.test');
+\set sky '''00000000-0000-0000-0000-000000000010''::uuid'
+set local role authenticated;
+select tests.login(:hr);
+insert into public.people (org_id, first_name, last_name, email, phone, status)
+  select org_a, 'Sky', 'Staff', 'sky@staff.test', '07000 000001', 'active' from ids;
+alter table ids add column sky uuid;
+update ids set sky = (select id from public.people where email = 'sky@staff.test');
+insert into public.person_details (person_id, org_id, home_address, contract_type) select sky, org_a, '1 Old Road', 'Hourly' from ids;
+reset role;
+set local role service_role;
+select public.link_person_login(sky, :sky) from ids;
+reset role;
+set local role authenticated;
+
+-- Only HR can record invitations, and only for their own club's staff.
+select tests.login(:recr);
+select tests.fails($$ select public.record_details_invites(org_a, array[sky]) from ids $$, 'Only an HR manager or owner');
+select tests.login(:outsider);
+select tests.fails($$ select public.record_details_invites(org_a, array[sky]) from ids $$, 'Only an HR manager or owner');
+select tests.login(:hr);
+select tests.equals($$ select public.record_details_invites(org_a, array[sky, alex]) from ids $$, 1, 'HR records an invitation for staff, not for applicants');
+select tests.equals($$ select public.record_details_invites(org_a, array[sky]) from ids $$, 1, 'HR can invite again');
+select tests.equals($$ select invites from public.detail_checks, ids where person_id = sky and invited_at is not null and confirmed_at is null $$, 2, 'each invitation is counted');
+-- Nobody writes the table directly, HR included.
+select tests.fails($$ update public.detail_checks set confirmed_at = now() $$, 'permission denied');
+select tests.fails($$ insert into public.detail_checks (person_id, org_id) select alex, org_a from ids $$, 'permission denied');
+select tests.fails($$ delete from public.detail_checks $$, 'permission denied');
+
+-- The member of staff: reads and confirms only their own details.
+select tests.login(:sky, 'aal1');
+select tests.equals($$ select count(*) from public.my_details() where first_name = 'Sky' and home_address = '1 Old Road' and confirmed_at is null $$, 1, 'staff see their own details');
+select tests.equals($$ select count(*) from public.person_details $$, 0, 'staff still can''t read person_details directly');
+select tests.equals($$ select count(*) from public.detail_checks $$, 1, 'staff see only their own details check');
+select tests.fails($$ update public.detail_checks set confirmed_at = now() $$, 'permission denied');
+select tests.fails($$ select public.confirm_my_details(person, '07000 000009', '2000-01-01', '9 Other Road', 'Someone') from ids $$, 'only confirm your own');
+select tests.fails($$ select public.confirm_my_details(sky, '07000 000002', '2000-01-01', '  ', 'Mum, 07000 000003') from ids $$, 'Please fill in');
+select tests.fails($$ select public.confirm_my_details(sky, '07000 000002', '2030-01-01', '2 New Road', 'Mum, 07000 000003') from ids $$, 'date of birth');
+select public.confirm_my_details(sky, ' 07000 000002 ', '2004-05-06', '2 New Road, Warwick', 'Mum, 07000 000003') from ids;
+select tests.equals($$ select count(*) from public.my_details() where phone = '07000 000002' and date_of_birth = '2004-05-06'
+  and home_address = '2 New Road, Warwick' and emergency_contact = 'Mum, 07000 000003' and confirmed_at is not null $$, 1, 'staff can correct and confirm their details');
+update public.people set first_name = 'Other', email = 'other@staff.test' where id = (select sky from ids);
+select tests.equals($$ select count(*) from public.my_details() where first_name = 'Sky' and email = 'sky@staff.test' $$, 1, 'staff can''t change their name or email');
+
+select tests.login(:hr);
+select tests.equals($$ select count(*) from public.person_details d, ids where d.person_id = sky and d.contract_type = 'Hourly' and d.home_address = '2 New Road, Warwick' $$, 1,
+  'HR sees the correction, and HR-only fields are left alone');
+select tests.equals($$ select count(*) from public.detail_checks c, ids where c.person_id = sky and c.confirmed_at is not null and c.invites = 2 $$, 1, 'HR sees who has confirmed');
+select tests.equals($$ select count(*) from public.my_details() $$, 0, 'my_details is only ever your own');
+
+-- Applicants and other clubs get nothing.
+select tests.login(:applicant, 'aal1');
+select tests.equals($$ select count(*) from public.my_details() $$, 0, 'applicants have no staff details to confirm');
+select tests.fails($$ select public.confirm_my_details(alex, '07000 000004', '2000-01-01', '3 Road', 'Dad') from ids $$, 'only confirm your own');
+select tests.equals($$ select count(*) from public.detail_checks $$, 0, 'applicants can''t see anyone''s details check');
+select tests.login(:outsider);
+select tests.equals($$ select count(*) from public.detail_checks $$, 0, 'other clubs can''t see details checks');
+-- Someone who has left can no longer read or confirm.
+select tests.login(:hr);
+update public.people set status = 'left' where id = (select sky from ids);
+select tests.login(:sky, 'aal1');
+select tests.equals($$ select count(*) from public.my_details() $$, 0, 'leavers have no details to confirm');
+select tests.fails($$ select public.confirm_my_details(sky, '07000 000002', '2004-05-06', '2 New Road', 'Mum') from ids $$, 'only confirm your own');
 reset role;
 
 -- ---------------------------------------------------------------------------

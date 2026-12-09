@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { ChevronRight, IdCard, Plus, Search } from 'lucide-react';
+import { ChevronRight, IdCard, MailCheck, Plus, Search } from 'lucide-react';
 import { HubShell } from '@/components/hub-shell';
 import { Flash, PageHeading, param, type PageProps } from '@/components/ui';
 import { ADMIN_ROLES, isHr, requireMember } from '@/lib/auth';
@@ -69,6 +69,12 @@ export default async function PeoplePage({ params, searchParams }: PageProps<{ c
   return (
     <HubShell club={club} role={role} email={email} finance={finance} operations={operations} section="people">
       <PageHeading eyebrow="Your team" title="People" description="Staff and applicants, with their passport at a glance.">
+        {isHr(role) && (
+          <Link className="button secondary" href={`/${club.slug}/people/details-check`}>
+            <MailCheck size={16} aria-hidden="true" />
+            Details check
+          </Link>
+        )}
         {isHr(role) && (
           <Link className="button secondary" href={`/${club.slug}/people/school-checks`}>
             <IdCard size={16} aria-hidden="true" />

@@ -10,6 +10,9 @@ import { env } from '@/lib/env';
  *    Vault and recording Zinc's results through apply_zinc_update();
  *  - applicant sign-in (src/lib/applicant-login.ts): finding or creating an
  *    applicant's login and linking it to their person record;
+ *  - staff invitations to check their details (src/lib/staff-invite.ts): the same
+ *    find-or-create and link, for current staff, after requireMember() has proved the
+ *    caller is an HR manager or owner;
  *  - team code sign-in (src/lib/team-login.ts): asking team_sign_in_method() whether an
  *    email may be sent a one-time code (staff role only), before anyone is signed in;
  *  - the daily recruitment update (src/app/api/cron/recruitment-digest): reading
