@@ -134,6 +134,42 @@ export async function sendApplicantReminder(
   return sendApplicantLink(email);
 }
 
+/**
+ * First contact with a school contact: an Onside-branded invitation to see their site's profit
+ * share statements, with a one-time button into the portal. Falls back to the standard sign-in
+ * link if branded email isn't set up or can't be sent. Team members are never sent a link.
+ */
+export async function sendSchoolInvite(
+  email: string,
+  details: { name: string; clubName: string; siteName: string },
+): Promise<'sent' | 'team-member'> {
+  const admin = createAdminClient();
+  const { data: isTeam, error } = await admin.rpc('is_team_email', { p_email: email });
+  if (error) throw new Error('Could not check the email address');
+  if (isTeam) return 'team-member';
+
+  if (process.env.RESEND_API_KEY && process.env.EMAIL_FROM) {
+    const { data: link } = await admin.auth.admin.generateLink({ type: 'magiclink', email });
+    const token = link?.properties?.hashed_token;
+    if (token) {
+      const sent = await sendEmail({
+        to: email,
+        subject: `Your ${details.siteName} profit share statements`,
+        html: brandedEmail({
+          heading: `Hello ${details.name}`,
+          paragraphs: [
+            `${details.clubName} has given you access to the profit share statements for ${details.siteName} in the Onside portal. You can see each month once it has been published.`,
+          ],
+          button: { label: 'Open the Onside portal', url: `${env.siteUrl}/auth/confirm?token_hash=${encodeURIComponent(token)}&type=email` },
+          footnote: `This button works once and expires in one hour. Next time, go to ${env.siteUrl}/apply/sign-in and enter this email address for a new link. If this email is in your junk folder, please mark it as not junk. If you weren’t expecting it, you can ignore it.`,
+        }),
+      });
+      if (sent) return 'sent';
+    }
+  }
+  return sendApplicantLink(email);
+}
+
 /** Find or create the applicant's login and link it to their person record. */
 export async function linkApplicantLogin(personId: string, email: string): Promise<void> {
   const admin = createAdminClient();

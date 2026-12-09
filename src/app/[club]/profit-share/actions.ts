@@ -9,7 +9,7 @@ import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import { requireFinance } from '@/lib/auth';
 import { backWith, fields, friendlyError, parseForm, pathFrom } from '@/lib/actions';
-import { linkSchoolLogin, sendApplicantLink } from '@/lib/applicant-login';
+import { linkSchoolLogin, sendApplicantLink, sendSchoolInvite } from '@/lib/applicant-login';
 import { MONTH, parsePounds, percentToBps } from '@/lib/profit-share';
 import { looksLikeWeekReport, readWeekReport, readWeeklySales, weekNumber } from '@/lib/profit-weeks';
 
@@ -127,8 +127,24 @@ export async function addContact(form: FormData) {
     await supabase.from('school_contacts').delete().eq('id', data.id);
     backWith(back, 'error', 'That email belongs to a team member. School contacts need their own email address.');
   }
+  // Invite them straight away, so nobody has to remember a separate "Send sign-in link" step.
+  const { data: site } = await supabase.from('sites').select('name').eq('id', input.site_id).eq('org_id', club.id).maybeSingle();
+  let emailed = false;
+  try {
+    emailed = (await sendSchoolInvite(email, {
+      name: input.name, clubName: club.name, siteName: (site?.name as string | undefined) ?? 'your school',
+    })) === 'sent';
+  } catch {
+    emailed = false;
+  }
   revalidatePath(back.replace(/\?.*$/, ''));
-  backWith(back, 'notice', `${input.name} can now sign in to the Onside portal at /apply with ${email}.`);
+  backWith(
+    back,
+    emailed ? 'notice' : 'error',
+    emailed
+      ? `${input.name} has been emailed an invitation to ${email}. If it doesn’t arrive, ask them to check junk, or press “Send link” beside their name.`
+      : `${input.name} was added, but the invitation email couldn’t be sent. Press “Send link” beside their name.`,
+  );
 }
 
 export async function removeContact(form: FormData) {
