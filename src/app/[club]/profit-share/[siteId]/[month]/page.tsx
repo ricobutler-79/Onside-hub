@@ -202,7 +202,13 @@ export default async function ProfitMonthPage({ params, searchParams }: PageProp
                 </form>
               )}
             </header>
-            {lineList(costs, 'cost')}
+            {lineList(costs.filter((l) => !l.standing_id), 'cost')}
+            {costs.some((l) => l.standing_id) && (
+              <>
+                <h3 className="ps-sub">Fixed costs <small>added by the hub every month, on the same basis</small></h3>
+                {lineList(costs.filter((l) => l.standing_id), 'cost')}
+              </>
+            )}
             {draft && (
               <form className="ps-add is-cost" action={addLine}>
                 {hidden}

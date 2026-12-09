@@ -40,7 +40,7 @@ export function profitStatementPdf(file: StatementFile): Buffer {
     pdf.addPage();
     pdf.text(`${snapshot.site} · ${month}`, M, 44, { font: 'display', size: 11 });
     pdf.text(TITLE, M + W, 44, { size: 8, color: C.muted, align: 'right' });
-    pdf.line(M, 52, M + W, 52, C.red, 1.5);
+    pdf.line(M, 52, M + W, 52, C.charcoal, 1.2);
     y = 70;
   };
   const room = (height: number) => { if (y + height > BOTTOM) continued(); };
@@ -50,7 +50,7 @@ export function profitStatementPdf(file: StatementFile): Buffer {
   pdf.logo(M, 34, 40);
   pdf.text(TITLE, M + W, 52, { font: 'display', size: 19, align: 'right' });
   pdf.text(`Profit and loss · ${month}`, M + W, 68, { size: 11, color: C.muted, align: 'right' });
-  pdf.line(M, 86, M + W, 86, C.red, 2.5);
+  pdf.line(M, 86, M + W, 86, C.charcoal, 1.6);
 
   const meta: [string, string][] = [
     ['Prepared for', snapshot.site], ['From', snapshot.club], ['Month', month],
@@ -80,7 +80,7 @@ export function profitStatementPdf(file: StatementFile): Buffer {
   // Headline figures.
   const boxes: { label: string; value: string; bar: string; fill?: string; color?: string; small?: string }[] = [
     { label: incomeBasisLabels[terms.income_basis], value: formatPounds(pl.incomePence), bar: C.good },
-    { label: 'Costs', value: formatPounds(pl.costPence), bar: C.red },
+    { label: 'Costs', value: formatPounds(pl.costPence), bar: C.charcoal },
     { label: pl.profitPence < 0 ? 'Loss' : 'Profit', value: formatPounds(pl.profitPence), bar: C.charcoal, fill: C.canvas, color: pl.profitPence < 0 ? C.bad : C.ink },
     { label: `School share at ${pl.rate}`, value: formatPounds(pl.schoolSharePence), bar: C.purple, fill: C.charcoal, color: C.white },
   ];
@@ -138,13 +138,22 @@ export function profitStatementPdf(file: StatementFile): Buffer {
   total('Total income', pl.incomePence);
   y += 12;
 
-  section(pl.taxPence == null ? 'Less costs' : 'Less costs before tax');
-  if (pl.costs.length === 0) row('No costs included', 0, { muted: true });
-  for (const group of pl.costs) {
-    if (!pl.itemised) { row(group.category, group.pence); continue; }
-    row(group.category, group.pence, { note: `${group.items.length} item${group.items.length === 1 ? '' : 's'}` });
-    for (const item of group.items) row(item.description, item.pence, { indent: 12, muted: true, note: item.date ? formatDate(item.date) : undefined });
-  }
+  const parts = [
+    { title: pl.fixed.length ? 'Less running costs' : pl.taxPence == null ? 'Less costs' : 'Less costs before tax', groups: pl.running, subtotal: pl.runningPence, label: 'Running costs' },
+    { title: 'Less fixed costs', groups: pl.fixed, subtotal: pl.fixedPence, label: 'Fixed costs' },
+  ];
+  parts.forEach((part, index) => {
+    if (index > 0 && part.groups.length === 0) return;
+    if (index > 0) y += 8;
+    section(part.title);
+    if (part.groups.length === 0) row('No costs included', 0, { muted: true });
+    for (const group of part.groups) {
+      if (!pl.itemised) { row(group.category, group.pence); continue; }
+      row(group.category, group.pence, { note: `${group.items.length} item${group.items.length === 1 ? '' : 's'}` });
+      for (const item of group.items) row(item.description, item.pence, { indent: 12, muted: true, note: item.date ? formatDate(item.date) : undefined });
+    }
+    if (part.subtotal != null) row(part.label, part.subtotal, { muted: true });
+  });
   total(pl.taxPence == null ? 'Total costs' : 'Total costs before tax', pl.costsBeforeTaxPence ?? pl.costPence);
   y += 12;
 

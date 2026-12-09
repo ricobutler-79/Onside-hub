@@ -835,6 +835,8 @@ select tests.equals($$ select count(*) from public.profit_month_totals $$, 0, 'n
 select tests.login(:hr);
 select public.publish_profit_month(pm_nov) from ids;
 select tests.equals($$ select school_share_pence from public.profit_statements $$, 16665, 'statement records the share');
+select tests.equals($$ select count(*) from public.profit_statements s, jsonb_array_elements(s.snapshot->'costs') c where not (c ? 'standing') $$, 0,
+  'every cost in a statement says whether it is a fixed (standing) cost');
 select tests.equals($$ select jsonb_array_length(snapshot -> 'costs') from public.profit_statements $$, 2,
   'costs are grouped by category unless itemised');
 select tests.fails($$ update public.profit_statements set school_share_pence = 1 $$, 'permission denied');

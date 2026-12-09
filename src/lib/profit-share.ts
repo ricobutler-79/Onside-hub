@@ -96,7 +96,8 @@ export type StatementSnapshot = {
     agreement_note: string;
   };
   income: { date: string | null; description: string; amount_pence: number }[];
-  costs: { date?: string | null; category: string; description: string; amount_pence: number }[];
+  /** `standing` (statements published from December 2026): a fixed cost the hub adds every month. */
+  costs: { date?: string | null; category: string; description: string; amount_pence: number; standing?: boolean }[];
   totals: {
     income_pence: number;
     cost_pence: number;
