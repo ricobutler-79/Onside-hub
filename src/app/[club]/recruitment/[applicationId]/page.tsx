@@ -32,7 +32,7 @@ import {
 } from '../actions';
 import { ApplicationFormPanel, type ApplicationFormRow } from './application-form-panel';
 import { ApplicantFilesPanel } from './applicant-files-panel';
-import { requestTraining } from '../applicant-actions';
+import { deleteCandidate, requestTraining } from '../applicant-actions';
 import { sendStarterPolicies } from '../../people/agreement-actions';
 import { SubmitButton } from '@/components/submit-button';
 import { STARTER_POLICIES, findPolicy, policyState, type PolicyState } from '@/lib/starter-policies';
@@ -531,6 +531,26 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
               <p className="small muted">“Hired” is set automatically when a start is approved.</p>
             </form>
           </Panel>
+
+          {role === 'owner' && (
+            <Panel title="Delete candidate" description="Owner only. This cannot be undone.">
+              <details className="inline-edit panel-body">
+                <summary>Delete {application.people.first_name} {application.people.last_name}</summary>
+                <form className="form" action={deleteCandidate}>
+                  {hidden}
+                  <input type="hidden" name="person_id" value={application.people.id} />
+                  <p className="small muted">
+                    This removes their application, form, checks, references, signed documents and uploaded files for good.
+                    Use it for someone who withdrew or should not be held on record. Anyone who has started work cannot be deleted here.
+                  </p>
+                  <label className="checkbox">
+                    <input type="checkbox" name="confirm" required /><span>I understand this cannot be undone</span>
+                  </label>
+                  <SubmitButton className="button danger small" pendingText="Deleting…">Delete candidate</SubmitButton>
+                </form>
+              </details>
+            </Panel>
+          )}
 
           {hr && (
             <Panel

@@ -227,3 +227,36 @@ export async function requestTraining(form: FormData) {
   if (outcome.result === 'no-candidate-email') backWith(back, 'error', 'This applicant has no email address on their record, so there is nothing to send.');
   backWith(back, 'error', 'The email couldn’t be sent. Check the hub’s email settings and try again.');
 }
+
+/** Owner only: remove a candidate and everything held about them. The database refuses anyone else. */
+export async function deleteCandidate(form: FormData) {
+  const back = applicationPath(form);
+  const input = parseForm(
+    z.object({ club: fields.slug, application_id: fields.uuid, person_id: fields.uuid, confirm: z.literal('on') }),
+    form,
+  );
+  if (typeof input === 'string') backWith(back, 'error', 'Tick the box to confirm the deletion.');
+
+  const { supabase, club, role } = await requireMember(input.club, ADMIN_ROLES);
+  if (role !== 'owner') backWith(back, 'error', 'Only an owner can delete a candidate.');
+
+  // The person must belong to this club and to this application: never trust the ids alone.
+  const { data: application } = await supabase
+    .from('applications')
+    .select('id')
+    .eq('id', input.application_id)
+    .eq('person_id', input.person_id)
+    .eq('org_id', club.id)
+    .maybeSingle();
+  if (!application) backWith(back, 'error', 'Candidate not found.');
+
+  const { data: paths, error } = await supabase.rpc('delete_candidate', { p_person: input.person_id });
+  if (error) backWith(back, 'error', error.code === '22023' ? error.message : friendlyError(error));
+
+  // Their uploaded files go too. The records are already gone, so a failure here only leaves files to tidy.
+  const files = (paths ?? []) as string[];
+  if (files.length > 0) await supabase.storage.from('people-documents').remove(files);
+
+  revalidatePath(`/${club.slug}/recruitment`);
+  backWith(`/${club.slug}/recruitment`, 'notice', 'Candidate deleted, with their records and files.');
+}
