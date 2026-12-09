@@ -288,22 +288,22 @@ export function ProfitReport({ rows, costs, statementHref, preview = false, atte
       <figure className="rc-card">
         <figcaption><strong>The figures</strong><span>Taken from each month’s statement</span></figcaption>
         <div className="table-scroll">
-          <table className="table rc-table">
+          <table className="table rc-table rc-figures">
             <thead><tr><th>Month</th><th>Income</th><th>Running costs</th><th>Profit</th><th>School’s share</th></tr></thead>
             <tbody>
               {rows.map((r) => (
                 <tr key={r.statement_id}>
                   <td><Link href={statementHref(r.statement_id)}>{formatMonth(r.month)}</Link>{r.is_preview && <span className="rc-draft">draft</span>}</td>
-                  <td>{formatPounds(r.income_pence)}</td><td>{formatPounds(r.cost_pence)}</td>
-                  <td>{formatPounds(r.profit_pence)}</td><td>{formatPounds(r.school_share_pence)}</td>
+                  <td data-label="Income">{formatPounds(r.income_pence)}</td><td data-label="Running costs">{formatPounds(r.cost_pence)}</td>
+                  <td data-label="Profit">{formatPounds(r.profit_pence)}</td><td data-label="School’s share">{formatPounds(r.school_share_pence)}</td>
                 </tr>
               ))}
             </tbody>
             <tfoot>
               <tr>
                 <th>Year so far</th>
-                <td>{formatPounds(last.income_to_date_pence)}</td><td>{formatPounds(last.cost_to_date_pence)}</td>
-                <td>{formatPounds(last.profit_to_date_pence)}</td><td>{formatPounds(last.school_share_to_date_pence)}</td>
+                <td data-label="Income">{formatPounds(last.income_to_date_pence)}</td><td data-label="Running costs">{formatPounds(last.cost_to_date_pence)}</td>
+                <td data-label="Profit">{formatPounds(last.profit_to_date_pence)}</td><td data-label="School’s share">{formatPounds(last.school_share_to_date_pence)}</td>
               </tr>
             </tfoot>
           </table>
