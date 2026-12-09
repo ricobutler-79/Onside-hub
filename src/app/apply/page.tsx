@@ -4,6 +4,7 @@ import { ApplicantShell } from '@/components/applicant-shell';
 import { MyPayCard, type MyPay } from '@/components/my-pay';
 import { Flash, PageHeading, Panel, Pill, param, type PageProps } from '@/components/ui';
 import { requireApplicant } from '@/lib/auth';
+import { yearLabel } from '@/lib/report-charts';
 import { formatDate, formatDays, formatMonth, formatPounds, signatureStatus } from '@/lib/labels';
 import type { SignatureRequest } from '@/lib/types';
 import { formStatus, type FormStatus } from '@/lib/form-status';
@@ -44,6 +45,12 @@ export default async function ApplicantHomePage({ searchParams }: PageProps<obje
   const hasOnsideId = ((idResult.data ?? []) as unknown[]).length > 0;
   const upcomingShifts = shiftsResult.count ?? 0;
   const statements = (statementsResult.data ?? []) as StatementRow[];
+  // School contacts: the year so far, worked out in the database from published statements only.
+  const { data: yearRows } = statements.length
+    ? await supabase.from('profit_share_report').select('year_start, school_share_to_date_pence').order('month', { ascending: false }).limit(1)
+    : { data: null };
+  const yearSoFar = ((yearRows ?? []) as { year_start: number; school_share_to_date_pence: number }[])[0];
+  const latest = statements[0];
   const leave = (leaveResult.data ?? [])[0] as { remaining_days: number } | undefined;
   const forms = (formsResult.data ?? []) as Row[];
   const documents = (docsResult.data ?? []) as DocRow[];
@@ -185,11 +192,26 @@ export default async function ApplicantHomePage({ searchParams }: PageProps<obje
           </table>
         </Panel>
       )}
+      {latest && (
+        <section className="sch" aria-label="Latest statement">
+          <div className="sch-latest">
+            <p>{latest.site} · latest statement</p>
+            <h2>{formatMonth(latest.month)}</h2>
+            <p>Issued {formatDate(latest.published_at)}{latest.version > 1 ? ` · revised (v${latest.version})` : ''}</p>
+          </div>
+          <dl className="sch-figures">
+            <div><dt>School’s share for the month</dt><dd>{formatPounds(latest.school_share_pence)}</dd></div>
+            {yearSoFar && <div><dt>School’s share so far in {yearLabel(Number(yearSoFar.year_start))}</dt><dd>{formatPounds(yearSoFar.school_share_to_date_pence)}</dd></div>}
+          </dl>
+          <div className="sch-actions">
+            <Link className="button danger" href={`/apply/statements/${latest.id}`}>Open {formatMonth(latest.month)}</Link>
+            <a className="button secondary" href={`/apply/statements/${latest.id}/download`} download>Download PDF</a>
+            <Link className="button secondary" href="/apply/statements/report">Report for governors</Link>
+          </div>
+        </section>
+      )}
       {statements.length > 0 && (
-        <Panel title="Profit share statements" description="Published statements for your school. Open one to read it, or download it as a PDF.">
-          <p className="panel-body">
-            <Link className="button accent small" href="/apply/statements/report">Report for governors, with charts</Link>
-          </p>
+        <Panel title="All statements" description="Newest first. Open one to read it, or download it as a PDF.">
           <table className="table">
             <tbody>
               {statements.map((st) => (

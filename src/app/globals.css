@@ -2184,6 +2184,21 @@ button[aria-busy='true'] { opacity: 0.7; cursor: progress; }
   .pol-upload { grid-column: 1 / -1; justify-content: flex-start; }
 }
 
+/* 11v. A school contact's landing: the latest statement and the year so far, before the full list. */
+.sch { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px 28px; align-items: center; margin-bottom: 14px; padding: 16px 20px; border-radius: 14px; border-bottom: 4px solid var(--red); background: var(--charcoal); color: var(--white); }
+.sch-latest p { color: #d9dae0; font-size: 13.5px; }
+.sch-latest h2 { margin: 1px 0; font-family: var(--display); font-weight: 600; font-size: 30px; line-height: 1.1; }
+.sch-figures { display: flex; flex-wrap: wrap; gap: 8px 28px; margin: 0; }
+.sch-figures dt { color: #d9dae0; font-size: 12.5px; font-weight: 500; }
+.sch-figures dd { margin: 0; font-family: var(--display); font-weight: 600; font-size: 28px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.sch-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; padding-top: 12px; border-top: 1px solid #ffffff24; }
+.sch .button.secondary { background: transparent; border-color: #ffffff60; color: var(--white); }
+.sch .button.secondary:hover { background: #ffffff1f; }
+.sch :focus-visible { outline-color: var(--white); }
+@media (max-width: 700px) {
+  .sch { grid-template-columns: minmax(0, 1fr); }
+}
+
 /* 11u. Profit share report: charts for a school to share with governors. Plain SVG, drawn on the
         server. Four fixed series colours, checked for colour-blind separation on white:
         income blue, running costs amber, the school's share Onside red, Onside's share purple.
