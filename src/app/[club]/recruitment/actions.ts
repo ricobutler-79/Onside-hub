@@ -87,6 +87,15 @@ export async function updateApplication(form: FormData) {
   backWith(back, 'notice', 'Application updated.');
 }
 
+/** The quick due-date choices, counted from today's date in the UK. */
+function quickDue(pick: 'today' | 'tomorrow' | 'week' | 'fortnight'): string {
+  const days = { today: 0, tomorrow: 1, week: 7, fortnight: 14 }[pick];
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/London' });
+  const date = new Date(`${today}T12:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+
 export async function updateTask(form: FormData) {
   const back = pathFrom(form, (club, id) => `/${club}/recruitment/${id('application_id')}`);
   const input = parseForm(
@@ -97,6 +106,7 @@ export async function updateTask(form: FormData) {
       status: z.enum(['todo', 'in_progress', 'done', 'not_applicable']),
       result: z.enum(['pending', 'pass', 'hold', 'decline']).default('pending'),
       due_on: fields.date.optional(),
+      due_quick: z.enum(['today', 'tomorrow', 'week', 'fortnight']).optional(),
       note: fields.longText.optional(),
     }),
     form,
@@ -108,8 +118,9 @@ export async function updateTask(form: FormData) {
     .from('application_tasks')
     .update({
       status: input.status,
-      result: input.result,
-      due_on: input.due_on ?? null,
+      // A decision only counts once the step is done, as with the one-tap buttons.
+      result: input.status === 'done' ? input.result : 'pending',
+      due_on: input.due_quick ? quickDue(input.due_quick) : (input.due_on ?? null),
       note: input.note ?? null,
     })
     .eq('id', input.task_id)

@@ -408,17 +408,13 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
             ))}
             <details className="inline-edit panel-body">
               <summary>Add a referee</summary>
-              <form className="form" action={addReferee}>
+              <form className="row-form" action={addReferee}>
                 {hidden}
-                <div className="form-row">
-                  <Field label="Name"><input name="referee_name" maxLength={120} required /></Field>
-                  <Field label="Email"><input name="referee_email" type="email" maxLength={254} required /></Field>
-                </div>
-                <div className="form-row">
-                  <Field label="Organisation"><input name="referee_org" maxLength={120} /></Field>
-                  <Field label="Relationship" hint="e.g. Line manager"><input name="relationship" maxLength={120} /></Field>
-                </div>
-                <button className="button accent small" type="submit">Add referee</button>
+                <input name="referee_name" maxLength={120} placeholder="Name" aria-label="Name" required />
+                <input name="referee_email" type="email" maxLength={254} placeholder="Email" aria-label="Email" required />
+                <input name="referee_org" maxLength={120} placeholder="Organisation" aria-label="Organisation" />
+                <input name="relationship" maxLength={120} placeholder="Relationship, e.g. Line manager" aria-label="Relationship" />
+                <button className="button accent small" type="submit">Add</button>
               </form>
             </details>
           </Panel>
@@ -557,23 +553,15 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
             >
               <details className="inline-edit panel-body">
               <summary>{declaration ? 'View or update' : 'Record the declaration'}</summary>
-              <form className="form" action={saveDeclaration}>
+              <form className="row-form" action={saveDeclaration}>
                 {hidden}
-                <Field label="Date declared">
-                  <input name="declared_on" type="date" defaultValue={declaration?.declared_on ?? ''} required />
-                </Field>
-                <Field label="Anything declared?">
-                  <select name="has_disclosure" defaultValue={declaration?.has_disclosure ? 'yes' : 'no'}>
-                    <option value="no">Nothing declared</option>
-                    <option value="yes">Something declared</option>
-                  </select>
-                </Field>
-                <Field label="Details or where the record is kept">
-                  <textarea name="details" defaultValue={declaration?.details ?? ''} maxLength={8000} />
-                </Field>
-                <button className="button accent small" type="submit">
-                  {declaration ? 'Update declaration' : 'Save declaration'}
-                </button>
+                <input name="declared_on" type="date" defaultValue={declaration?.declared_on ?? ''} aria-label="Date declared" required />
+                <select name="has_disclosure" defaultValue={declaration?.has_disclosure ? 'yes' : 'no'} aria-label="Anything declared?">
+                  <option value="no">Nothing declared</option>
+                  <option value="yes">Something declared</option>
+                </select>
+                <input name="details" defaultValue={declaration?.details ?? ''} maxLength={8000} placeholder="Details, or where the record is kept" aria-label="Details or where the record is kept" />
+                <button className="button accent small" type="submit">{declaration ? 'Update' : 'Save'}</button>
               </form>
               </details>
             </Panel>
@@ -635,31 +623,26 @@ function TaskRow({ task, hr, hidden, stage }: { task: Task; hr: boolean; hidden:
       {canEdit && (
           <details className="step-more">
           <summary aria-label={`More options for ${task.title}`}>More options</summary>
-          <form className="form" action={updateTask}>
+          <form className="step-edit" action={updateTask}>
             {hidden}
             <input type="hidden" name="task_id" value={task.id} />
-            <div className="form-row">
-              <Field label="Status">
-                <select name="status" defaultValue={task.status}>
-                  {statuses.map((st) => <option key={st} value={st}>{taskStatusLabels[st]}</option>)}
-                </select>
-              </Field>
-              {task.decision ? (
-                <Field label="Decision">
-                  <select name="result" defaultValue={task.result}>
-                    {Object.entries(taskResultLabels).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-                  </select>
-                </Field>
-              ) : (
-                <Field label="Due">
-                  <input name="due_on" type="date" defaultValue={task.due_on ?? ''} />
-                </Field>
-              )}
-            </div>
-            <Field label="Note">
-              <textarea name="note" defaultValue={task.note ?? ''} maxLength={4000} />
-            </Field>
-            <button className="button accent small" type="submit">Save step</button>
+            <select name="status" defaultValue={task.status} aria-label="Status">
+              {statuses.map((st) => <option key={st} value={st}>{taskStatusLabels[st]}</option>)}
+            </select>
+            {task.decision ? (
+              <select name="result" defaultValue={task.result} aria-label="Decision">
+                {Object.entries(taskResultLabels).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+              </select>
+            ) : (
+              <span className="step-due">
+                {[['today', 'Today'], ['tomorrow', 'Tomorrow'], ['week', '1 week'], ['fortnight', '2 weeks']].map(([v, l]) => (
+                  <label key={v} className="qd"><input type="radio" name="due_quick" value={v} /><span>{l}</span></label>
+                ))}
+                <input name="due_on" type="date" defaultValue={task.due_on ?? ''} aria-label="Due date" />
+              </span>
+            )}
+            <input name="note" defaultValue={task.note ?? ''} maxLength={4000} placeholder="Note" aria-label="Note" />
+            <button className="button accent small" type="submit">Save</button>
           </form>
         </details>
       )}
