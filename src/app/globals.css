@@ -3155,3 +3155,14 @@ path.rc-booked, rect.rc-booked { fill: #2a9d6f; }
   .dc-when { grid-column: 1; grid-row: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
   .dc-list form, .dc-none { grid-column: 2; grid-row: 1 / span 2; }
 }
+
+/* Welcome pages: the red stripe must never run behind text. On wide screens it sits in the brand
+   panel's right-hand gutter, clear of the words; on narrower screens it becomes a red edge. */
+.welcome-brand::before { top: -10%; right: 3%; width: 44px; height: 120%; transform: skewX(-10deg); }
+@media (max-width: 1279px) {
+  .welcome-brand::before, .welcome.is-team .welcome-brand::before { display: none; }
+  .welcome-brand { box-shadow: inset -6px 0 0 var(--red); }
+}
+@media (max-width: 560px) {
+  .welcome-brand { box-shadow: inset 0 -4px 0 var(--red); }
+}
