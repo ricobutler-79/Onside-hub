@@ -4,7 +4,8 @@ import { ApplicantShell } from '@/components/applicant-shell';
 import { MyPayCard, type MyPay } from '@/components/my-pay';
 import { Flash, PageHeading, Panel, Pill, param, type PageProps } from '@/components/ui';
 import { requireApplicant } from '@/lib/auth';
-import { formatDate, formatDays, formatMonth, formatPounds, signatureStatus } from '@/lib/labels';
+import { SchoolStatements, type SchoolStatementRow } from '@/components/school-statements';
+import { formatDate, formatDays, signatureStatus } from '@/lib/labels';
 import type { SignatureRequest } from '@/lib/types';
 import { formStatus, type FormStatus } from '@/lib/form-status';
 import { applicantFileSlots, reviewLabels, slotState, type ApplicantFile } from '@/lib/applicant-files';
@@ -14,7 +15,7 @@ export const metadata = { title: 'Your applications' };
 
 type Row = { id: string; role_title: string; club_name: string; status: FormStatus; updated_at: string };
 
-type StatementRow = { id: string; month: string; version: number; school_share_pence: number; published_at: string; site: string };
+type StatementRow = SchoolStatementRow;
 
 type DocRow = Pick<SignatureRequest, 'id' | 'title' | 'legal_entity' | 'status' | 'sent_at'>;
 
@@ -44,6 +45,11 @@ export default async function ApplicantHomePage({ searchParams }: PageProps<obje
   const hasOnsideId = ((idResult.data ?? []) as unknown[]).length > 0;
   const upcomingShifts = shiftsResult.count ?? 0;
   const statements = (statementsResult.data ?? []) as StatementRow[];
+  // School contacts: the year so far, worked out in the database from published statements only.
+  const { data: yearRows } = statements.length
+    ? await supabase.from('profit_share_report').select('year_start, school_share_to_date_pence').order('month', { ascending: false }).limit(1)
+    : { data: null };
+  const yearSoFar = ((yearRows ?? []) as { year_start: number; school_share_to_date_pence: number }[])[0];
   const leave = (leaveResult.data ?? [])[0] as { remaining_days: number } | undefined;
   const forms = (formsResult.data ?? []) as Row[];
   const documents = (docsResult.data ?? []) as DocRow[];
@@ -185,27 +191,8 @@ export default async function ApplicantHomePage({ searchParams }: PageProps<obje
           </table>
         </Panel>
       )}
-      {statements.length > 0 && (
-        <Panel title="Profit share statements" description="Published statements for your school. Open one to read it, or download it as a PDF.">
-          <p className="panel-body">
-            <Link className="button accent small" href="/apply/statements/report">Report for governors, with charts</Link>
-          </p>
-          <table className="table">
-            <tbody>
-              {statements.map((st) => (
-                <tr key={st.id}>
-                  <td>
-                    <Link href={`/apply/statements/${st.id}`}>{st.site} · {formatMonth(st.month)}</Link>
-                    <small>Issued {formatDate(st.published_at)}{st.version > 1 ? ` · revised (v${st.version})` : ''}</small>
-                  </td>
-                  <td>School share <strong>{formatPounds(st.school_share_pence)}</strong></td>
-                  <td><a className="button secondary small" href={`/apply/statements/${st.id}/download`} download>PDF</a></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </Panel>
-      )}
+      <SchoolStatements statements={statements} yearSoFar={yearSoFar}
+        statementHref={(id) => `/apply/statements/${id}`} pdfHref={(id) => `/apply/statements/${id}/download`} reportHref="/apply/statements/report" />
       {(forms.length > 0 || (!leave && documents.length === 0 && statements.length === 0)) && (
         <Panel title={forms.length ? 'Your applications' : 'Nothing here yet'}>
           {forms.length === 0 ? (
