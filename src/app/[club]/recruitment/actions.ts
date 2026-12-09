@@ -142,8 +142,8 @@ export async function quickTask(form: FormData) {
     .eq('application_id', input.application_id)
     .eq('org_id', club.id);
   if (error) backWith(back, 'error', friendlyError(error));
+  // No redirect on success: the page refreshes where it is, so the list doesn't jump back to the top.
   revalidatePath(back);
-  backWith(back, 'notice', input.status === 'done' ? 'Step done.' : 'Step reopened.');
 }
 
 export async function approveStart(form: FormData) {

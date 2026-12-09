@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { cookies } from 'next/headers';
 import { notFound } from 'next/navigation';
 import { ArrowRight, Check, CircleCheck, Hourglass, ListChecks, Lock, Send } from 'lucide-react';
+import { QuickButton } from '@/components/quick-button';
 import { HubShell } from '@/components/hub-shell';
 import { BackLink, Field, Flash, PageHeading, Panel, Pill, param, type PageProps } from '@/components/ui';
 import { ADMIN_ROLES, isHr, requireMember } from '@/lib/auth';
@@ -581,9 +582,9 @@ function TaskRow({ task, hr, hidden, stage }: { task: Task; hr: boolean; hidden:
       <input type="hidden" name="task_id" value={task.id} />
       <input type="hidden" name="status" value={status} />
       {result && <input type="hidden" name="result" value={result} />}
-      <button className={`button small ${status === 'todo' ? 'secondary' : result === 'decline' ? 'danger' : result === 'hold' ? 'secondary' : 'accent'}`} type="submit">
+      <QuickButton to={status === 'done' && result !== 'hold' && result !== 'decline' ? 'done' : 'todo'} className={`button small ${status === 'todo' ? 'secondary' : result === 'decline' ? 'danger' : result === 'hold' ? 'secondary' : 'accent'}`}>
         {status === 'todo' ? 'Reopen' : result ? taskResultLabels[result] : 'Done'}
-      </button>
+      </QuickButton>
     </form>
   );
 
