@@ -59,9 +59,8 @@ export async function inviteStaffToCheckDetails(
 }
 
 function invitation(firstName: string, clubName: string, url: string, team: boolean, kind: 'invite' | 'reminder') {
-  const signInAgain = team
-    ? `You sign in with your email address and a code we send you, so there’s no password to remember.`
-    : `This button works once and for a limited time. After that, go to ${env.siteUrl}/apply/sign-in and enter this email address to get a new one.`;
+  // Shown without "https://" so it is easy to read and type; mail apps still make it a link.
+  const signInPage = `${env.siteUrl.replace(/^https?:\/\//, '')}${team ? '/sign-in' : '/apply/sign-in'}`;
   return {
     subject: kind === 'invite' ? `${clubName}: please check your details` : `A quick reminder from ${clubName}`,
     html: brandedEmail({
@@ -77,7 +76,16 @@ function invitation(firstName: string, clubName: string, url: string, team: bool
         'Tap “Confirm my details”. That’s it.',
       ],
       button: { label: 'Check my details', url },
-      footnote: `${signInAgain} If you weren’t expecting this, you can ignore it.`,
+      after: {
+        heading: 'Coming back later',
+        paragraphs: [
+          team
+            ? `Go to ${signInPage} and enter this email address. We’ll email you a code to type in, so there’s no password to remember.`
+            : `The button above works once, for about an hour. After that, go to ${signInPage} and enter this email address. We’ll email you a new sign-in button each time, so there’s no password to remember.`,
+          'Your Onside portal is also where you’ll find your rota, annual leave, pay and Onside ID as we switch each one on. It’s worth saving the page to your phone’s home screen.',
+        ],
+      },
+      footnote: 'Is this the wrong email address for you? Tell your manager and we’ll change it. If you weren’t expecting this, you can ignore it.',
       footer: 'Onside Coaching · Your details are only seen by you and the people who manage HR.',
     }),
   };
