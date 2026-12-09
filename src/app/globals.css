@@ -2868,6 +2868,19 @@ path.rc-booked, rect.rc-booked { fill: #2a9d6f; }
 .setup-add.cols-rate { grid-template-columns: minmax(0, 1fr) 110px 44px; }
 .setup-add.cols-contact { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) 44px; }
 .setup-add.cols-standing { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 150px 96px 44px; }
+.setup-add.cols-contact-site { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.2fr) 44px; margin-top: 0; }
+.contact-site { padding-top: 10px; scroll-margin-top: 12px; }
+.contact-site + .contact-site { border-top: 1px solid var(--line); margin-top: 6px; }
+.contact-site h3 { display: flex; align-items: baseline; gap: 10px; padding: 0 14px; font-family: var(--display); font-weight: 600; font-size: 17px; }
+.contact-site h3 small { color: var(--muted); font-family: var(--font, inherit); font-size: 12.5px; font-weight: 400; }
+.contact-site .setup-rows { margin-top: 2px; }
+.contact-none { margin: 2px 0 6px; padding: 0 14px; }
+@media (max-width: 720px) {
+  .setup-add.cols-contact-site { grid-template-columns: minmax(0, 1fr) 44px; }
+  .setup-add.cols-contact-site select { grid-column: 1 / -1; }
+  .setup-add.cols-contact-site input[type="email"] { grid-column: 1; grid-row: 3; }
+  .setup-add.cols-contact-site .setup-go { grid-column: 2; grid-row: 3; }
+}
 .setup-add.cols-standing .setup-wide { grid-column: 1 / -1; }
 @container (min-width: 760px) {
   .setup-add.cols-standing { grid-template-columns: minmax(0, 1.3fr) 150px 170px 150px 96px 44px; }
