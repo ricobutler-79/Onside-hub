@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { cookies } from 'next/headers';
 import { notFound } from 'next/navigation';
-import { ArrowRight, Check, CircleCheck, Hourglass, ListChecks, Lock, Send } from 'lucide-react';
+import { ArrowRight, Check, CircleCheck, Hourglass, ListChecks, Lock, Send, Trash2 } from 'lucide-react';
 import { QuickButton } from '@/components/quick-button';
 import { HubShell } from '@/components/hub-shell';
 import { BackLink, Field, Flash, PageHeading, Panel, Pill, param, type PageProps } from '@/components/ui';
@@ -170,7 +170,7 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
     for (const task of coreTasks.filter((t) => t.stage === current && !isDone(t))) {
       todos.push({ who: 'us', text: task.title, href: `#stage-${task.stage}` });
     }
-    for (const blocker of blockers) todos.push({ who: 'us', text: `Needed to start: ${blocker}`, href: '#clearance' });
+    if (blockers.length > 0) todos.push({ who: 'us', text: `Complete ${blockers.length} start ${blockers.length === 1 ? 'requirement' : 'requirements'}: ${blockers.map((b) => b.replace(/^(Check|Training): /, '').replace(/ completed in the last 12 months| in date/, '')).join(', ')}`, href: '#clearance' });
     if (blockers.length === 0) todos.push({ who: 'us', text: 'Approve their start', href: '#clearance' });
   }
   const ours = todos.filter((t) => t.who === 'us');
@@ -193,6 +193,24 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
         <Link className="button secondary" href={`/${club.slug}/people/${person.id}`}>
           Checks & documents
         </Link>
+        {role === 'owner' && (
+          <details className="hd-delete">
+            <summary className="button secondary"><Trash2 size={15} aria-hidden="true" /> Delete</summary>
+            <form className="hd-delete-body" action={deleteCandidate}>
+              {hidden}
+              <input type="hidden" name="person_id" value={application.people.id} />
+              <strong>Delete {person.first_name} {person.last_name}?</strong>
+              <p className="small muted">
+                Removes their application, form, checks, references, signed documents and uploaded files for good.
+                Anyone who has started work cannot be deleted here.
+              </p>
+              <label className="checkbox">
+                <input type="checkbox" name="confirm" required /><span>I understand this cannot be undone</span>
+              </label>
+              <SubmitButton className="button danger small" pendingText="Deleting…">Delete candidate</SubmitButton>
+            </form>
+          </details>
+        )}
       </PageHeading>
       <Flash notice={param(query.notice)} error={param(query.error)} />
 
@@ -225,7 +243,7 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
       </div>
 
       {todos.length > 0 && (
-        <section className="todo" aria-label="What’s left to do">
+        <section className={theirs.length ? 'todo' : 'todo is-solo'} aria-label="What’s left to do">
           <div className="todo-col is-us">
             <h2><ListChecks size={17} aria-hidden="true" /> Our move <span>{ours.length}</span></h2>
             {ours.length ? (
@@ -236,14 +254,14 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
               </ol>
             ) : <p>Nothing for us to do right now.</p>}
           </div>
-          <div className="todo-col is-them">
-            <h2><Hourglass size={16} aria-hidden="true" /> Waiting on others <span>{theirs.length}</span></h2>
-            {theirs.length ? (
+          {theirs.length > 0 && (
+            <div className="todo-col is-them">
+              <h2><Hourglass size={16} aria-hidden="true" /> Waiting on others <span>{theirs.length}</span></h2>
               <ul>
                 {theirs.map((t, i) => <li key={i}><a href={t.href}>{t.text}</a></li>)}
               </ul>
-            ) : <p>We’re not waiting on anyone.</p>}
-          </div>
+            </div>
+          )}
         </section>
       )}
 
@@ -531,26 +549,6 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
               <p className="small muted">“Hired” is set automatically when a start is approved.</p>
             </form>
           </Panel>
-
-          {role === 'owner' && (
-            <Panel title="Delete candidate" description="Owner only. This cannot be undone.">
-              <details className="inline-edit panel-body">
-                <summary>Delete {application.people.first_name} {application.people.last_name}</summary>
-                <form className="form" action={deleteCandidate}>
-                  {hidden}
-                  <input type="hidden" name="person_id" value={application.people.id} />
-                  <p className="small muted">
-                    This removes their application, form, checks, references, signed documents and uploaded files for good.
-                    Use it for someone who withdrew or should not be held on record. Anyone who has started work cannot be deleted here.
-                  </p>
-                  <label className="checkbox">
-                    <input type="checkbox" name="confirm" required /><span>I understand this cannot be undone</span>
-                  </label>
-                  <SubmitButton className="button danger small" pendingText="Deleting…">Delete candidate</SubmitButton>
-                </form>
-              </details>
-            </Panel>
-          )}
 
           {hr && (
             <Panel
