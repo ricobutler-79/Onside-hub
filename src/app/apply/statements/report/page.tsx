@@ -9,7 +9,7 @@ import { yearLabel } from '@/lib/report-charts';
 export const metadata = { title: 'Profit share report' };
 
 /** A school contact's charts. Row level security returns only their site's published, current statements. */
-export default async function SchoolReportPage({ searchParams }: PageProps) {
+export default async function SchoolReportPage({ searchParams }: PageProps<object>) {
   const query = await searchParams;
   const { supabase, email } = await requireApplicant();
   const { data } = await supabase.from('profit_share_report').select('*').order('month');

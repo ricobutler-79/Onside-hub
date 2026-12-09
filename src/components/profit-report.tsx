@@ -111,15 +111,15 @@ function Legend({ items }: { items: { name: string; cls: string; note?: string }
 function Split({ parts }: { parts: { name: string; cls: string; pence: number }[] }) {
   const pct = shares(parts.map((p) => p.pence));
   const total = parts.reduce((n, p) => n + p.pence, 0);
-  let x = 0;
+  const widths = parts.map((p) => (600 * p.pence) / total);
+  const starts = widths.map((_, i) => widths.slice(0, i).reduce((a, b) => a + b, 0));
   return (
     <>
       <svg className="rc-split" viewBox="0 0 600 28" role="img"
         aria-label={parts.map((p, i) => `${p.name} ${pct[i]}%`).join(', ')}>
         {parts.map((p, i) => {
-          const w = (600 * p.pence) / total;
-          const at = x;
-          x += w;
+          const w = widths[i]!;
+          const at = starts[i]!;
           if (w <= 0) return null;
           return (
             <g key={p.name}>
