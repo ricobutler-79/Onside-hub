@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { ArrowRight, Check, CircleCheck, Clock, FileUp, IdCard, RotateCcw } from 'lucide-react';
+import { ArrowRight, BadgeCheck, Check, CircleCheck, Clock, FileUp, IdCard, RotateCcw, UserRound } from 'lucide-react';
 import { ApplicantShell } from '@/components/applicant-shell';
 import { MyPayCard, type MyPay } from '@/components/my-pay';
 import { Flash, PageHeading, Panel, Pill, param, type PageProps } from '@/components/ui';
@@ -43,6 +43,10 @@ export default async function ApplicantHomePage({ searchParams }: PageProps<obje
       .eq('from_applicant', true).order('uploaded_at', { ascending: false }),
   ]);
   const files = (filesResult.data ?? []) as ApplicantFile[];
+  // Staff: their own details to check and confirm (none for applicants and school contacts).
+  const { data: detailRows } = await supabase.rpc('my_details');
+  const myDetails = (detailRows ?? []) as { first_name: string; confirmed_at: string | null }[];
+  const detailsToCheck = myDetails.find((d) => !d.confirmed_at);
   const pay = ((payResult.data ?? []) as MyPay[])[0];
   const hasOnsideId = ((idResult.data ?? []) as unknown[]).length > 0;
   const upcomingShifts = shiftsResult.count ?? 0;
@@ -96,11 +100,21 @@ export default async function ApplicantHomePage({ searchParams }: PageProps<obje
     <ApplicantShell email={email}>
       <PageHeading eyebrow="Onside portal" title={(statements.length || reviews.length) && !forms.length && !documents.length ? 'Your profit share statements' : 'Your applications and documents'}>
         {hasOnsideId && <Link className="button danger" href="/apply/id"><IdCard size={16} aria-hidden="true" /> Your Onside ID</Link>}
+        {myDetails.length > 0 && !detailsToCheck && <Link className="button secondary" href="/apply/details"><UserRound size={16} aria-hidden="true" /> Your details</Link>}
         {upcomingShifts > 0 && <Link className="button secondary" href="/apply/rota">Your shifts · {upcomingShifts} coming up</Link>}
         {leave && <Link className="button secondary" href="/apply/leave">Annual leave · {formatDays(leave.remaining_days)} left</Link>}
       </PageHeading>
       <Flash notice={param(query.notice)} error={param(query.error)} />
       {(statements.length > 0 || reviews.length > 0) && <SchoolNav items={await loadSchoolNav(supabase)} current="overview" />}
+      {detailsToCheck && (
+        <section className="sent-next dc-nudge">
+          <div>
+            <h2>Hi {detailsToCheck.first_name}, please check your details</h2>
+            <p>Two minutes on your phone: make sure your number, address and emergency contact are right.</p>
+          </div>
+          <Link className="button danger" href="/apply/details"><BadgeCheck size={18} aria-hidden="true" /> Check my details</Link>
+        </section>
+      )}
       {pay && <MyPayCard pay={pay} />}
       {next && (
         <section className="journey">
@@ -207,7 +221,7 @@ export default async function ApplicantHomePage({ searchParams }: PageProps<obje
             statementHref={(id) => `/apply/statements/draft/${id}`} reportHref="/apply/statements/report?preview=1" />
         </>
       )}
-      {(forms.length > 0 || (!leave && documents.length === 0 && statements.length === 0 && reviews.length === 0)) && (
+      {(forms.length > 0 || (!leave && documents.length === 0 && statements.length === 0 && reviews.length === 0 && myDetails.length === 0)) && (
         <Panel title={forms.length ? 'Your applications' : 'Nothing here yet'}>
           {forms.length === 0 ? (
             <p className="empty">

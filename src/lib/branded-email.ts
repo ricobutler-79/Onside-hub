@@ -16,6 +16,8 @@ export function brandedEmail(message: {
   /** Label and value pairs shown in a tinted box, e.g. a name and an email address. */
   facts?: [label: string, value: string][];
   footnote?: string;
+  /** The small print under the rule. Defaults to the line for applicants. */
+  footer?: string;
 }): string {
   const font = "font-family:Roboto,'Helvetica Neue',Arial,sans-serif;";
   const p = (text: string) =>
@@ -63,7 +65,7 @@ export function brandedEmail(message: {
         ${message.footnote ? `<p style="${font}margin:0 0 14px;font-size:13px;line-height:1.5;color:#56585f;">${escapeHtml(message.footnote)}</p>` : ''}
       </td></tr>
       <tr><td style="padding:16px 28px 22px;border-top:1px solid #e8e9ec;">
-        <p style="${font}margin:0;font-size:12px;line-height:1.5;color:#56585f;">Onside Coaching · Your details are only shared with the people handling your application.</p>
+        <p style="${font}margin:0;font-size:12px;line-height:1.5;color:#56585f;">${escapeHtml(message.footer ?? 'Onside Coaching · Your details are only shared with the people handling your application.')}</p>
       </td></tr>
     </table>
   </td></tr>
