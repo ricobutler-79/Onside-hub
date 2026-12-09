@@ -2179,7 +2179,7 @@ button[aria-busy='true'] { opacity: 0.7; cursor: progress; }
 .pol-list li.is-sent a { color: var(--info); }
 .pol-list li.is-signed a { color: var(--good); }
 .pol-list span small { color: var(--muted); font-size: 12.5px; }
-.pol-list li.is-ready em { color: var(--accent-deep); }
+.pol-list li.is-ready em, .pol-list li.is-countersign em { color: var(--accent-deep); }
 .pol-list li.is-sent em { color: var(--info); }
 .pol-list li.is-signed em { color: var(--good); }
 .zinc { display: grid; gap: 8px; margin: 12px 14px; padding: 14px 16px; border-radius: 12px; border-top: 4px solid var(--accent); background: var(--charcoal); color: var(--white); }

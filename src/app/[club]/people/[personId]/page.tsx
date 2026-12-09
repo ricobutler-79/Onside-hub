@@ -149,7 +149,7 @@ export default async function PersonPage({ params, searchParams }: PageProps<Par
       detail: trainingDetail('first_aid') },
   ];
   const policyTemplates = templates.filter((t) => t.kind === 'policy');
-  const documentDetail = { missing: 'Awaiting document', ready: 'Ready to send', sent: 'Waiting for signature', signed: 'Signed' } as const;
+  const documentDetail = { missing: 'Awaiting document', ready: 'Ready to send', sent: 'Waiting for signature', countersign: 'Needs HR countersignature', signed: 'Signed' } as const;
   const contractSigned = signatures.some((r) => /contract/i.test(r.title) && r.status === 'completed');
   const contractSent = signatures.some((r) => /contract/i.test(r.title) && (r.status === 'awaiting_employee' || r.status === 'awaiting_employer'));
   // A Training Agreement only appears once one has been sent (it is for funded courses, not every starter).

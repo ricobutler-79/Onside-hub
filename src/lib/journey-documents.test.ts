@@ -39,7 +39,7 @@ test('the training agreement line only appears when it can be used', () => {
 test('starter documents: titles, placeholders and loading only what is missing', () => {
   assert.equal(isTrainingAgreement(' Training agreement – Level 3'), true);
   assert.equal(isTrainingAgreement('Employment contract – hourly'), false);
-  assert.equal(starterDocuments.length, 5);
+  assert.equal(starterDocuments.length, 6);
   const handbook = starterDocuments.find((d) => d.title === 'Employee Handbook')!;
   assert.equal(handbook.kind, 'policy');
   assert.ok(handbook.body.length > 100_000 && handbook.body.length < 400_000);
@@ -50,7 +50,7 @@ test('starter documents: titles, placeholders and loading only what is missing',
   assert.deepEqual(placeholders(agreement.body), ['name', 'course', 'provider', 'trainingStart', 'trainingEnd', 'maxCost', 'costBreakdown', 'trainingTime']);
   assert.deepEqual(
     missingStarterDocuments(['employment contract - hourly', 'Employment contract – salaried']).map((d) => d.title),
-    ['Training Agreement', 'Restrictive Covenant Guidance', 'Employee Handbook'],
+    ['Training Agreement', 'Restrictive Covenant', 'Restrictive Covenant Guidance', 'Employee Handbook'],
   );
   assert.deepEqual(missingStarterDocuments(starterDocuments.map((d) => d.title)), []);
 });
@@ -59,4 +59,11 @@ test('every placeholder in the starter documents is filled automatically or has 
   for (const d of starterDocuments) {
     for (const key of placeholders(d.body)) assert.ok(AUTO_FIELDS.has(key) || fieldLabels[key], `${d.title}: ${key}`);
   }
+});
+
+test('the restrictive covenant is a countersigned policy that can be sent in bulk (nothing for HR to fill in)', () => {
+  const d = starterDocuments.find((x) => x.title === 'Restrictive Covenant')!;
+  assert.equal(d.kind, 'policy');
+  assert.equal(d.requiresCountersign, true);
+  assert.deepEqual(placeholders(d.body), ['name', 'today']);
 });

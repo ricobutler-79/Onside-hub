@@ -210,7 +210,7 @@ export default async function DocumentsPage({ params, searchParams }: PageProps<
       )}
 
       {tab === 'upload' && (
-        <Panel title="Starter policies" description="The five every new starter signs. Upload each as a PDF, or add the Handbook and Covenant Guidance as text from the Templates tab; candidates then sign them in the Onside portal.">
+        <Panel title="Starter policies" description="The five every new starter signs. Upload each as a PDF, or add the Handbook, Covenant Agreement and Guidance as text from the Templates tab; candidates then sign them in the Onside portal.">
           <ul className="pol-slots">
             {STARTER_POLICIES.map((name) => {
               const have = findPolicy(name, latest.filter((t) => t.kind === 'policy' && t.is_active));
