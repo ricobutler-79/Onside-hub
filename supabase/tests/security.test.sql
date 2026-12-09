@@ -1451,6 +1451,31 @@ select tests.equals($$ select count(*) from ids where public.login_exists(' Alex
 select tests.equals($$ select count(*) from ids where public.login_exists('nobody@nowhere.test') $$, 0, 'an unknown address has no login');
 reset role;
 
+-- ---------------------------------------------------------------------------
+-- delete_candidate(): owner only, applicants only
+-- ---------------------------------------------------------------------------
+reset role;
+set local role authenticated;
+select tests.login(:owner);
+insert into public.people (org_id, first_name, last_name, email)
+  select org_a, 'Dee', 'Lete', 'dee.lete@example.test' from ids;
+insert into public.people (org_id, first_name, last_name, email, status)
+  select org_a, 'Stan', 'Staff', 'stan.staff@example.test', 'active' from ids;
+select tests.login(:hr);
+select tests.fails($$ select public.delete_candidate((select id from public.people where email = 'dee.lete@example.test')) $$, 'Only an owner');
+select tests.login(:recr);
+select tests.fails($$ select public.delete_candidate((select id from public.people where email = 'dee.lete@example.test')) $$, 'Only an owner');
+select tests.login(:owner, 'aal1');
+select tests.fails($$ select public.delete_candidate((select id from public.people where email = 'dee.lete@example.test')) $$, 'Only an owner');
+select tests.login(:owner);
+select tests.fails($$ select public.delete_candidate((select id from public.people where email = 'stan.staff@example.test')) $$, 'have not started');
+select tests.equals($$ select count(*) from public.people where email in ('dee.lete@example.test', 'stan.staff@example.test') $$, 2, 'nothing was deleted by the refused attempts');
+select public.delete_candidate((select id from public.people where email = 'dee.lete@example.test'));
+select tests.equals($$ select count(*) from public.people where email = 'dee.lete@example.test' $$, 0, 'the owner can delete a candidate');
+select tests.equals($$ select count(*) from public.checks c where not exists (select 1 from public.people p where p.id = c.person_id) $$, 0, 'their checks go with them');
+select tests.equals($$ select count(*) from public.people where email = 'stan.staff@example.test' $$, 1, 'staff are left alone');
+reset role;
+
 \o
 \echo 'All security tests passed.'
 rollback;
