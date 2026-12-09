@@ -25,7 +25,6 @@ import {
   quickTask,
   removeReferee,
   reviewReference,
-  saveDeclaration,
   sendReferenceRequest,
   updateApplication,
   updateTask,
@@ -49,7 +48,6 @@ type ApplicationRow = Application & {
   people: { id: string; first_name: string; last_name: string; email: string | null };
   vacancies: { title: string } | null;
 };
-type Declaration = { has_disclosure: boolean; details: string | null; declared_on: string };
 
 export default async function ApplicationPage({ params, searchParams }: PageProps<Params>) {
   const { club: slug, applicationId } = await params;
@@ -57,7 +55,7 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
   const { supabase, club, role, email, finance, operations } = await requireMember(slug, ADMIN_ROLES);
   const hr = isHr(role);
 
-  const [appResult, tasksResult, refsResult, blockersResult, declarationResult, formResult] = await Promise.all([
+  const [appResult, tasksResult, refsResult, blockersResult, formResult] = await Promise.all([
     supabase
       .from('applications')
       .select('*, people ( id, first_name, last_name, email ), vacancies ( title )')
@@ -67,8 +65,6 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
     supabase.from('application_tasks').select('*').eq('application_id', applicationId).order('position'),
     supabase.from('referee_requests').select('*').eq('application_id', applicationId).order('created_at'),
     supabase.rpc('start_blockers', { p_application: applicationId }),
-    // Returns nothing for recruiters: row level security keeps declarations HR-only.
-    supabase.from('safeguarding_declarations').select('*').eq('application_id', applicationId).maybeSingle(),
     supabase
       .from('application_forms')
       .select('id, status, data, submitted_at, review_note, updated_at')
@@ -81,7 +77,6 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
   const tasks = (tasksResult.data ?? []) as Task[];
   const referees = (refsResult.data ?? []) as RefereeRequest[];
   const blockers = (blockersResult.data ?? []) as string[];
-  const declaration = declarationResult.data as Declaration | null;
   const applicationForm = formResult.data as ApplicationFormRow | null;
 
   // Files the applicant sent from their portal. Row level security hides ID and right-to-work
@@ -408,17 +403,13 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
             ))}
             <details className="inline-edit panel-body">
               <summary>Add a referee</summary>
-              <form className="form" action={addReferee}>
+              <form className="row-form" action={addReferee}>
                 {hidden}
-                <div className="form-row">
-                  <Field label="Name"><input name="referee_name" maxLength={120} required /></Field>
-                  <Field label="Email"><input name="referee_email" type="email" maxLength={254} required /></Field>
-                </div>
-                <div className="form-row">
-                  <Field label="Organisation"><input name="referee_org" maxLength={120} /></Field>
-                  <Field label="Relationship" hint="e.g. Line manager"><input name="relationship" maxLength={120} /></Field>
-                </div>
-                <button className="button accent small" type="submit">Add referee</button>
+                <input name="referee_name" maxLength={120} placeholder="Name" aria-label="Name" required />
+                <input name="referee_email" type="email" maxLength={254} placeholder="Email" aria-label="Email" required />
+                <input name="referee_org" maxLength={120} placeholder="Organisation" aria-label="Organisation" />
+                <input name="relationship" maxLength={120} placeholder="Relationship, e.g. Line manager" aria-label="Relationship" />
+                <button className="button accent small" type="submit">Add</button>
               </form>
             </details>
           </Panel>
@@ -550,34 +541,6 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
             </form>
           </Panel>
 
-          {hr && (
-            <Panel
-              title="Safeguarding declaration"
-              description={declaration ? `Recorded · declared ${formatDate(declaration.declared_on)}` : 'HR only. Not recorded yet.'}
-            >
-              <details className="inline-edit panel-body">
-              <summary>{declaration ? 'View or update' : 'Record the declaration'}</summary>
-              <form className="form" action={saveDeclaration}>
-                {hidden}
-                <Field label="Date declared">
-                  <input name="declared_on" type="date" defaultValue={declaration?.declared_on ?? ''} required />
-                </Field>
-                <Field label="Anything declared?">
-                  <select name="has_disclosure" defaultValue={declaration?.has_disclosure ? 'yes' : 'no'}>
-                    <option value="no">Nothing declared</option>
-                    <option value="yes">Something declared</option>
-                  </select>
-                </Field>
-                <Field label="Details or where the record is kept">
-                  <textarea name="details" defaultValue={declaration?.details ?? ''} maxLength={8000} />
-                </Field>
-                <button className="button accent small" type="submit">
-                  {declaration ? 'Update declaration' : 'Save declaration'}
-                </button>
-              </form>
-              </details>
-            </Panel>
-          )}
         </div>
       </div>
     </HubShell>
@@ -635,31 +598,26 @@ function TaskRow({ task, hr, hidden, stage }: { task: Task; hr: boolean; hidden:
       {canEdit && (
           <details className="step-more">
           <summary aria-label={`More options for ${task.title}`}>More options</summary>
-          <form className="form" action={updateTask}>
+          <form className="step-edit" action={updateTask}>
             {hidden}
             <input type="hidden" name="task_id" value={task.id} />
-            <div className="form-row">
-              <Field label="Status">
-                <select name="status" defaultValue={task.status}>
-                  {statuses.map((st) => <option key={st} value={st}>{taskStatusLabels[st]}</option>)}
-                </select>
-              </Field>
-              {task.decision ? (
-                <Field label="Decision">
-                  <select name="result" defaultValue={task.result}>
-                    {Object.entries(taskResultLabels).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-                  </select>
-                </Field>
-              ) : (
-                <Field label="Due">
-                  <input name="due_on" type="date" defaultValue={task.due_on ?? ''} />
-                </Field>
-              )}
-            </div>
-            <Field label="Note">
-              <textarea name="note" defaultValue={task.note ?? ''} maxLength={4000} />
-            </Field>
-            <button className="button accent small" type="submit">Save step</button>
+            <select name="status" defaultValue={task.status} aria-label="Status">
+              {statuses.map((st) => <option key={st} value={st}>{taskStatusLabels[st]}</option>)}
+            </select>
+            {task.decision ? (
+              <select name="result" defaultValue={task.result} aria-label="Decision">
+                {Object.entries(taskResultLabels).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+              </select>
+            ) : (
+              <span className="step-due">
+                {[['today', 'Today'], ['tomorrow', 'Tomorrow'], ['week', '1 week'], ['fortnight', '2 weeks']].map(([v, l]) => (
+                  <label key={v} className="qd"><input type="radio" name="due_quick" value={v} /><span>{l}</span></label>
+                ))}
+                <input name="due_on" type="date" defaultValue={task.due_on ?? ''} aria-label="Due date" />
+              </span>
+            )}
+            <input name="note" defaultValue={task.note ?? ''} maxLength={4000} placeholder="Note" aria-label="Note" />
+            <button className="button accent small" type="submit">Save</button>
           </form>
         </details>
       )}

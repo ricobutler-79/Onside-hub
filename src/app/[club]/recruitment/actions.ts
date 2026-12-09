@@ -87,6 +87,15 @@ export async function updateApplication(form: FormData) {
   backWith(back, 'notice', 'Application updated.');
 }
 
+/** The quick due-date choices, counted from today's date in the UK. */
+function quickDue(pick: 'today' | 'tomorrow' | 'week' | 'fortnight'): string {
+  const days = { today: 0, tomorrow: 1, week: 7, fortnight: 14 }[pick];
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/London' });
+  const date = new Date(`${today}T12:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+
 export async function updateTask(form: FormData) {
   const back = pathFrom(form, (club, id) => `/${club}/recruitment/${id('application_id')}`);
   const input = parseForm(
@@ -97,6 +106,7 @@ export async function updateTask(form: FormData) {
       status: z.enum(['todo', 'in_progress', 'done', 'not_applicable']),
       result: z.enum(['pending', 'pass', 'hold', 'decline']).default('pending'),
       due_on: fields.date.optional(),
+      due_quick: z.enum(['today', 'tomorrow', 'week', 'fortnight']).optional(),
       note: fields.longText.optional(),
     }),
     form,
@@ -108,8 +118,9 @@ export async function updateTask(form: FormData) {
     .from('application_tasks')
     .update({
       status: input.status,
-      result: input.result,
-      due_on: input.due_on ?? null,
+      // A decision only counts once the step is done, as with the one-tap buttons.
+      result: input.status === 'done' ? input.result : 'pending',
+      due_on: input.due_quick ? quickDue(input.due_quick) : (input.due_on ?? null),
       note: input.note ?? null,
     })
     .eq('id', input.task_id)
@@ -284,36 +295,4 @@ export async function removeReferee(form: FormData) {
   if (!count) backWith(back, 'error', 'Only references that haven’t been sent can be removed.');
   revalidatePath(back);
   backWith(back, 'notice', 'Referee removed.');
-}
-
-// ------------------------------------------------------------- safeguarding --
-
-export async function saveDeclaration(form: FormData) {
-  const back = pathFrom(form, (club, id) => `/${club}/recruitment/${id('application_id')}`);
-  const input = parseForm(
-    z.object({
-      club: fields.slug,
-      application_id: fields.uuid,
-      has_disclosure: z.enum(['yes', 'no']),
-      details: z.string().max(8000).optional(),
-      declared_on: fields.date,
-    }),
-    form,
-  );
-  if (typeof input === 'string') backWith(back, 'error', input);
-
-  const { supabase, club } = await requireMember(input.club, HR_ROLES);
-  const { error } = await supabase.from('safeguarding_declarations').upsert(
-    {
-      org_id: club.id,
-      application_id: input.application_id,
-      has_disclosure: input.has_disclosure === 'yes',
-      details: input.details ?? null,
-      declared_on: input.declared_on,
-    },
-    { onConflict: 'application_id' },
-  );
-  if (error) backWith(back, 'error', friendlyError(error));
-  revalidatePath(back);
-  backWith(back, 'notice', 'Safeguarding declaration saved.');
 }
