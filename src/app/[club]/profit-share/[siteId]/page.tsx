@@ -178,7 +178,7 @@ export default async function ProfitSitePage({ params, searchParams }: PageProps
             </span>
             <ChevronDown className="setup-chevron" size={18} aria-hidden="true" />
           </summary>
-          <p className="setup-hint">Read-only. They sign in at <strong>{env.siteUrl.replace(/^https?:\/\//, '')}/schools</strong> with a link sent to their email, and see this site’s published statements only.</p>
+          <p className="setup-hint">Read-only. They sign in at <strong>{env.siteUrl.replace(/^https?:\/\//, '')}/schools</strong> with a link sent to their email, and see this site’s published statements{agreement?.share_drafts ? ', plus draft months for review, each marked as not confirmed' : ' only'}.</p>
           <ul className="setup-rows">
             {contacts.map((c) => (
               <li key={c.id}>

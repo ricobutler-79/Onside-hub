@@ -32,7 +32,8 @@ type Format = { tick: (n: number) => string; value: (n: number) => string };
 const MONEY: Format = { tick: shortPounds, value: (n) => formatPounds(n) };
 const COUNT: Format = { tick: shortCount, value: whole };
 
-const W = 640, H = 250, L = 50, R = 14, T = 18, B = 30;
+// Drawn close to the size it is shown at in a three-column row, so the labels stay readable.
+const W = 420, H = 178, L = 40, R = 10, T = 16, B = 24;
 const plotW = W - L - R, plotH = H - T - B;
 
 /** A column with a 4px rounded data end and a square foot on the baseline. */
@@ -49,7 +50,7 @@ function Frame({ ticks, y, children, label, format = MONEY }: { ticks: number[];
       {ticks.map((t) => (
         <g key={t}>
           <line className={t === 0 ? 'rc-base' : 'rc-grid'} x1={L} x2={W - R} y1={y(t)} y2={y(t)} />
-          <text className="rc-tick" x={L - 8} y={y(t) + 4} textAnchor="end">{format.tick(t)}</text>
+          <text className="rc-tick" x={L - 6} y={y(t) + 4} textAnchor="end">{format.tick(t)}</text>
         </g>
       ))}
       {children}
@@ -65,7 +66,7 @@ function Columns({ months, series, label, mark, format = MONEY, names }: {
   const { min, max, ticks } = axis(series.flatMap((s) => s.values));
   const y = (v: number) => T + (plotH * (max - v)) / (max - min);
   const band = plotW / months.length;
-  const barW = Math.max(6, Math.min(24, (band - 14) / series.length - 2));
+  const barW = Math.max(5, Math.min(22, (band - 10) / series.length - 2));
   const groupW = series.length * barW + (series.length - 1) * 2;
   // Single series: name only the highest month and the latest, never every column.
   const only = series.length === 1 ? series[0]!.values : [];
@@ -86,7 +87,7 @@ function Columns({ months, series, label, mark, format = MONEY, names }: {
                 {format.value(only[i]!)}
               </text>
             )}
-            <text className="rc-tick" x={L + band * i + band / 2} y={H - 9} textAnchor="middle">{names?.[i]?.tick ?? monthTick(m)}</text>
+            <text className="rc-tick" x={L + band * i + band / 2} y={H - 7} textAnchor="middle">{names?.[i]?.tick ?? monthTick(m)}</text>
           </g>
         );
       })}
@@ -107,13 +108,13 @@ function Growth({ months, values, label }: { months: string[]; values: number[];
       {values.length > 1 && <path className="rc-line" d={line} />}
       {values.map((v, i) => (
         <g key={months[i]}>
-          <circle className="rc-dot" cx={x(i)} cy={y(v)} r={i === last ? 5 : 4}>
+          <circle className="rc-dot" cx={x(i)} cy={y(v)} r={i === last ? 4.5 : 3.5}>
             <title>{`By the end of ${formatMonth(months[i]!)}: ${formatPounds(v)}`}</title>
           </circle>
-          <text className="rc-tick" x={x(i)} y={H - 9} textAnchor="middle">{monthTick(months[i]!)}</text>
+          <text className="rc-tick" x={x(i)} y={H - 7} textAnchor="middle">{monthTick(months[i]!)}</text>
         </g>
       ))}
-      <text className="rc-val" x={Math.min(x(last), W - R - 34)} y={y(values[last]!) - 11} textAnchor="middle">{formatPounds(values[last])}</text>
+      <text className="rc-val" x={Math.min(x(last), W - R - 30)} y={y(values[last]!) - 10} textAnchor="middle">{formatPounds(values[last])}</text>
     </Frame>
   );
 }
@@ -132,11 +133,11 @@ function Legend({ items }: { items: { name: string; cls: string; note?: string }
 function Split({ parts }: { parts: { name: string; cls: string; pence: number }[] }) {
   const pct = shares(parts.map((p) => p.pence));
   const total = parts.reduce((n, p) => n + p.pence, 0);
-  const widths = parts.map((p) => (600 * p.pence) / total);
+  const widths = parts.map((p) => (420 * p.pence) / total);
   const starts = widths.map((_, i) => widths.slice(0, i).reduce((a, b) => a + b, 0));
   return (
     <>
-      <svg className="rc-split" viewBox="0 0 600 28" role="img"
+      <svg className="rc-split" viewBox="0 0 420 22" role="img"
         aria-label={parts.map((p, i) => `${p.name} ${pct[i]}%`).join(', ')}>
         {parts.map((p, i) => {
           const w = widths[i]!;
@@ -144,10 +145,10 @@ function Split({ parts }: { parts: { name: string; cls: string; pence: number }[
           if (w <= 0) return null;
           return (
             <g key={p.name}>
-              <rect className={p.cls} x={at + (i ? 1 : 0)} y={0} width={Math.max(0, w - (i ? 1 : 0) - (i < parts.length - 1 ? 1 : 0))} height={28} rx={4}>
+              <rect className={p.cls} x={at + (i ? 1 : 0)} y={0} width={Math.max(0, w - (i ? 1 : 0) - (i < parts.length - 1 ? 1 : 0))} height={22} rx={4}>
                 <title>{`${p.name}: ${formatPounds(p.pence)} (${pct[i]}%)`}</title>
               </rect>
-              {w > 46 && <text className="rc-in" x={at + 9} y={19}>{pct[i]}%</text>}
+              {w > 40 && <text className="rc-in" x={at + 7} y={15.5}>{pct[i]}%</text>}
             </g>
           );
         })}
@@ -159,20 +160,20 @@ function Split({ parts }: { parts: { name: string; cls: string; pence: number }[
 
 function Ranked({ rows, cls = 'rc-costs', format = MONEY, label = 'Costs by type, largest first' }: { rows: ReportCost[]; cls?: string; format?: Format; label?: string }) {
   const max = Math.max(...rows.map((r) => r.cost_pence), 1);
-  const row = 30, labelW = 178, valueW = 92, width = 640;
-  const short = (s: string) => (s.length > 26 ? `${s.slice(0, 25)}…` : s);
+  const row = 22, labelW = 148, valueW = 74, width = 420;
+  const short = (s: string) => (s.length > 24 ? `${s.slice(0, 23)}…` : s);
   return (
     <svg className="rc-svg" viewBox={`0 0 ${width} ${rows.length * row + 4}`} role="img" aria-label={label}>
       {rows.map((r, i) => {
         const w = Math.max(2, ((width - labelW - valueW) * Math.max(0, r.cost_pence)) / max);
-        const y = i * row + 6;
+        const y = i * row + 4;
         return (
           <g key={r.category}>
-            <text className="rc-name" x={labelW - 10} y={y + 14} textAnchor="end">{short(r.category)}</text>
-            <path className={cls} d={`M${labelW},${y}H${labelW + w - 4}q4,0 4,4V${y + 14}q0,4 -4,4H${labelW}Z`}>
+            <text className="rc-name" x={labelW - 8} y={y + 11.5} textAnchor="end">{short(r.category)}</text>
+            <path className={cls} d={`M${labelW},${y}H${labelW + w - 3}q3,0 3,3V${y + 11}q0,3 -3,3H${labelW}Z`}>
               <title>{`${r.category}: ${format.value(r.cost_pence)}`}</title>
             </path>
-            <text className="rc-val" x={labelW + w + 8} y={y + 14}>{format.value(r.cost_pence)}</text>
+            <text className="rc-val" x={labelW + w + 6} y={y + 11.5}>{format.value(r.cost_pence)}</text>
           </g>
         );
       })}
@@ -234,31 +235,41 @@ export function ProfitReport({ rows, costs, statementHref, preview = false, atte
         <div><dt>Income so far</dt><dd>{formatPounds(last.income_to_date_pence)}</dd></div>
         <div><dt>Running costs so far</dt><dd>{formatPounds(last.cost_to_date_pence)}</dd></div>
         <div><dt>Profit so far</dt><dd>{formatPounds(last.profit_to_date_pence)}</dd></div>
-        <div><dt>Latest month’s share</dt><dd>{formatPounds(last.school_share_pence)}</dd><small>{formatMonth(last.month)}</small></div>
+        <div><dt>Share for {formatMonth(last.month)}</dt><dd>{formatPounds(last.school_share_pence)}</dd></div>
       </dl>
 
-      <ul className="rc-short">
-        <li>The school’s share for {yearLabel(last.year_start)} stands at <strong>{formatPounds(last.school_share_to_date_pence)}</strong>.</li>
-        {rows.length > 1 && <li>The strongest month so far was <strong>{formatMonth(best.month)}</strong>, with a share of {formatPounds(best.school_share_pence)}.</li>}
-        <li>The club made a profit in <strong>{inProfit} of {rows.length}</strong> {rows.length === 1 ? 'month' : 'months'}.</li>
-      </ul>
-
-      <div className="rc-grid2">
+      <div className="rc-row3">
         <Chart title="School’s share each month" sub="What each month’s statement pays the school">
           <Columns months={months} series={[{ name: 'School’s share', cls: 'rc-school', values: share }]} label="School’s share each month" mark />
         </Chart>
-        <Chart title="School’s share building through the year" sub="Running total since September">
+        <Chart title="School’s share building up" sub="Running total since September">
           <Growth months={months} values={rows.map((r) => n(r.school_share_to_date_pence))} label="School’s share, running total" />
         </Chart>
-        <div className="rc-stack">
-        <Chart title="Income and running costs each month" sub="The gap between the two is the profit that is shared">
-        <Legend items={[{ name: 'Income', cls: 'rc-income' }, { name: 'Running costs', cls: 'rc-costs' }]} />
-        <Columns months={months} label="Income and running costs each month"
-          series={[
-            { name: 'Income', cls: 'rc-income', values: rows.map((r) => n(r.income_pence)) },
-            { name: 'Running costs', cls: 'rc-costs', values: rows.map((r) => n(r.cost_pence)) },
-          ]} />
+        <Chart title="Income and running costs" sub="The gap between the two is the profit that is shared">
+          <Legend items={[{ name: 'Income', cls: 'rc-income' }, { name: 'Running costs', cls: 'rc-costs' }]} />
+          <Columns months={months} label="Income and running costs each month"
+            series={[
+              { name: 'Income', cls: 'rc-income', values: rows.map((r) => n(r.income_pence)) },
+              { name: 'Running costs', cls: 'rc-costs', values: rows.map((r) => n(r.cost_pence)) },
+            ]} />
         </Chart>
+      </div>
+
+      <div className="rc-flow">
+        <figure className="rc-card">
+          <figcaption><strong>{splitAdds ? 'Where the income went' : 'In short'}</strong><span>{splitAdds ? `Every pound taken so far in ${yearLabel(last.year_start)}` : `${yearLabel(last.year_start)} so far`}</span></figcaption>
+          {splitAdds && <Split parts={split} />}
+          <ul className="rc-short">
+            <li>The school’s share for {yearLabel(last.year_start)} stands at <strong>{formatPounds(last.school_share_to_date_pence)}</strong>.</li>
+            {rows.length > 1 && <li>The strongest month so far was <strong>{formatMonth(best.month)}</strong>, with a share of {formatPounds(best.school_share_pence)}.</li>}
+            <li>The club made a profit in <strong>{inProfit} of {rows.length}</strong> {rows.length === 1 ? 'month' : 'months'}.</li>
+          </ul>
+        </figure>
+        {ranked.length > 0 && (
+          <Chart title="Running costs by type" sub="Year so far, largest first">
+            <Ranked rows={ranked} />
+          </Chart>
+        )}
         <figure className="rc-card rc-notes">
           <figcaption><strong>Notes</strong><span>To help read these figures</span></figcaption>
           <ul>
@@ -270,19 +281,6 @@ export function ProfitReport({ rows, costs, statementHref, preview = false, atte
             {preview && <li>Months marked as drafts are shared for review. They are not confirmed and may change.</li>}
           </ul>
         </figure>
-        </div>
-        <div className="rc-stack">
-        {splitAdds && (
-          <Chart title="Where the income went" sub={`Every pound taken so far in ${yearLabel(last.year_start)}`}>
-            <Split parts={split} />
-          </Chart>
-        )}
-        {ranked.length > 0 && (
-          <Chart title="Running costs by type" sub="Year so far, largest first">
-            <Ranked rows={ranked} />
-          </Chart>
-        )}
-        </div>
       </div>
 
       {attendance && Number(attendance.week_count) > 0 && <AttendanceSection a={attendance} />}
@@ -295,7 +293,7 @@ export function ProfitReport({ rows, costs, statementHref, preview = false, atte
             <tbody>
               {rows.map((r) => (
                 <tr key={r.statement_id}>
-                  <td><Link href={statementHref(r.statement_id)}>{formatMonth(r.month)}</Link>{r.is_preview && <small className="rc-draft">draft</small>}</td>
+                  <td><Link href={statementHref(r.statement_id)}>{formatMonth(r.month)}</Link>{r.is_preview && <span className="rc-draft">draft</span>}</td>
                   <td>{formatPounds(r.income_pence)}</td><td>{formatPounds(r.cost_pence)}</td>
                   <td>{formatPounds(r.profit_pence)}</td><td>{formatPounds(r.school_share_pence)}</td>
                 </tr>
@@ -329,10 +327,10 @@ function AttendanceSection({ a }: { a: Attendance }) {
       <dl className="rc-tiles">
         <div><dt>Places booked</dt><dd>{whole(Number(a.bookings))}</dd></div>
         <div><dt>Places available</dt><dd>{whole(Number(a.places))}</dd></div>
-        <div><dt>Filled</dt><dd>{fill(Number(a.booked_with_places), Number(a.places))}</dd><small>of sessions with a set number of places</small></div>
+        <div><dt>Filled, where places are set</dt><dd>{fill(Number(a.booked_with_places), Number(a.places))}</dd></div>
         <div><dt>Busiest club</dt><dd className="is-text">{top[0]?.name ?? '—'}</dd></div>
       </dl>
-      <div className="rc-grid2">
+      <div className="rc-row3">
         {a.weeks.length > 1 && (
           <Chart title="Places booked each week" sub="Every club and session added together">
             <Columns months={weeks} format={COUNT} label="Places booked each week" mark
@@ -349,15 +347,15 @@ function AttendanceSection({ a }: { a: Attendance }) {
             names={a.days.map((d) => ({ tick: (DAYS[d.dow - 1] ?? '').slice(0, 3), full: DAYS[d.dow - 1] ?? '' }))}
             series={[{ name: 'Places booked', cls: 'rc-booked', values: a.days.map((d) => Number(d.bookings)) }]} />
         </Chart>
-        <figure className="rc-card">
+        <figure className={a.weeks.length > 1 ? 'rc-card rc-span' : 'rc-card'}>
           <figcaption><strong>Quietest sessions</strong><span>Lowest share of places filled, by club and day</span></figcaption>
           <table className="table rc-table rc-quiet">
-            <thead><tr><th>Club</th><th>Day</th><th>Booked</th><th>Places</th><th>Filled</th></tr></thead>
+            <thead><tr><th>Club and day</th><th>Booked</th><th>Filled</th></tr></thead>
             <tbody>
               {a.quietest.map((q) => (
                 <tr key={`${q.name}${q.dow}`}>
-                  <td>{q.name}</td><td>{DAYS[q.dow - 1]}</td>
-                  <td>{whole(Number(q.bookings))}</td><td>{whole(Number(q.places))}</td>
+                  <td>{q.name} <span className="rc-when">{DAYS[q.dow - 1]}</span></td>
+                  <td>{whole(Number(q.bookings))} of {whole(Number(q.places))}</td>
                   <td>{fill(Number(q.bookings), Number(q.places))}</td>
                 </tr>
               ))}
