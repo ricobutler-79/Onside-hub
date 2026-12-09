@@ -4,6 +4,8 @@ import { ApplicantShell } from '@/components/applicant-shell';
 import { MyPayCard, type MyPay } from '@/components/my-pay';
 import { Flash, PageHeading, Panel, Pill, param, type PageProps } from '@/components/ui';
 import { requireApplicant } from '@/lib/auth';
+import { loadSchoolNav } from '@/lib/school-nav';
+import { SchoolNav } from '@/components/school-nav';
 import { SchoolStatements, type SchoolStatementRow } from '@/components/school-statements';
 import { formatDate, formatDays, signatureStatus } from '@/lib/labels';
 import type { SignatureRequest } from '@/lib/types';
@@ -98,6 +100,7 @@ export default async function ApplicantHomePage({ searchParams }: PageProps<obje
         {leave && <Link className="button secondary" href="/apply/leave">Annual leave · {formatDays(leave.remaining_days)} left</Link>}
       </PageHeading>
       <Flash notice={param(query.notice)} error={param(query.error)} />
+      {(statements.length > 0 || reviews.length > 0) && <SchoolNav items={await loadSchoolNav(supabase)} current="overview" />}
       {pay && <MyPayCard pay={pay} />}
       {next && (
         <section className="journey">

@@ -2,8 +2,10 @@ import Link from 'next/link';
 import { ApplicantShell } from '@/components/applicant-shell';
 import { PrintButton } from '@/components/print-button';
 import { ProfitReport, pickReport, type Attendance, type ReportCost, type ReportRow } from '@/components/profit-report';
-import { BackLink, PageHeading, param, type PageProps } from '@/components/ui';
+import { PageHeading, param, type PageProps } from '@/components/ui';
 import { requireApplicant } from '@/lib/auth';
+import { loadSchoolNav } from '@/lib/school-nav';
+import { SchoolNav } from '@/components/school-nav';
 import { yearLabel } from '@/lib/report-charts';
 
 export const metadata = { title: 'Profit share report' };
@@ -38,9 +40,11 @@ export default async function SchoolReportPage({ searchParams }: PageProps<objec
   const link = (site: string, year: number) => `/apply/statements/report?site=${site}&year=${year}${preview ? '&preview=1' : ''}`;
   const statementHref = (id: string) => (id.startsWith('draft:') ? `/apply/statements/draft/${id.slice(6)}` : `/apply/statements/${id}`);
 
+  const navItems = await loadSchoolNav(supabase);
+
   return (
     <ApplicantShell email={email}>
-      <BackLink href="/apply">Onside portal</BackLink>
+      <SchoolNav items={navItems} current={'report'} />
       <PageHeading tone="neutral" eyebrow="Profit share" title="Report for governors">
         {rows.length > 0 && <PrintButton label="Print or save as PDF" />}
       </PageHeading>
