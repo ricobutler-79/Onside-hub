@@ -25,7 +25,6 @@ import {
   quickTask,
   removeReferee,
   reviewReference,
-  saveDeclaration,
   sendReferenceRequest,
   updateApplication,
   updateTask,
@@ -49,7 +48,6 @@ type ApplicationRow = Application & {
   people: { id: string; first_name: string; last_name: string; email: string | null };
   vacancies: { title: string } | null;
 };
-type Declaration = { has_disclosure: boolean; details: string | null; declared_on: string };
 
 export default async function ApplicationPage({ params, searchParams }: PageProps<Params>) {
   const { club: slug, applicationId } = await params;
@@ -57,7 +55,7 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
   const { supabase, club, role, email, finance, operations } = await requireMember(slug, ADMIN_ROLES);
   const hr = isHr(role);
 
-  const [appResult, tasksResult, refsResult, blockersResult, declarationResult, formResult] = await Promise.all([
+  const [appResult, tasksResult, refsResult, blockersResult, formResult] = await Promise.all([
     supabase
       .from('applications')
       .select('*, people ( id, first_name, last_name, email ), vacancies ( title )')
@@ -67,8 +65,6 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
     supabase.from('application_tasks').select('*').eq('application_id', applicationId).order('position'),
     supabase.from('referee_requests').select('*').eq('application_id', applicationId).order('created_at'),
     supabase.rpc('start_blockers', { p_application: applicationId }),
-    // Returns nothing for recruiters: row level security keeps declarations HR-only.
-    supabase.from('safeguarding_declarations').select('*').eq('application_id', applicationId).maybeSingle(),
     supabase
       .from('application_forms')
       .select('id, status, data, submitted_at, review_note, updated_at')
@@ -81,7 +77,6 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
   const tasks = (tasksResult.data ?? []) as Task[];
   const referees = (refsResult.data ?? []) as RefereeRequest[];
   const blockers = (blockersResult.data ?? []) as string[];
-  const declaration = declarationResult.data as Declaration | null;
   const applicationForm = formResult.data as ApplicationFormRow | null;
 
   // Files the applicant sent from their portal. Row level security hides ID and right-to-work
@@ -546,26 +541,6 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
             </form>
           </Panel>
 
-          {hr && (
-            <Panel
-              title="Safeguarding declaration"
-              description={declaration ? `Recorded · declared ${formatDate(declaration.declared_on)}` : 'HR only. Not recorded yet.'}
-            >
-              <details className="inline-edit panel-body">
-              <summary>{declaration ? 'View or update' : 'Record the declaration'}</summary>
-              <form className="row-form" action={saveDeclaration}>
-                {hidden}
-                <input name="declared_on" type="date" defaultValue={declaration?.declared_on ?? ''} aria-label="Date declared" required />
-                <select name="has_disclosure" defaultValue={declaration?.has_disclosure ? 'yes' : 'no'} aria-label="Anything declared?">
-                  <option value="no">Nothing declared</option>
-                  <option value="yes">Something declared</option>
-                </select>
-                <input name="details" defaultValue={declaration?.details ?? ''} maxLength={8000} placeholder="Details, or where the record is kept" aria-label="Details or where the record is kept" />
-                <button className="button accent small" type="submit">{declaration ? 'Update' : 'Save'}</button>
-              </form>
-              </details>
-            </Panel>
-          )}
         </div>
       </div>
     </HubShell>

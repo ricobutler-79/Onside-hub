@@ -296,35 +296,3 @@ export async function removeReferee(form: FormData) {
   revalidatePath(back);
   backWith(back, 'notice', 'Referee removed.');
 }
-
-// ------------------------------------------------------------- safeguarding --
-
-export async function saveDeclaration(form: FormData) {
-  const back = pathFrom(form, (club, id) => `/${club}/recruitment/${id('application_id')}`);
-  const input = parseForm(
-    z.object({
-      club: fields.slug,
-      application_id: fields.uuid,
-      has_disclosure: z.enum(['yes', 'no']),
-      details: z.string().max(8000).optional(),
-      declared_on: fields.date,
-    }),
-    form,
-  );
-  if (typeof input === 'string') backWith(back, 'error', input);
-
-  const { supabase, club } = await requireMember(input.club, HR_ROLES);
-  const { error } = await supabase.from('safeguarding_declarations').upsert(
-    {
-      org_id: club.id,
-      application_id: input.application_id,
-      has_disclosure: input.has_disclosure === 'yes',
-      details: input.details ?? null,
-      declared_on: input.declared_on,
-    },
-    { onConflict: 'application_id' },
-  );
-  if (error) backWith(back, 'error', friendlyError(error));
-  revalidatePath(back);
-  backWith(back, 'notice', 'Safeguarding declaration saved.');
-}
