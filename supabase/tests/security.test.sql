@@ -1552,6 +1552,56 @@ select tests.fails($$ select public.confirm_my_details(sky, '07000 000002', '200
 reset role;
 
 -- ---------------------------------------------------------------------------
+-- Fast access rules: each list function must agree with the one-at-a-time function it stands in
+-- for, for every club, person and site, whoever is signed in and however they signed in.
+-- ---------------------------------------------------------------------------
+reset role;
+create function tests.lists_disagree() returns bigint
+language sql security definer as $$
+  select
+    (select count(*) from public.organisations o where
+          app.is_owner(o.id)      is distinct from (o.id = any (app.owner_orgs()))
+       or app.is_hr(o.id)         is distinct from (o.id = any (app.hr_orgs()))
+       or app.is_recruiter(o.id)  is distinct from (o.id = any (app.recruiter_orgs()))
+       or app.is_finance(o.id)    is distinct from (o.id = any (app.finance_orgs()))
+       or app.is_operations(o.id) is distinct from (o.id = any (app.operations_orgs()))
+       or app.is_member(o.id)     is distinct from (o.id = any (app.member_orgs()))
+       or app.is_staff_of(o.id)   is distinct from (o.id = any (app.staff_orgs())))
+  + (select count(*) from public.people p where app.is_self(p.id) is distinct from (p.id = any (app.my_people())))
+  + (select count(*) from public.school_contacts c where app.is_school_contact(c.site_id) is distinct from (c.site_id = any (app.my_school_sites())));
+$$;
+grant execute on function tests.lists_disagree() to authenticated;
+set local role authenticated;
+select tests.login(:owner);
+select tests.equals($$ select tests.lists_disagree() $$, 0, 'list functions agree: owner');
+select tests.equals($$ select count(*) from ids where org_a = any (app.owner_orgs()) and org_a = any (app.finance_orgs()) $$, 1, 'the owner is in their own lists');
+select tests.login(:owner, 'aal1');
+select tests.equals($$ select tests.lists_disagree() $$, 0, 'list functions agree: owner without two-step');
+select tests.equals($$ select coalesce(cardinality(app.owner_orgs()), 0) + coalesce(cardinality(app.hr_orgs()), 0) + coalesce(cardinality(app.finance_orgs()), 0) $$, 0, 'no two-step, no admin clubs in any list');
+select tests.login(:hr);
+select tests.equals($$ select tests.lists_disagree() $$, 0, 'list functions agree: HR manager');
+select tests.equals($$ select count(*) from ids where org_a = any (app.hr_orgs()) and not org_a = any (app.owner_orgs()) $$, 1, 'HR is in the HR list, not the owner list');
+select tests.login(:recr);
+select tests.equals($$ select tests.lists_disagree() $$, 0, 'list functions agree: recruiter');
+select tests.equals($$ select count(*) from ids where org_a = any (app.recruiter_orgs()) and not org_a = any (app.hr_orgs()) $$, 1, 'a recruiter is in the recruiter list, not the HR list');
+select tests.login(:staff);
+select tests.equals($$ select tests.lists_disagree() $$, 0, 'list functions agree: staff');
+select tests.login_code(:staff);
+select tests.equals($$ select tests.lists_disagree() $$, 0, 'list functions agree: staff signed in by code');
+select tests.login_code(:staff, 8 * 86400);
+select tests.equals($$ select tests.lists_disagree() $$, 0, 'list functions agree: staff with an old code');
+select tests.login(:applicant, 'aal1');
+select tests.equals($$ select tests.lists_disagree() $$, 0, 'list functions agree: applicant');
+select tests.equals($$ select cardinality(app.member_orgs()) + cardinality(app.recruiter_orgs()) $$, 0, 'an applicant is in no club list');
+select tests.login(:outsider);
+select tests.equals($$ select tests.lists_disagree() $$, 0, 'list functions agree: another club''s owner');
+select tests.equals($$ select count(*) from ids where org_a = any (app.member_orgs()) $$, 0, 'another club''s owner is not in club A''s lists');
+reset role;
+set local role anon;
+select tests.fails($$ select app.recruiter_orgs() $$, 'permission denied');
+reset role;
+
+-- ---------------------------------------------------------------------------
 -- delete_candidate(): owner only, applicants only
 -- ---------------------------------------------------------------------------
 reset role;

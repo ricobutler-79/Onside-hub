@@ -16,6 +16,11 @@ Read README.md (structure, conventions) and SECURITY.md (model, rules) before ch
 
 - Access control is enforced by Postgres row level security and triggers in `supabase/migrations/`.
   Never weaken a policy or trigger to make a feature work; add a new, tested rule instead.
+- Policies must not call a function per row. Ask once per query and compare with the list:
+  `org_id = any ((select app.recruiter_orgs())::uuid[])` (also `owner_orgs`, `hr_orgs`, `finance_orgs`, `operations_orgs`,
+  `member_orgs`, `staff_orgs`, `my_people`, `my_school_sites`), and write `(select auth.uid())`, never a bare `auth.uid()`.
+  `app.is_hr(org)` and friends are for database functions that ask about one club. Each list function repeats the
+  condition of its one-at-a-time twin: change both together (`security.test.sql` asserts they agree).
 - Any schema change is a NEW migration file (`supabase/migrations/<timestamp>_<name>.sql`). Don’t edit
   migrations that have been deployed.
 - Every new table: `org_id`, composite FK `(org_id, parent_id)`, `enable row level security`,
