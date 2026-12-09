@@ -3,6 +3,8 @@ import { HubShell } from '@/components/hub-shell';
 import { ProfitStatement } from '@/components/profit-statement';
 import { BackLink, PageHeading, type PageProps } from '@/components/ui';
 import { requireFinance } from '@/lib/auth';
+import { loadHubSchoolNav } from '@/lib/school-nav';
+import { SchoolNav } from '@/components/school-nav';
 import { formatMonth } from '@/lib/labels';
 import type { StatementSnapshot } from '@/lib/profit-share';
 
@@ -29,6 +31,8 @@ export default async function StatementPreviewPage({ params }: PageProps<{ club:
       <BackLink href={`${base}/school-view`}>View as the school</BackLink>
       <PageHeading eyebrow="Statement preview" title={`${snapshot.site} · ${formatMonth(month)}`}
         description="How this month’s statement will read once it is published." />
+      <SchoolNav items={await loadHubSchoolNav(supabase, club.id, siteId, `/${club.slug}/profit-share`)} current={`draft:${month}`}
+        overviewHref={`${base}/school-view`} reportHref={`${base}/report?preview=1`} />
       <p className="callout warn">
         <strong>Draft, not published.</strong> The school sees this only if you have turned on draft review for the site. Figures follow the month as it stands now and will change if you edit it.
       </p>

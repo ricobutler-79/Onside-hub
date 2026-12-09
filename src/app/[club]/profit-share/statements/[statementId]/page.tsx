@@ -5,6 +5,8 @@ import { PrintButton } from '@/components/print-button';
 import { ProfitStatement } from '@/components/profit-statement';
 import { BackLink, Field, Flash, PageHeading, Panel, param, type PageProps } from '@/components/ui';
 import { requireFinance } from '@/lib/auth';
+import { loadHubSchoolNav } from '@/lib/school-nav';
+import { SchoolNav } from '@/components/school-nav';
 import { formatDateTime, formatMonth } from '@/lib/labels';
 import type { StatementSnapshot } from '@/lib/profit-share';
 import type { ProfitStatementRow } from '@/lib/types';
@@ -30,6 +32,8 @@ export default async function HubStatementPage({ params, searchParams }: PagePro
         <PrintButton label="Print" />
       </PageHeading>
       <Flash notice={param(query.notice)} error={param(query.error)} />
+      <SchoolNav items={await loadHubSchoolNav(supabase, club.id, statement.site_id, `/${club.slug}/profit-share`)} current={statement.id}
+        overviewHref={`/${club.slug}/profit-share/${statement.site_id}/school-view`} reportHref={`/${club.slug}/profit-share/${statement.site_id}/report`} />
       {statement.withdrawn_at && (
         <p className="callout warn">Withdrawn {formatDateTime(statement.withdrawn_at)}: {statement.withdrawn_reason}. The school can’t see it.</p>
       )}

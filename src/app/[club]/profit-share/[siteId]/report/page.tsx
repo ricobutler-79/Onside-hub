@@ -5,6 +5,8 @@ import { PrintButton } from '@/components/print-button';
 import { ProfitReport, pickReport, type Attendance, type ReportCost, type ReportRow } from '@/components/profit-report';
 import { BackLink, PageHeading, param, type PageProps } from '@/components/ui';
 import { requireFinance } from '@/lib/auth';
+import { loadHubSchoolNav } from '@/lib/school-nav';
+import { SchoolNav } from '@/components/school-nav';
 import { yearLabel } from '@/lib/report-charts';
 
 export const metadata = { title: 'Profit share report' };
@@ -51,6 +53,8 @@ export default async function SiteReportPage({ params, searchParams }: PageProps
           ))}
         </nav>
       )}
+      <SchoolNav items={await loadHubSchoolNav(supabase, club.id, site.id as string, base)} current="report"
+        overviewHref={`${base}/${site.id}/school-view`} reportHref={`${here}${preview ? '?preview=1' : ''}`} />
       {preview ? (
         <p className="callout warn no-print">
           <strong>Preview, not what the school sees yet.</strong> This includes months that are not published. The school’s report only uses published statements.

@@ -3,6 +3,8 @@ import { HubShell } from '@/components/hub-shell';
 import { SchoolStatements, type SchoolStatementRow } from '@/components/school-statements';
 import { BackLink, PageHeading, type PageProps } from '@/components/ui';
 import { requireFinance } from '@/lib/auth';
+import { loadHubSchoolNav } from '@/lib/school-nav';
+import { SchoolNav } from '@/components/school-nav';
 
 export const metadata = { title: 'View as the school' };
 
@@ -27,13 +29,15 @@ export default async function SchoolViewPage({ params }: PageProps<{ club: strin
   ]);
   const { data: agreement } = await supabase.from('profit_agreements').select('share_drafts').eq('org_id', club.id).eq('site_id', site.id).maybeSingle();
   const shared = Boolean((agreement as { share_drafts: boolean } | null)?.share_drafts);
-  // Months still being worked on, for the preview below. Shares come from profit_month_totals.
-  const { data: draftRows } = await supabase.from('profit_month_totals')
-    .select('id, month, status, school_share_pence, income_lines, cost_lines')
-    .eq('org_id', club.id).eq('site_id', site.id).neq('status', 'published').order('month', { ascending: false });
-  const drafts: SchoolStatementRow[] = ((draftRows ?? []) as { id: string; month: string; school_share_pence: number; income_lines: number; cost_lines: number }[])
-    .filter((m) => m.income_lines > 0)
-    .map((m) => ({ id: m.month.slice(0, 7), month: m.month, version: 1, school_share_pence: m.school_share_pence, published_at: '', site: site.name as string }));
+  // Months not published yet, by the same rule the school's own list uses (some income entered).
+  const statements0 = (rows ?? []).length > 0;
+  const { data: ahead } = await supabase.rpc('profit_share_report_preview', { p_site: site.id });
+  const drafts: SchoolStatementRow[] = ((ahead ?? []) as { month: string; school_share_pence: number; is_preview: boolean }[])
+    .filter((r) => r.is_preview)
+    .map((r) => ({ id: r.month.slice(0, 7), month: r.month, version: 1, school_share_pence: Number(r.school_share_pence), published_at: '', site: site.name as string }))
+    .sort((a, b) => b.month.localeCompare(a.month));
+  const navItems = await loadHubSchoolNav(supabase, club.id, site.id as string, base);
+  const reportHref = `${base}/${site.id}/report${statements0 ? '' : '?preview=1'}`;
   const statements = (rows ?? []) as SchoolStatementRow[];
   const yearSoFar = ((yearRows ?? []) as { year_start: number; school_share_to_date_pence: number }[])[0];
 
@@ -42,6 +46,7 @@ export default async function SchoolViewPage({ params }: PageProps<{ club: strin
       <BackLink href={`${base}/${site.id}`}>{site.name as string}</BackLink>
       <PageHeading eyebrow="Profit share" title="View as the school"
         description={`What ${site.name as string}’s contacts see when they sign in. Withdrawn statements never appear.`} />
+      <SchoolNav items={navItems} current="overview" overviewHref={`${base}/${site.id}/school-view`} reportHref={reportHref} />
       <p className="callout">
         {contacts ? `${contacts} school ${contacts === 1 ? 'contact has' : 'contacts have'} access.` : 'No school contact has been added yet, so nobody at the school can sign in.'}
         {' '}Links here open the hub’s copy of each statement.
@@ -61,7 +66,7 @@ export default async function SchoolViewPage({ params }: PageProps<{ club: strin
               : 'Only you can see this. To let the school review drafts, tick the box in the site’s agreement.'}</small>
           </h2>
           <SchoolStatements draft draftLabel={shared ? 'Draft for review, not confirmed' : 'Not published yet'} statements={drafts}
-            statementHref={(month) => `${base}/${site.id}/school-view/${month}`} />
+            statementHref={(month) => `${base}/${site.id}/school-view/${month}`} reportHref={`${base}/${site.id}/report?preview=1`} />
         </>
       )}
     </HubShell>
