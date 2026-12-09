@@ -13,34 +13,40 @@ export default async function ClubHomePage({ params, searchParams }: PageProps<{
   const query = await searchParams;
   const { supabase, club, role, email, finance, operations } = await requireMember(slug);
 
-  // "Needs action" counts for the strip and the badges. Row level security limits
-  // these to what this user may see.
-  const [checks, references, applications, countersign, leave, staff] = await Promise.all([
-    supabase.from('checks').select('id', { count: 'exact', head: true })
-      .eq('org_id', club.id).eq('status', 'needs_action'),
-    supabase.from('referee_requests').select('id', { count: 'exact', head: true })
-      .eq('org_id', club.id).eq('status', 'received'),
-    supabase.from('applications').select('id', { count: 'exact', head: true })
-      .eq('org_id', club.id).eq('outcome', 'active'),
-    supabase.from('signature_requests').select('id', { count: 'exact', head: true })
-      .eq('org_id', club.id).eq('status', 'awaiting_employer'),
-    supabase.from('leave_requests').select('id', { count: 'exact', head: true })
-      .eq('org_id', club.id).or('status.eq.pending,cancel_requested.eq.true'),
-    // Active staff with what the passport needs. Returns nothing for people who can't see staff records.
-    supabase.from('people')
-      .select('work_area, checks ( type, status ), qualifications ( category, title, completed_on, expires_on, no_expiry ), passport_exemptions ( item )')
-      .eq('org_id', club.id).eq('status', 'active').limit(1000),
-  ]);
-
-  // Today at a glance: live figures from the areas this user can open. Each is a count or a
-  // total the database already works out; nothing is calculated here beyond adding rows up.
+  // A toolbar tab (Your team, Operations, Finance) shows only that group's tiles, so it reads only
+  // what those tiles show: the "waiting" badges, which all belong to Your team. The full home page
+  // also needs the staff passports and today's rota and Pulse figures.
+  const asked = groupFromSlug(param(query.group));
+  const canOpen = { 'Your team': canRecruit(role), Operations: operations, Finance: finance, Settings: isOwner(role) };
+  const tab = asked && canOpen[asked] ? asked : undefined;
+  const home = !tab;
+  const badges = home || tab === 'Your team';
   const londonToday = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London' }).format(new Date());
   const none = Promise.resolve({ count: 0, data: null });
-  const [shiftsToday, coverToday, unlinked, pulseLatest] = await Promise.all([
-    operations ? supabase.from('shifts').select('id', { count: 'exact', head: true }).eq('org_id', club.id).eq('status', 'planned').eq('shift_date', londonToday) : none,
-    operations ? supabase.from('rota_cover').select('id', { count: 'exact', head: true }).eq('org_id', club.id).eq('shift_date', londonToday) : none,
-    operations ? supabase.from('rota_unlinked').select('name', { count: 'exact', head: true }).eq('org_id', club.id) : none,
-    operations ? supabase.from('weekly_report_totals').select('week_start, bookings, gross_pence').eq('org_id', club.id).order('week_start', { ascending: false }).limit(60) : none,
+
+  // "Needs action" counts for the strip and the badges, and today at a glance: live figures from
+  // the areas this user can open. Row level security limits these to what this user may see. Each
+  // is a count or a total the database already works out; nothing is calculated here beyond adding
+  // rows up. Everything is asked for at once.
+  const [checks, references, applications, countersign, leave, staff, shiftsToday, coverToday, unlinked, pulseLatest] = await Promise.all([
+    badges ? supabase.from('checks').select('id', { count: 'exact', head: true })
+      .eq('org_id', club.id).eq('status', 'needs_action') : none,
+    badges ? supabase.from('referee_requests').select('id', { count: 'exact', head: true })
+      .eq('org_id', club.id).eq('status', 'received') : none,
+    badges ? supabase.from('applications').select('id', { count: 'exact', head: true })
+      .eq('org_id', club.id).eq('outcome', 'active') : none,
+    badges ? supabase.from('signature_requests').select('id', { count: 'exact', head: true })
+      .eq('org_id', club.id).eq('status', 'awaiting_employer') : none,
+    badges ? supabase.from('leave_requests').select('id', { count: 'exact', head: true })
+      .eq('org_id', club.id).or('status.eq.pending,cancel_requested.eq.true') : none,
+    // Active staff with what the passport needs. Returns nothing for people who can't see staff records.
+    home ? supabase.from('people')
+      .select('work_area, checks ( type, status ), qualifications ( category, title, completed_on, expires_on, no_expiry ), passport_exemptions ( item )')
+      .eq('org_id', club.id).eq('status', 'active').limit(1000) : none,
+    home && operations ? supabase.from('shifts').select('id', { count: 'exact', head: true }).eq('org_id', club.id).eq('status', 'planned').eq('shift_date', londonToday) : none,
+    home && operations ? supabase.from('rota_cover').select('id', { count: 'exact', head: true }).eq('org_id', club.id).eq('shift_date', londonToday) : none,
+    home && operations ? supabase.from('rota_unlinked').select('name', { count: 'exact', head: true }).eq('org_id', club.id) : none,
+    home && operations ? supabase.from('weekly_report_totals').select('week_start, bookings, gross_pence').eq('org_id', club.id).order('week_start', { ascending: false }).limit(60) : none,
   ]);
   const pulseRows = ((pulseLatest.data ?? []) as { week_start: string; bookings: number; gross_pence: number }[]);
   const pulseWeek = pulseRows[0]?.week_start;
@@ -278,7 +284,6 @@ export default async function ClubHomePage({ params, searchParams }: PageProps<{
   const waiting = (items: typeof areas) => items.reduce((sum, area) => sum + area.badge, 0);
 
   // A toolbar tab (Your team, Operations, Finance) opens just that group, as tiles to choose from.
-  const tab = groupFromSlug(param(query.group));
   const tiles = tab ? areas.filter((area) => area.group === tab) : [];
   if (tab && tiles.length > 0) {
     return (
