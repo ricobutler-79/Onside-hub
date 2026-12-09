@@ -404,6 +404,9 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
               </form>
             </details>
           </Panel>
+
+          <div id="form" />
+          <ApplicationFormPanel hidden={hidden} form={applicationForm} applicantEmail={person.email} />
         </div>
 
         <div>
@@ -445,9 +448,6 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
               )}
             </div>
           </Panel>
-
-          <div id="form" />
-          <ApplicationFormPanel hidden={hidden} form={applicationForm} applicantEmail={person.email} />
 
           {applicationForm && (
             <ApplicantFilesPanel

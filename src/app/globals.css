@@ -2358,14 +2358,6 @@ path.rc-booked, rect.rc-booked { fill: #2a9d6f; }
 .sum-glance li.is-good { background: var(--good-bg); color: var(--good); }
 .sum-glance li.is-warn { background: var(--warn-bg); color: var(--warn); }
 .sum-glance li.is-bad { background: var(--bad-bg); color: var(--bad); }
-/* In the narrow side column on the staff page the strip and tiles are two across, not five and four. */
-.grid-sidebar .sum-glance { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.grid-sidebar .sum-glance li:last-child:nth-child(odd) { grid-column: 1 / -1; }
-.grid-sidebar .sum-glance li span { overflow-wrap: anywhere; }
-.grid-sidebar .sum-glance li strong { font-size: 15px; overflow-wrap: anywhere; }
-.grid-sidebar .sum-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.grid-sidebar .sum-timeline li { grid-template-columns: 64px 30px minmax(0, 1fr); }
-.grid-sidebar .sum-timeline li::before { left: 88px; }
 .sum.is-compact { gap: 14px; }
 .sum.is-compact .sum-section { gap: 7px; }
 .sum.is-compact .sum-section > h3 { font-size: 17px; }
