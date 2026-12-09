@@ -29,6 +29,7 @@ import type { ScreeningRow } from '@/lib/zinc-labels';
 import { BackgroundChecks } from './background-checks';
 import { StartFile, type StartLine } from '@/components/start-file';
 import { STARTER_POLICIES, findPolicy, policyState } from '@/lib/starter-policies';
+import { isTrainingAgreement } from '@/lib/starter-documents';
 import { AgreementsPanel } from './agreements-panel';
 import type { DocumentTemplate, SignatureRequest } from '@/lib/types';
 
@@ -151,6 +152,9 @@ export default async function PersonPage({ params, searchParams }: PageProps<Par
   const documentDetail = { missing: 'Awaiting document', ready: 'Ready to send', sent: 'Waiting for signature', signed: 'Signed' } as const;
   const contractSigned = signatures.some((r) => /contract/i.test(r.title) && r.status === 'completed');
   const contractSent = signatures.some((r) => /contract/i.test(r.title) && (r.status === 'awaiting_employee' || r.status === 'awaiting_employer'));
+  // A Training Agreement only appears once one has been sent (it is for funded courses, not every starter).
+  const trainingAgreements = signatures.filter((r) => isTrainingAgreement(r.title) && r.status !== 'voided' && r.status !== 'declined');
+  const trainingDone = trainingAgreements.some((r) => r.status === 'completed');
   const startDocuments: StartLine[] = [
     { label: 'Employment contract', state: contractSigned ? 'done' : 'open',
       detail: contractSigned ? 'Signed' : contractSent ? 'Waiting for signature' : 'Not sent yet' },
@@ -158,6 +162,9 @@ export default async function PersonPage({ params, searchParams }: PageProps<Par
       const state = policyState(name, Boolean(findPolicy(name, policyTemplates)), signatures);
       return { label: name, state: state === 'signed' ? 'done' : 'open', detail: documentDetail[state] };
     }),
+    ...(trainingAgreements.length > 0
+      ? [{ label: 'Training Agreement', state: trainingDone ? 'done' : 'open', detail: trainingDone ? 'Signed' : 'Waiting for signature' } satisfies StartLine]
+      : []),
   ];
   // The checks tab shows the four start checks and anything in motion; the rest sit behind a link.
   const showAllChecks = param(query.all) === '1';

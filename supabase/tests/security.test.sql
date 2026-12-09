@@ -500,6 +500,32 @@ select tests.equals($$ select count(*) from public.application_tasks
   where application_id = (select alex_app from ids) and key = 'contract_complete' and status = 'done' $$,
   1, 'a signed contract ticks the contract step');
 
+-- A Training Agreement is signed and countersigned like a contract, but is not the employment contract.
+update public.application_tasks set status = 'todo'
+  where application_id = (select alex_app from ids) and key = 'contract_complete';
+insert into public.document_templates (org_id, kind, title, body, requires_countersign)
+  select org_a, 'contract', 'Training Agreement', E'# Training\n\n{{name}} will study {{course}}. Maximum recoverable cost £{{maxCost}}.', true from ids;
+alter table ids add column training_t uuid, add column training_r uuid;
+update ids set training_t = (select id from public.document_templates where title = 'Training Agreement');
+update ids set training_r = (select public.send_document(training_t, alex, alex_app, '{"course":"Level 3 Sports Coaching","maxCost":"900"}') from ids);
+select tests.login(:applicant, 'aal1');
+select public.sign_document(training_r, 'Alex Applicant', true, '203.0.113.9', 'Test browser') from ids;
+select tests.login(:hr);
+select public.sign_document(training_r, 'Helen HR', true) from ids;
+select tests.equals($$ select count(*) from public.signature_requests where title = 'Training Agreement' and status = 'completed' $$,
+  1, 'a training agreement is signed and countersigned like a contract');
+select tests.equals($$ select count(*) from public.application_tasks
+  where application_id = (select alex_app from ids) and key = 'contract_complete' and status = 'done' $$,
+  0, 'signing a training agreement does not tick the employment contract step');
+
+-- The Employee Handbook is long: templates take well over 100,000 characters.
+insert into public.document_templates (org_id, kind, title, body, requires_countersign)
+  select org_a, 'policy', 'Employee Handbook', repeat('A paragraph of handbook text. ', 4000), false from ids;
+select tests.equals($$ select count(*) from public.document_templates where title = 'Employee Handbook' and char_length(body) > 100000 $$,
+  1, 'a handbook of over 100,000 characters can be saved');
+select tests.fails($$ insert into public.document_templates (org_id, kind, title, body, requires_countersign)
+  select org_a, 'policy', 'Far too long', repeat('x', 400001), false from ids $$, 'violates check constraint');
+
 -- New version replaces the old one.
 insert into public.document_templates (org_id, family_id, kind, title, body, requires_countersign)
   select org_a, (select family_id from public.document_templates where id = contract_t), 'contract', 'Employment contract',
@@ -511,7 +537,7 @@ select tests.fails($$ select public.send_document(contract_t, person, null, '{"r
 insert into storage.objects (bucket_id, name) select 'club-documents', org_a || '/templates/policy.pdf' from ids;
 insert into public.document_templates (org_id, kind, title, file_path, file_sha256, requires_countersign)
   select org_a, 'policy', 'Code of Conduct', org_a || '/templates/policy.pdf', repeat('d', 64), false from ids;
-update ids set policy_t = (select id from public.document_templates where kind = 'policy');
+update ids set policy_t = (select id from public.document_templates where title = 'Code of Conduct');
 update ids set policy_r = (select public.send_document(policy_t, alex, alex_app, null) from ids);
 
 select tests.login(:outsider);
@@ -528,7 +554,7 @@ select tests.login(:hr);
 select tests.equals($$ select count(*) from public.application_tasks
   where application_id = (select alex_app from ids) and key = 'employment_policies' and status = 'done' $$,
   1, 'signing every policy sent ticks the policies step');
-select public.send_document((select id from public.document_templates where is_active and kind = 'contract'), person, null, null) from ids;
+select public.send_document((select id from public.document_templates where is_active and title = 'Employment contract'), person, null, null) from ids;
 select tests.login(:recr);
 select tests.fails($$ select public.void_document((select id from public.signature_requests where status = 'awaiting_employee'), 'Sent in error') $$,
   'Only an HR manager');

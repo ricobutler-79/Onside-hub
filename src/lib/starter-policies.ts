@@ -1,6 +1,13 @@
-// The employment policies every new starter reads and signs. HR uploads each one as a PDF under
-// Contracts & policies; the application page then shows, per candidate, which are sent and signed.
-export const STARTER_POLICIES = ['Code of Conduct', 'Deductions from Pay', 'Restrictive Covenant', 'Employee Handbook'] as const;
+// The employment policies every new starter reads and signs. HR adds each one under Contracts & policies,
+// either as a PDF upload or as Onside's built-in text (the Employee Handbook and the Restrictive
+// Covenant Guidance); the application page then shows, per candidate, which are sent and signed.
+export const STARTER_POLICIES = [
+  'Code of Conduct',
+  'Deductions from Pay',
+  'Restrictive Covenant',
+  'Restrictive Covenant Guidance',
+  'Employee Handbook',
+] as const;
 
 const plain = (title: string) => title.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 

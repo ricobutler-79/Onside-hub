@@ -8,7 +8,7 @@ import { z } from 'zod';
 import { HR_ROLES, requireMember } from '@/lib/auth';
 import { backWith, fields, friendlyError, parseForm, pathFrom } from '@/lib/actions';
 import { MAX_UPLOAD_BYTES, detectMimeType, sha256Hex } from '@/lib/files';
-import { starterContracts } from '@/lib/starter-templates';
+import { missingStarterDocuments } from '@/lib/starter-documents';
 
 const libraryPath = (form: FormData) => pathFrom(form, (club) => `/${club}/documents`);
 
@@ -19,7 +19,7 @@ export async function saveTextTemplate(form: FormData) {
       club: fields.slug,
       kind: z.enum(['contract', 'policy']),
       title: z.string().min(1).max(160),
-      body: z.string().min(20, 'add the document text').max(100_000),
+      body: z.string().min(20, 'add the document text').max(400_000),
       requires_countersign: z.enum(['yes', 'no']).optional(),
       family_id: fields.uuid.optional(),
     }),
@@ -100,16 +100,20 @@ export async function setTemplateActive(form: FormData) {
   backWith(back, 'notice', input.active === 'true' ? 'Template switched back on.' : 'Template switched off.');
 }
 
-export async function loadStarterContracts(form: FormData) {
+export async function loadStarterDocuments(form: FormData) {
   const back = libraryPath(form);
   const input = parseForm(z.object({ club: fields.slug }), form);
   if (typeof input === 'string') backWith(back, 'error', input);
 
   const { supabase, club } = await requireMember(input.club, HR_ROLES);
+  const { data: existing } = await supabase.from('document_templates').select('title').eq('org_id', club.id);
+  const toAdd = missingStarterDocuments((existing ?? []).map((t) => t.title as string));
+  if (toAdd.length === 0) backWith(back, 'notice', 'Everything is already added.');
+
   const { error } = await supabase.from('document_templates').insert(
-    starterContracts.map((t) => ({
+    toAdd.map((t) => ({
       org_id: club.id,
-      kind: 'contract',
+      kind: t.kind,
       title: t.title,
       body: t.body,
       requires_countersign: t.requiresCountersign,
@@ -117,5 +121,5 @@ export async function loadStarterContracts(form: FormData) {
   );
   if (error) backWith(back, 'error', friendlyError(error));
   revalidatePath(back);
-  backWith(back, 'notice', 'Onside’s hourly and salaried contracts have been added. Check them before sending.');
+  backWith(back, 'notice', `${toAdd.length === 1 ? '1 document' : `${toAdd.length} documents`} added: ${toAdd.map((t) => t.title).join(', ')}. Read them through before sending.`);
 }

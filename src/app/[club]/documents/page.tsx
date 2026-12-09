@@ -9,7 +9,8 @@ import { AUTO_FIELDS, placeholders } from '@/lib/starter-templates';
 import type { DocumentTemplate } from '@/lib/types';
 import { SubmitButton } from '@/components/submit-button';
 import { STARTER_POLICIES, findPolicy } from '@/lib/starter-policies';
-import { loadStarterContracts, saveTextTemplate, setTemplateActive, uploadPolicyPdf } from './actions';
+import { missingStarterDocuments } from '@/lib/starter-documents';
+import { loadStarterDocuments, saveTextTemplate, setTemplateActive, uploadPolicyPdf } from './actions';
 
 export const metadata = { title: 'Contracts & policies' };
 
@@ -21,6 +22,11 @@ const TABS = [
 type Tab = (typeof TABS)[number]['key'];
 const KINDS = ['contract', 'policy'] as const;
 const KIND_PLURALS = { contract: 'Contracts', policy: 'Policies' } as const;
+
+const fieldsNote = (body: string | null) => {
+  const n = placeholders(body ?? '').filter((p) => !AUTO_FIELDS.has(p)).length;
+  return n === 0 ? 'Text, nothing to fill in' : `${n} ${n === 1 ? 'field' : 'fields'} to fill in`;
+};
 
 export default async function DocumentsPage({ params, searchParams }: PageProps<{ club: string }>) {
   const { club: slug } = await params;
@@ -46,6 +52,7 @@ export default async function DocumentsPage({ params, searchParams }: PageProps<
   const shown = kind ? latest.filter((t) => t.kind === kind) : latest;
   const count = (k: (typeof KINDS)[number]) => latest.filter((t) => t.kind === k && t.is_active).length;
   const switchedOff = latest.filter((t) => !t.is_active).length;
+  const notAdded = missingStarterDocuments(latest.map((t) => t.title));
 
   return (
     <HubShell club={club} role={role} email={email} finance={finance} operations={operations} section="documents">
@@ -86,9 +93,9 @@ export default async function DocumentsPage({ params, searchParams }: PageProps<
             {latest.length === 0 ? (
               <div className="empty">
                 <p>No templates yet.</p>
-                <form className="spaced-top" action={loadStarterContracts}>
+                <form className="spaced-top" action={loadStarterDocuments}>
                   {hidden}
-                  <button className="button accent" type="submit">Add Onside’s hourly and salaried contracts</button>
+                  <button className="button accent" type="submit">Add Onside’s contracts and policies</button>
                 </form>
               </div>
             ) : (
@@ -113,7 +120,7 @@ export default async function DocumentsPage({ params, searchParams }: PageProps<
                           <td>
                             <Link href={`?view=${t.id}${kind ? `&kind=${kind}` : ''}#preview`}>{t.title}</Link>
                             <small>
-                              {t.file_path ? 'PDF' : `${placeholders(t.body ?? '').filter((p) => !AUTO_FIELDS.has(p)).length} fields to fill in`}
+                              {t.file_path ? 'PDF' : fieldsNote(t.body)}
                               {t.requires_countersign && ' · countersigned'} · saved {formatDate(t.created_at)}
                             </small>
                           </td>
@@ -136,6 +143,13 @@ export default async function DocumentsPage({ params, searchParams }: PageProps<
                       ))}
                     </tbody>
                   </table>
+                )}
+                {notAdded.length > 0 && (
+                  <form className="panel-body" action={loadStarterDocuments}>
+                    {hidden}
+                    <p className="muted small">Not added yet: {notAdded.map((d) => d.title).join(', ')}.</p>
+                    <button className="button secondary small" type="submit">Add {notAdded.length === 1 ? 'it' : 'them'}</button>
+                  </form>
                 )}
               </>
             )}
@@ -196,16 +210,16 @@ export default async function DocumentsPage({ params, searchParams }: PageProps<
       )}
 
       {tab === 'upload' && (
-        <Panel title="Starter policies" description="The four every new starter signs. Upload each one once as a PDF; candidates then sign them in the Onside portal.">
+        <Panel title="Starter policies" description="The five every new starter signs. Upload each as a PDF, or add the Handbook and Covenant Guidance as text from the Templates tab; candidates then sign them in the Onside portal.">
           <ul className="pol-slots">
             {STARTER_POLICIES.map((name) => {
-              const have = findPolicy(name, latest.filter((t) => t.file_path && t.is_active));
+              const have = findPolicy(name, latest.filter((t) => t.kind === 'policy' && t.is_active));
               return (
                 <li key={name} className={have ? 'is-have' : undefined}>
                   <span className="pol-tick" aria-hidden="true">{have ? <Check size={14} /> : null}</span>
                   <div>
                     <strong>{name}</strong>
-                    <small>{have ? `Uploaded, version ${have.version}` : 'Not uploaded yet'}</small>
+                    <small>{have ? `${have.file_path ? 'Uploaded' : 'Added as text'}, version ${have.version}` : 'Not added yet'}</small>
                   </div>
                   <form className="pol-upload" action={uploadPolicyPdf}>
                     {hidden}
