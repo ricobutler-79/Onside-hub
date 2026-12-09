@@ -88,7 +88,10 @@ export default async function ProfitSharePage({ params, searchParams }: PageProp
                   const m = months.get(site.id);
                   return (
                     <tr key={site.id}>
-                      <td><Link href={`${base}/${site.id}`}>{site.name}</Link></td>
+                      <td>
+                        <Link href={`${base}/${site.id}`}>{site.name}</Link>
+                        <small><Link href={`${base}/${site.id}/school-view`}>View as the school</Link></small>
+                      </td>
                       <td>{m ? <Pill tone={statusPill[m.status].tone}>{statusPill[m.status].label}</Pill> : <span className="muted">Not started</span>}</td>
                       <td>{m ? formatPounds(m.income_pence) : '—'}</td>
                       <td>{m ? formatPounds(m.cost_pence) : '—'}</td>

@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { CalendarDays, Check, ChevronLeft, ChevronRight, Copy, Pencil, Plus, Receipt, Repeat, TrendingUp, X } from 'lucide-react';
+import { CalendarDays, Check, ChevronLeft, ChevronRight, Copy, Eye, Pencil, Plus, Receipt, Repeat, TrendingUp, X } from 'lucide-react';
 import { HubShell } from '@/components/hub-shell';
 import { BackLink, Flash, PageHeading, Panel, Pill, param, type PageProps } from '@/components/ui';
 import { requireFinance } from '@/lib/auth';
@@ -40,6 +40,7 @@ export default async function ProfitMonthPage({ params, searchParams }: PageProp
   );
   const nav = (
     <>
+      <Link className="button secondary" href={`${base}/${site.id}/school-view`}><Eye size={16} aria-hidden="true" /> School view</Link>
       <Link className="button secondary" href={`${base}/${site.id}/${moveMonth(month, -1)}`} aria-label="Previous month"><ChevronLeft size={16} aria-hidden="true" /></Link>
       <Link className="button secondary" href={`${base}/${site.id}/${moveMonth(month, 1)}`} aria-label="Next month"><ChevronRight size={16} aria-hidden="true" /></Link>
     </>
