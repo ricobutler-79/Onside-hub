@@ -3,8 +3,10 @@ import { notFound } from 'next/navigation';
 import { ApplicantShell } from '@/components/applicant-shell';
 import { PrintButton } from '@/components/print-button';
 import { ProfitStatement } from '@/components/profit-statement';
-import { BackLink, PageHeading, type PageProps } from '@/components/ui';
+import { PageHeading, type PageProps } from '@/components/ui';
 import { requireApplicant } from '@/lib/auth';
+import { loadSchoolNav } from '@/lib/school-nav';
+import { SchoolNav } from '@/components/school-nav';
 import { formatMonth } from '@/lib/labels';
 import type { StatementSnapshot } from '@/lib/profit-share';
 import type { ProfitStatementRow } from '@/lib/types';
@@ -22,9 +24,11 @@ export default async function SchoolStatementPage({ params }: PageProps<{ statem
     & { snapshot: StatementSnapshot }) | null;
   if (!statement) notFound();
 
+  const navItems = await loadSchoolNav(supabase);
+
   return (
     <ApplicantShell email={email}>
-      <BackLink href="/apply">Onside portal</BackLink>
+      <SchoolNav items={navItems} current={statement.id} />
       <PageHeading tone="neutral" eyebrow="Profit share statement" title={`${statement.snapshot.site} · ${formatMonth(statement.month)}`}>
         <a className="button accent small" href={`/apply/statements/${statement.id}/download`} download><FileDown size={14} aria-hidden="true" /> Download PDF</a>
         <PrintButton label="Print" />

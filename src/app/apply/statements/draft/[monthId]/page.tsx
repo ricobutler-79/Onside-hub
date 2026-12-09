@@ -2,8 +2,10 @@ import { notFound } from 'next/navigation';
 import { ApplicantShell } from '@/components/applicant-shell';
 import { PrintButton } from '@/components/print-button';
 import { ProfitStatement } from '@/components/profit-statement';
-import { BackLink, PageHeading, type PageProps } from '@/components/ui';
+import { PageHeading, type PageProps } from '@/components/ui';
 import { requireApplicant } from '@/lib/auth';
+import { loadSchoolNav } from '@/lib/school-nav';
+import { SchoolNav } from '@/components/school-nav';
 import { formatMonth } from '@/lib/labels';
 import type { StatementSnapshot } from '@/lib/profit-share';
 
@@ -21,9 +23,11 @@ export default async function SchoolDraftPage({ params }: PageProps<{ monthId: s
   const snapshot = (error ? null : data) as StatementSnapshot | null;
   if (!snapshot) notFound();
 
+  const navItems = await loadSchoolNav(supabase);
+
   return (
     <ApplicantShell email={email}>
-      <BackLink href="/apply">Onside portal</BackLink>
+      <SchoolNav items={navItems} current={monthId} />
       <PageHeading tone="neutral" eyebrow="Draft for review" title={`${snapshot.site} · ${formatMonth(snapshot.month)}`}>
         <PrintButton label="Print" />
       </PageHeading>

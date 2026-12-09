@@ -10,6 +10,7 @@ export type ReportRow = {
   income_pence: number; cost_pence: number; profit_pence: number; school_share_pence: number; onside_pence: number;
   income_to_date_pence: number; cost_to_date_pence: number; profit_to_date_pence: number;
   school_share_to_date_pence: number; onside_to_date_pence: number;
+  school_share_bps?: number | null; school_note?: string | null; is_preview?: boolean;
 };
 export type ReportCost = { category: string; cost_pence: number };
 
@@ -212,6 +213,7 @@ export function ProfitReport({ rows, costs, statementHref, preview = false, atte
   ];
   const splitAdds = split.every((p) => p.pence >= 0) && split.reduce((a, p) => a + p.pence, 0) === n(last.income_to_date_pence);
   const ranked = [...costs].map((c) => ({ ...c, cost_pence: n(c.cost_pence) })).sort((a, b) => b.cost_pence - a.cost_pence);
+  const rates = [...new Set(rows.map((r) => r.school_share_bps).filter((b): b is number => b != null))].map((b) => `${Number((b / 100).toFixed(2))}%`);
   const period = rows.length === 1 ? formatMonth(months[0]!) : `${formatMonth(months[0]!)} to ${formatMonth(last.month)}`;
 
   return (
@@ -248,6 +250,7 @@ export function ProfitReport({ rows, costs, statementHref, preview = false, atte
         <Chart title="School’s share building through the year" sub="Running total since September">
           <Growth months={months} values={rows.map((r) => n(r.school_share_to_date_pence))} label="School’s share, running total" />
         </Chart>
+        <div className="rc-stack">
         <Chart title="Income and running costs each month" sub="The gap between the two is the profit that is shared">
         <Legend items={[{ name: 'Income', cls: 'rc-income' }, { name: 'Running costs', cls: 'rc-costs' }]} />
         <Columns months={months} label="Income and running costs each month"
@@ -256,6 +259,18 @@ export function ProfitReport({ rows, costs, statementHref, preview = false, atte
             { name: 'Running costs', cls: 'rc-costs', values: rows.map((r) => n(r.cost_pence)) },
           ]} />
         </Chart>
+        <figure className="rc-card rc-notes">
+          <figcaption><strong>Notes</strong><span>To help read these figures</span></figcaption>
+          <ul>
+            {rows.filter((r) => (r.school_note ?? '').trim()).map((r) => (
+              <li key={r.statement_id}><strong>{formatMonth(r.month)}.</strong> {r.school_note}</li>
+            ))}
+            {rates.length > 0 && <li>The school receives <strong>{rates.join(', then ')}</strong> of each month’s profit.</li>}
+            <li>The year runs from September to August. Each month’s figures come from that month’s statement.</li>
+            {preview && <li>Months marked as drafts are shared for review. They are not confirmed and may change.</li>}
+          </ul>
+        </figure>
+        </div>
         <div className="rc-stack">
         {splitAdds && (
           <Chart title="Where the income went" sub={`Every pound taken so far in ${yearLabel(last.year_start)}`}>
@@ -280,7 +295,7 @@ export function ProfitReport({ rows, costs, statementHref, preview = false, atte
             <tbody>
               {rows.map((r) => (
                 <tr key={r.statement_id}>
-                  <td><Link href={statementHref(r.statement_id)}>{formatMonth(r.month)}</Link></td>
+                  <td><Link href={statementHref(r.statement_id)}>{formatMonth(r.month)}</Link>{r.is_preview && <small className="rc-draft">draft</small>}</td>
                   <td>{formatPounds(r.income_pence)}</td><td>{formatPounds(r.cost_pence)}</td>
                   <td>{formatPounds(r.profit_pence)}</td><td>{formatPounds(r.school_share_pence)}</td>
                 </tr>
