@@ -14,22 +14,6 @@ annual leave, Pulse, the rota, payroll, school profit share and franchises. What
 - **Security lives in the database.** Row level security and triggers enforce who can see and
   change what, so a bug in a page can’t leak or corrupt records. Read [SECURITY.md](SECURITY.md).
 
-![Club home](docs/preview/home.png)
-
-![Applicant form](docs/preview/apply.png)
-
-![Signing a contract](docs/preview/sign.png)
-
-![Annual leave in the portal](docs/preview/leave.png)
-
-![MSF statement](docs/preview/statement.png)
-
-![Pulse week](docs/preview/pulse.png)
-
-![Rota](docs/preview/rota.png)
-
-![Payroll](docs/preview/payroll.png)
-
 ## Getting started
 
 Requirements: Node 22+, Docker (for local Supabase), the [Supabase CLI](https://supabase.com/docs/guides/local-development).
