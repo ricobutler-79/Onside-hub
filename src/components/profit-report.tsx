@@ -168,11 +168,13 @@ function Chart({ title, sub, children }: { title: string; sub: string; children:
   );
 }
 
-export function ProfitReport({ rows, costs, statementHref }: {
+export function ProfitReport({ rows, costs, statementHref, preview = false }: {
   /** One site, one September-to-August year, oldest month first. */
   rows: ReportRow[];
   costs: ReportCost[];
   statementHref: (id: string) => string;
+  /** Finance's preview: some months are not published yet. */
+  preview?: boolean;
 }) {
   const last = rows.at(-1);
   if (!last) return null;
@@ -196,7 +198,7 @@ export function ProfitReport({ rows, costs, statementHref }: {
         <div>
           <p>{last.club} · profit share report</p>
           <h2>{last.site}, {yearLabel(last.year_start)}</h2>
-          <p>{period}, from {rows.length} published {rows.length === 1 ? 'statement' : 'statements'}.</p>
+          <p>{period}, from {rows.length} {preview ? '' : 'published '}{rows.length === 1 ? 'statement' : 'statements'}{preview ? ', including months not yet published' : ''}.</p>
         </div>
         <div className="rc-hero">
           <span>School’s share so far</span>
@@ -218,7 +220,7 @@ export function ProfitReport({ rows, costs, statementHref }: {
       </ul>
 
       <div className="rc-grid2">
-        <Chart title="School’s share each month" sub="What each published statement pays the school">
+        <Chart title="School’s share each month" sub="What each month’s statement pays the school">
           <Columns months={months} series={[{ name: 'School’s share', cls: 'rc-school', values: share }]} label="School’s share each month" mark />
         </Chart>
         <Chart title="School’s share building through the year" sub="Running total since September">
@@ -247,7 +249,7 @@ export function ProfitReport({ rows, costs, statementHref }: {
       </div>
 
       <figure className="rc-card">
-        <figcaption><strong>The figures</strong><span>Taken from each month’s published statement</span></figcaption>
+        <figcaption><strong>The figures</strong><span>Taken from each month’s statement</span></figcaption>
         <div className="table-scroll">
           <table className="table rc-table">
             <thead><tr><th>Month</th><th>Income</th><th>Running costs</th><th>Profit</th><th>School’s share</th></tr></thead>
@@ -270,7 +272,7 @@ export function ProfitReport({ rows, costs, statementHref }: {
           </table>
         </div>
       </figure>
-      <p className="rc-foot">Prepared by {last.club} from published statements only. The monthly statements remain the formal record.</p>
+      <p className="rc-foot">{preview ? `Preview prepared by ${last.club}. It includes months that are not published yet, so figures may change.` : `Prepared by ${last.club} from published statements only. The monthly statements remain the formal record.`}</p>
     </article>
   );
 }

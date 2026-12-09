@@ -60,7 +60,7 @@ export default async function ProfitSitePage({ params, searchParams }: PageProps
       <PageHeading eyebrow="Profit share" title={site.name}
         description={agreement ? `Agreement from ${formatMonth(agreement.starts_month)} · school share ${formatBps(rates[0]?.school_share_bps)}` : 'No agreement yet.'}>
         <Link className="button secondary" href={`${base}/${site.id}/weeks`}>Weekly sales</Link>
-        <Link className="button secondary" href={`${base}/${site.id}/report`}>Report for the school</Link>
+        <Link className="button secondary" href={`${base}/${site.id}/report`}>Report for governors</Link>
         <Link className="button secondary" href={`${base}/${site.id}/school-view`}>View as the school</Link>
         {agreement && (
           <form action={openMonth} className="month-jump">
