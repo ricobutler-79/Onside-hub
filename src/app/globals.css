@@ -431,19 +431,12 @@ details.inline-edit .form { padding: 16px; border: 1px solid var(--line); border
 
 /* Application form: numbered sections */
 form { counter-reset: form-section; }
-fieldset.form-section { counter-increment: form-section; border-top: 4px solid var(--charcoal); }
-.form-section legend { font-family: var(--display); font-size: 20px; font-weight: 600; }
-.form-section legend::before {
-  content: counter(form-section); display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px;
-  margin-right: 10px; border-radius: 50%; background: var(--red); color: var(--white); font-size: 14px; vertical-align: 2px;
-}
 
 /* 12. Record layouts ------------------------------------------------------- */
 .stage-group + .stage-group { border-top: 1px solid var(--line); }
 .stage-group > h3 { padding: 16px 22px 4px; color: var(--muted); font-size: 12px; letter-spacing: 1.2px; text-transform: uppercase; }
 .task { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 16px; padding: 12px 22px; }
 .task + .task { border-top: 1px solid #f0f1f4; }
-.task-title { font-weight: 500; }
 .task-meta { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 1px; color: var(--muted); font-size: 12px; }
 .task .inline-edit { grid-column: 1 / -1; }
 .reference + .reference { border-top: 1px solid var(--line); }
@@ -889,8 +882,6 @@ summary.ws-line:hover, .ws-week[open] > summary { background: #f7f7f9; }
 .msf-story li.is-excluded { opacity: 0.5; text-decoration: line-through; }
 .msf-story p { margin: 6px 0 0; color: var(--muted); font-size: 12px; }
 .msf-story a { color: var(--accent-deep); font-weight: 600; }
-.trail-order:target { background: var(--accent-soft); }
-.msf-doc-line { margin: 10px 0 0; color: var(--muted); font-size: 13px; }
 .msf-doc-foot { margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
 .msf-doc-foot p { margin: 0 0 6px; }
 .msf-imported { max-width: 860px; margin: 8px auto 16px; }
@@ -898,7 +889,6 @@ summary.ws-line:hover, .ws-week[open] > summary { background: #f7f7f9; }
 @media print {
   .msf-doc { max-width: none; padding: 0; border: 0; border-radius: 0; box-shadow: none; }
   .msf-sums strong { font-size: 18pt; }
-  .trail-panel:not([open]) { display: none; }
   .msf-ledger tr { break-inside: avoid; }
   .msf-ledger thead { display: table-header-group; }
 }
@@ -916,43 +906,7 @@ summary.ws-line:hover, .ws-week[open] > summary { background: #f7f7f9; }
 }
 
 /* Franchise month: the money trail, compact, grouped by order. */
-.trail-panel { max-width: 860px; margin-left: auto; margin-right: auto; }
-.trail-summary {
-  display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 22px;
-  cursor: pointer; list-style: none;
-}
-.trail-summary::-webkit-details-marker { display: none; }
-.trail-summary > span:first-child { display: flex; flex-direction: column; gap: 2px; }
-.trail-summary strong { font-family: var(--display); font-weight: 600; font-size: 18px; }
-.trail-summary small { color: var(--muted); font-size: 13px; }
-.trail-toggle { color: var(--accent-deep); font-weight: 600; font-size: 14px; }
-.trail-panel[open] .trail-toggle { font-size: 0; }
-.trail-panel[open] .trail-toggle::after { content: 'Hide'; font-size: 14px; }
 .trail { margin: 0; padding: 0; list-style: none; }
-.trail-order { padding: 8px 22px; border-top: 1px solid var(--line); }
-.trail-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-.trail-who { min-width: 0; overflow-wrap: anywhere; font-size: 14px; }
-.trail-who strong { margin-right: 4px; }
-.trail-net { flex: none; font-weight: 700; font-variant-numeric: tabular-nums; }
-.trail-moves { margin: 2px 0 0; padding: 0; list-style: none; }
-.trail-moves li {
-  display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; align-items: baseline; gap: 10px;
-  padding: 1px 0; color: var(--muted); font-size: 13px;
-}
-.trail-what { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.trail-amount { font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
-.trail-moves .is-in .trail-amount { color: var(--good); }
-.trail-moves .is-credit .trail-amount { color: var(--info); }
-.trail-moves .is-out .trail-amount { color: var(--bad); }
-.trail-moves .is-excluded { opacity: 0.55; }
-.trail-moves .is-excluded .trail-amount { text-decoration: line-through; }
-.trail-adjust > summary { display: inline-block; margin-top: 2px; color: var(--accent-deep); font-size: 12px; font-weight: 600; cursor: pointer; }
-.trail-adjust ul { margin: 6px 0; padding: 8px 10px; list-style: none; background: var(--canvas); border-radius: 8px; font-size: 13px; }
-.trail-adjust li { display: grid; gap: 4px; padding: 4px 0; }
-.trail-adjust li + li { border-top: 1px solid var(--line); }
-@media (max-width: 700px) {
-  .trail-order, .trail-summary { padding-left: 12px; padding-right: 12px; }
-}
 
 /* Month inputs: iPad Safari draws them wider than their box. */
 .field input[type="month"], .field input[type="date"] { min-width: 0; max-width: 100%; text-align: left; }
@@ -1339,12 +1293,6 @@ details.stage.is-optional .stage-name { color: var(--muted); font-weight: 500; }
 
 /* Applicant portal & application forms */
 .main.narrow { max-width: 920px; }
-.form-section {
-  display: grid; gap: 16px; margin: 0 0 22px; padding: 22px;
-  background: var(--white); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow);
-}
-.form-section legend { float: left; width: 100%; margin-bottom: 4px; padding: 0; font-size: 17px; font-weight: 700; }
-.form-section legend + * { clear: both; }
 .form-row.three { grid-template-columns: 2fr 1.5fr 1fr; }
 .entry { display: grid; gap: 12px; padding: 16px; border: 1px solid var(--line); border-radius: 8px; background: #fafbfc; }
 .sticky-actions {
@@ -1366,8 +1314,6 @@ details.stage.is-optional .stage-name { color: var(--muted); font-weight: 500; }
 
 /* MSF statements */
 .statement { display: grid; gap: 22px; }
-.statement-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; flex-wrap: wrap; }
-.statement-head img { width: 180px; height: auto; }
 .table tfoot td { padding-top: 16px; border-top: 2px solid var(--ink); background: #fafbfc; }
 tr.muted td { color: var(--muted); text-decoration: line-through; }
 tr.muted td:last-child { text-decoration: none; }
@@ -1397,7 +1343,6 @@ tr.muted td:last-child { text-decoration: none; }
    All of it is switched off for people who ask for reduced motion (section 2). */
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @keyframes settle { from { opacity: 0.55; } to { opacity: 1; } }
-@keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
 .main { animation: settle 0.18s ease-out both; }
 details[open] > :not(summary) { animation: rise 0.18s ease-out both; }
 .button, .section-link, .sub-link, .stepper-step, .summary-tile, .table tbody tr {
@@ -1406,14 +1351,6 @@ details[open] > :not(summary) { animation: rise 0.18s ease-out both; }
 .button:active:not(:disabled), .section-link:active, .sub-link:active, .stepper-step:active { transform: scale(0.97); }
 .panel { transition: box-shadow 0.2s; }
 .table tbody tr:hover { background: var(--accent-soft); }
-.skeleton {
-  border-radius: var(--radius); background: linear-gradient(90deg, #e9eaed 25%, #f4f5f7 50%, #e9eaed 75%);
-  background-size: 200% 100%; animation: shimmer 1.2s linear infinite;
-}
-.skeleton.heading { height: 92px; margin-bottom: 16px; border-radius: 14px; background-color: var(--charcoal); background-image: linear-gradient(90deg, #2d2e34 25%, #3a3b42 50%, #2d2e34 75%); }
-.skeleton.row { height: 64px; margin-bottom: 12px; }
-.skeleton.block { height: 260px; }
-.skeleton.pill { width: 96px; height: 36px; border-radius: 8px; }
 
 /* Display type: Roboto Condensed semi-bold for headings and buttons (normal capitalisation),
    with a red slash on panel titles. Body text stays regular Roboto. Kept after the component rules so it wins. */
@@ -1539,16 +1476,6 @@ details[open] > :not(summary) { animation: rise 0.18s ease-out both; }
 .choice-card:has(input:focus-visible) { outline: var(--focus); outline-offset: 2px; }
 
 /* 11e. Rota week grid: sessions down the side, days across. Red = needs cover; empty = no shift -- */
-.rota-sites { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
-.rota-site {
-  display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 4px 12px; border: 1px solid var(--line); border-radius: 999px;
-  background: var(--white); color: var(--ink); font-size: 13px; font-weight: 600; text-decoration: none;
-}
-.rota-site:hover { border-color: var(--accent); }
-.rota-site[aria-current] { background: var(--charcoal); border-color: var(--charcoal); color: var(--white); }
-.rota-site span { min-width: 20px; padding: 0 6px; border-radius: 999px; background: var(--red); color: var(--white); font-size: 12px; line-height: 20px; text-align: center; }
-.rota-key { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; margin: 0 0 14px; color: var(--muted); font-size: 12px; }
-.rota-key .rota-chip { margin: 0; cursor: default; }
 
 .rota-grid-card { margin-bottom: 14px; overflow: hidden; background: var(--white); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 3px 12px #22262f0d; }
 .rota-grid-card > header { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; padding: 10px 14px; border-bottom: 1px solid var(--line); box-shadow: inset 5px 0 0 var(--accent); }
@@ -1578,17 +1505,8 @@ a.rota-chip.is-open:hover { background: var(--bad); color: var(--white); }
 .rota-chip.is-editing { box-shadow: 0 0 0 2px var(--accent); }
 .rota-chip.is-draft { outline: 1.5px dashed var(--muted); outline-offset: 1px; opacity: 0.85; }
 .rota-chip i { flex: none; width: 5px; height: 5px; border-radius: 50%; background: currentColor; opacity: 0.55; }
-
-.rota-edit { margin-bottom: 14px; padding: 14px 16px 16px; background: var(--white); border: 2px solid var(--accent); border-radius: 14px; box-shadow: 0 10px 28px #22262f1f; scroll-margin-top: 80px; }
-.rota-edit > header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
-.rota-edit h2 { margin: 0; font-family: var(--display); font-weight: 600; font-size: 19px; }
-.rota-edit > header p { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
 .rota-edit-close { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 36px; height: 36px; border-radius: 9px; color: var(--muted); }
 .rota-edit-close:hover { background: var(--neutral-bg); color: var(--ink); }
-.rota-edit form { display: grid; gap: 12px; }
-.rota-edit-fields { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(124px, 1fr) minmax(124px, 1fr) minmax(0, 1.5fr); gap: 10px; }
-.rota-edit-fields .field { margin: 0; }
-.rota-edit-wide { grid-column: 1 / -1; }
 .rota-scope { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0; border: 0; min-width: 0; }
 .rota-scope legend { margin-bottom: 6px; padding: 0; font-weight: 700; font-size: 14px; }
 .rota-scope label { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; cursor: pointer; }
@@ -1597,8 +1515,6 @@ a.rota-chip.is-open:hover { background: var(--bad); color: var(--white); }
 .rota-scope strong { display: block; font-size: 14px; }
 .rota-scope small { display: block; color: var(--muted); font-size: 12px; }
 @media (max-width: 640px) {
-  .rota-edit-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .rota-edit-fields > :first-child, .rota-edit-fields > :nth-child(4) { grid-column: 1 / -1; }
   .rota-scope { grid-template-columns: minmax(0, 1fr); }
   .rota-grid th:first-child { width: 96px; }
 }
@@ -1679,13 +1595,7 @@ section.rb-school > .rb-band .rb-band-kind { display: inline-flex; align-items: 
 .rb-school > .empty { margin: 0; padding: 12px; }
 .rb-tabs a[aria-current] span { background: var(--red); }
 /* Sessions sit side by side when there is room, so a wide screen is filled and a day needs less scrolling. */
-.rb-bands { display: flex; flex-wrap: wrap; overflow: hidden; }
-.rb-bands > * { flex: 1 1 290px; min-width: 0; box-shadow: -1px 0 0 var(--line), 0 -1px 0 var(--line); }
-.rb-bands .rb-band { border-top: 0; }
 /* The session's colour runs down the whole block, not just its heading. */
-.rb-bands > .rb-block { border-left: 4px solid var(--band); }
-.rb-bands > .rb-block > .rb-band { box-shadow: none; padding-left: 8px; }
-.rb-bands > .rb-block > .rb-row { padding-left: 8px; }
 .rb-site { border-top: 0; }
 .rb-site h3 { margin: 0; padding: 6px 12px 0; font-family: var(--display); font-weight: 600; font-size: 15px; color: var(--band); }
 .rb-row { display: grid; grid-template-columns: 96px minmax(0, 1fr); align-items: start; gap: 8px; padding: 5px 10px 5px 12px; border-top: 1px solid #eff0f3; }
@@ -1995,8 +1905,6 @@ button[aria-busy='true'] { opacity: 0.7; cursor: progress; }
 .todo-col.is-them li a { color: var(--muted); }
 .todo-col.is-them li a::before { content: ''; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--warn); }
 .todo-col > p { color: var(--muted); font-size: 14px; }
-.prompts { margin: 0 0 12px; padding-left: 20px; }
-.prompts li { margin: 2px 0; }
 @media (max-width: 760px) { .todo { grid-template-columns: 1fr; } }
 
 /* Add and invite in one step. */
@@ -2545,8 +2453,6 @@ path.rc-onside, rect.rc-onside { fill: var(--rc-onside); }
 .pn-grid tbody th small a { color: var(--accent-deep); font: inherit; font-weight: 600; text-decoration: underline; }
 .pn-card-chips { margin: 0 0 0 auto; }
 .pn-grid tfoot .pn-band > * { border-top: 3px solid var(--accent); }
-.pn-occ { display: inline-flex; align-items: center; gap: 8px; }
-.pn-occ strong { font-size: 18px !important; }
 .pn-note { display: flex; align-items: center; gap: 8px; margin: 0; padding: 10px 20px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
 .pn-full-key { width: 14px; height: 14px; border-radius: 4px; background: var(--red); }
 @media (max-width: 640px) {
@@ -2559,7 +2465,6 @@ path.rc-onside, rect.rc-onside { fill: var(--rc-onside); }
 }
 
 /* 11i. Home: the date beside the title, then a row of live figures that fills the width. */
-
 
 /* 11j. Staff portal: your pay this period (earned, still to come, and the total). */
 .my-pay { margin: 0 0 18px; padding: 16px 18px 14px; background: var(--white); border: 1px solid var(--line); border-top: 4px solid var(--finance); border-radius: 14px; box-shadow: 0 3px 12px #22262f0d; }
@@ -2948,7 +2853,6 @@ path.rc-onside, rect.rc-onside { fill: var(--rc-onside); }
   .main { padding: 12px 12px 28px; }
   .form-row, .form-row.three, .signature-block { grid-template-columns: 1fr; }
   .stat-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .form-section { padding: 16px; }
   .page-heading { padding: 13px 16px; border-radius: 12px; }
   .table { font-size: 13px; }
   .panel-head, .panel-body { padding-left: 16px; padding-right: 16px; }
