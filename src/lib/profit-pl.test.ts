@@ -38,3 +38,24 @@ test('builds the PDF with a safe file name', () => {
   assert.equal(profitStatementPdf(file).subarray(0, 8).toString('latin1'), '%PDF-1.7');
   assert.equal(profitStatementFileName(file), 'Profit share statement - Example PrimaryClub - 2026-09 v2.pdf');
 });
+
+test('fixed costs get their own section when the statement records them', () => {
+  const withFixed: StatementSnapshot = {
+    ...snapshot,
+    costs: [
+      { category: 'Staffing', description: 'Wages', amount_pence: 500000, standing: false },
+      { category: 'Employer costs', description: 'Employer NI and Pension (15% of staff wages)', amount_pence: 75000, standing: true },
+      { category: 'Hosting', description: 'Hosting', amount_pence: 17500, standing: true },
+      { category: 'Corporation tax', description: 'Corporation tax (20% of profit)', amount_pence: 81500, standing: true },
+    ],
+    totals: { income_pence: 1000000, cost_pence: 674000, profit_pence: 326000, share_base_pence: 326000, school_share_pence: 130400, onside_pence: 195600 },
+  };
+  const pl = profitAndLoss(withFixed);
+  assert.deepEqual(pl.running.map((g) => g.category), ['Staffing']);
+  assert.deepEqual(pl.fixed.map((g) => g.category), ['Employer costs', 'Hosting']);
+  assert.deepEqual([pl.runningPence, pl.fixedPence, pl.costsBeforeTaxPence, pl.taxPence], [500000, 92500, 592500, 81500]);
+  // older statements carry no flag: everything stays in one section
+  const old = profitAndLoss(snapshot);
+  assert.equal(old.fixed.length, 0);
+  assert.equal(old.runningPence, null);
+});

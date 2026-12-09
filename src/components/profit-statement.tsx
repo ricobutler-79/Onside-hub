@@ -1,3 +1,4 @@
+import { Fragment as FragmentRows } from 'react';
 import { formatDate, formatMonth, formatPounds } from '@/lib/labels';
 import { profitAndLoss } from '@/lib/profit-pl';
 import { amountBasisLabels, incomeBasisLabels, lossRuleText, type StatementSnapshot } from '@/lib/profit-share';
@@ -64,21 +65,31 @@ export function ProfitStatement({
           ))}
           <tr className="is-total"><td>Total income</td><td>{formatPounds(pl.incomePence)}</td></tr>
         </tbody>
-        <thead><tr><th scope="col">{pl.taxPence == null ? 'Less costs' : 'Less costs before tax'}</th><th scope="col">Amount</th></tr></thead>
+        {[
+          { key: 'running', title: pl.fixed.length ? 'Less running costs' : pl.taxPence == null ? 'Less costs' : 'Less costs before tax', groups: pl.running, subtotal: pl.runningPence, label: 'Running costs' },
+          { key: 'fixed', title: 'Less fixed costs', groups: pl.fixed, subtotal: pl.fixedPence, label: 'Fixed costs' },
+        ].filter((part) => part.key === 'running' || part.groups.length > 0).map((part) => (
+          <FragmentRows key={part.key}>
+            <thead><tr><th scope="col">{part.title}{part.key === 'fixed' && <small>charged on the same basis every month</small>}</th><th scope="col">Amount</th></tr></thead>
+            <tbody>
+              {part.groups.length === 0 && <tr className="is-muted"><td>No costs included</td><td>{formatPounds(0)}</td></tr>}
+              {part.groups.flatMap((group) => [
+                <tr key={group.category}>
+                  <td>{group.category}{pl.itemised && <small>{group.items.length} item{group.items.length === 1 ? '' : 's'}</small>}</td>
+                  <td>{formatPounds(group.pence)}</td>
+                </tr>,
+                ...(pl.itemised ? group.items.map((item, i) => (
+                  <tr key={`${group.category}${i}`} className="is-item">
+                    <td>{item.description}{item.date && <small>{formatDate(item.date)}</small>}</td>
+                    <td>{formatPounds(item.pence)}</td>
+                  </tr>
+                )) : []),
+              ])}
+              {part.subtotal != null && <tr className="is-sub"><td>{part.label}</td><td>{formatPounds(part.subtotal)}</td></tr>}
+            </tbody>
+          </FragmentRows>
+        ))}
         <tbody>
-          {pl.costs.length === 0 && <tr className="is-muted"><td>No costs included</td><td>{formatPounds(0)}</td></tr>}
-          {pl.costs.flatMap((group) => [
-            <tr key={group.category}>
-              <td>{group.category}{pl.itemised && <small>{group.items.length} item{group.items.length === 1 ? '' : 's'}</small>}</td>
-              <td>{formatPounds(group.pence)}</td>
-            </tr>,
-            ...(pl.itemised ? group.items.map((item, i) => (
-              <tr key={`${group.category}${i}`} className="is-item">
-                <td>{item.description}{item.date && <small>{formatDate(item.date)}</small>}</td>
-                <td>{formatPounds(item.pence)}</td>
-              </tr>
-            )) : []),
-          ])}
           <tr className="is-total">
             <td>{pl.taxPence == null ? 'Total costs' : 'Total costs before tax'}</td>
             <td>{formatPounds(pl.costsBeforeTaxPence ?? pl.costPence)}</td>
