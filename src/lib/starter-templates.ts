@@ -38,6 +38,13 @@ export const fieldLabels: Record<string, { label: string; hint?: string; long?: 
   separate: { label: 'Separately signed agreements', hint: 'Enter None if none apply', long: true },
   handbook: { label: 'Handbook version and date' },
   handbookLocation: { label: 'Where the handbook is available' },
+  course: { label: 'Course or qualification', long: true },
+  provider: { label: 'Training provider' },
+  trainingStart: { label: 'Training start date', hint: 'e.g. 3 February 2027' },
+  trainingEnd: { label: 'Expected completion date', hint: 'e.g. 30 June 2027' },
+  maxCost: { label: 'Maximum recoverable cost (£)', hint: 'The most they could ever be asked to repay' },
+  costBreakdown: { label: 'Cost breakdown', hint: 'Fees and other agreed recoverable items. Leave out anything that can’t lawfully be recovered.', long: true },
+  trainingTime: { label: 'Training time and pay', hint: 'Attendance, release from work and how the time is paid', long: true },
 };
 
 /** Filled in automatically from the person and club records. */

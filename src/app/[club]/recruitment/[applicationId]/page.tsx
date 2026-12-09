@@ -35,6 +35,7 @@ import { deleteCandidate, requestTraining } from '../applicant-actions';
 import { sendStarterPolicies } from '../../people/agreement-actions';
 import { SubmitButton } from '@/components/submit-button';
 import { STARTER_POLICIES, findPolicy, policyState, type PolicyState } from '@/lib/starter-policies';
+import { docStateLabels, employmentContractLine, trainingAgreementLine } from '@/lib/journey-documents';
 import type { ApplicantFile } from '@/lib/applicant-files';
 
 export const metadata = { title: 'Application' };
@@ -94,13 +95,18 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
   // Starter policies: what is uploaded, and what this person has been sent. HR only (row level security agrees).
   const [{ data: policyRows }, { data: sentRows }] = hr
     ? await Promise.all([
-        supabase.from('document_templates').select('id, title, version')
-          .eq('org_id', club.id).eq('kind', 'policy').eq('is_active', true),
-        supabase.from('signature_requests').select('title, status').eq('org_id', club.id).eq('person_id', application.people.id),
+        supabase.from('document_templates').select('id, title, kind, version, is_active')
+          .eq('org_id', club.id).eq('is_active', true),
+        supabase.from('signature_requests').select('id, title, status').eq('org_id', club.id).eq('person_id', application.people.id),
       ])
     : [{ data: null }, { data: null }];
-  const policyTemplates = (policyRows ?? []) as { id: string; title: string; version: number }[];
-  const policySent = (sentRows ?? []) as { title: string; status: string }[];
+  const allTemplates = (policyRows ?? []) as { id: string; title: string; kind: string; version: number; is_active: boolean }[];
+  const policyTemplates = allTemplates.filter((t) => t.kind === 'policy');
+  const policySent = (sentRows ?? []) as { id: string; title: string; status: string }[];
+  const personBase = `/${club.slug}/people/${application.people.id}`;
+  const docWhere = { person: personBase, documents: `/${club.slug}/documents`, request: (id: string) => `${personBase}/agreements/${id}` };
+  const contractLine = employmentContractLine(allTemplates, policySent, docWhere);
+  const trainingLine = trainingAgreementLine(allTemplates, policySent, docWhere);
   const policies = STARTER_POLICIES.map((name) => ({
     name,
     state: policyState(name, Boolean(findPolicy(name, policyTemplates)), policySent),
@@ -470,15 +476,21 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
 
           {hr && (
             <Panel
-              title="Policies to sign"
-              description={`${policies.filter((p) => p.state === 'signed').length} of ${policies.length} signed`}
+              title="Documents to sign"
+              description={`${policies.filter((p) => p.state === 'signed').length + (contractLine.state === 'signed' ? 1 : 0)} of ${policies.length + 1} signed`}
             >
               <ul className="pol-list">
+                {[contractLine, ...(trainingLine ? [trainingLine] : [])].map((d) => (
+                  <li key={d.name} className={`is-${d.state === 'countersign' ? 'ready' : d.state}`}>
+                    <span>{d.name}{d.state === 'optional' && <small> (only if a course is funded)</small>}</span>
+                    <Link href={d.href}>{d.state === 'ready' || d.state === 'optional' ? 'Send' : docStateLabels[d.state]}</Link>
+                  </li>
+                ))}
                 {policies.map((p) => (
                   <li key={p.name} className={`is-${p.state}`}>
                     <span>{p.name}</span>
                     {p.state === 'missing' ? (
-                      <Link href={`/${club.slug}/documents?tab=upload`}>Awaiting document</Link>
+                      <Link href={`/${club.slug}/documents`}>Awaiting document</Link>
                     ) : (
                       <em>{policyStateLabels[p.state]}</em>
                     )}

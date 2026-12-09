@@ -2175,6 +2175,10 @@ button[aria-busy='true'] { opacity: 0.7; cursor: progress; }
 .pol-list li:first-child { border-top: 0; }
 .pol-list em, .pol-list a { font-size: 13px; font-style: normal; font-weight: 600; white-space: nowrap; }
 .pol-list li.is-missing a { color: var(--warn); }
+.pol-list li.is-ready a, .pol-list li.is-optional a { color: var(--accent-deep); }
+.pol-list li.is-sent a { color: var(--info); }
+.pol-list li.is-signed a { color: var(--good); }
+.pol-list span small { color: var(--muted); font-size: 12.5px; }
 .pol-list li.is-ready em { color: var(--accent-deep); }
 .pol-list li.is-sent em { color: var(--info); }
 .pol-list li.is-signed em { color: var(--good); }
