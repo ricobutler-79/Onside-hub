@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { LinkPending } from '@/components/link-pending';
 import { HubShell } from '@/components/hub-shell';
 import { Flash, PageHeading, param, type PageProps } from '@/components/ui';
 import { HR_ROLES, requireMember } from '@/lib/auth';
@@ -108,7 +109,7 @@ export default async function LeavePage({ params, searchParams }: PageProps<{ cl
           </div>
           <nav className="tabs" aria-label="Leave sections">
             {TABS.map((t) => (
-              <Link key={t.key} className="tab" href={`?tab=${t.key}${yearQuery}`} aria-current={t.key === tab ? 'page' : undefined}>
+              <Link key={t.key} className="tab" href={`?tab=${t.key}${yearQuery}`} aria-current={t.key === tab ? 'page' : undefined}><LinkPending />
                 {t.label}
                 {t.key === 'requests' && toDecide > 0 && <span className="tab-count is-alert">{toDecide}</span>}
               </Link>

@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { LinkPending } from '@/components/link-pending';
 import { ApplicantShell } from '@/components/applicant-shell';
 import { PrintButton } from '@/components/print-button';
 import { ProfitReport, pickReport, type Attendance, type ReportCost, type ReportRow } from '@/components/profit-report';
@@ -51,10 +52,10 @@ export default async function SchoolReportPage({ searchParams }: PageProps<objec
       {(sites.length > 1 || years.length > 1) && siteId && (
         <nav className="tabs no-print" aria-label="Choose a report">
           {sites.length > 1 && sites.map((s) => (
-            <Link key={s.id} className="tab" href={link(s.id, yearStart ?? 0)} aria-current={s.id === siteId ? 'page' : undefined}>{s.name}</Link>
+            <Link key={s.id} className="tab" href={link(s.id, yearStart ?? 0)} aria-current={s.id === siteId ? 'page' : undefined}><LinkPending />{s.name}</Link>
           ))}
           {years.length > 1 && years.map((y) => (
-            <Link key={y} className="tab" href={link(siteId, y)} aria-current={y === yearStart ? 'page' : undefined}>{yearLabel(y)}</Link>
+            <Link key={y} className="tab" href={link(siteId, y)} aria-current={y === yearStart ? 'page' : undefined}><LinkPending />{yearLabel(y)}</Link>
           ))}
         </nav>
       )}

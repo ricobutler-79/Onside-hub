@@ -79,22 +79,18 @@ export const vaultUnlockPath = (next: string) => `/mfa/verify?reason=vault&next=
 export const requireMember = cache(async (clubSlug: string, allow?: readonly Role[]) => {
   const user = await requireUser();
 
-  const { data: clubRow } = await user.supabase
-    .from('organisations')
-    .select('id, name, slug, required_references')
-    .eq('slug', clubSlug)
-    .maybeSingle();
-  const club = clubRow as Club | null;
-  if (!club) notFound();
-
-  const { data: membershipRow } = await user.supabase
+  // One round trip: the membership with its club. Row level security is unchanged (both tables are still
+  // read as the signed-in user), and "not a member" and "no such club" still look the same: no row.
+  const { data: row } = await user.supabase
     .from('memberships')
-    .select('role, can_finance, can_operations')
-    .eq('org_id', club.id)
+    .select('role, can_finance, can_operations, organisations!inner ( id, name, slug, required_references )')
+    .eq('organisations.slug', clubSlug)
     .eq('user_id', user.userId)
     .maybeSingle();
-  const membership = membershipRow as { role: Role; can_finance: boolean; can_operations: boolean } | null;
-  if (!membership) notFound();
+  const membership = row as unknown as
+    { role: Role; can_finance: boolean; can_operations: boolean; organisations: Club | null } | null;
+  const club = membership?.organisations ?? null;
+  if (!membership || !club) notFound();
   if (allow && !allow.includes(membership.role)) notFound();
 
   const finance = membership.role === 'owner' || membership.can_finance;

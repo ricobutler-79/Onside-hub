@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { LinkPending } from '@/components/link-pending';
 import { notFound } from 'next/navigation';
 import { Camera, FileText, KeyRound, Lock, LockOpen, Upload } from 'lucide-react';
 import { HubShell } from '@/components/hub-shell';
@@ -226,7 +227,7 @@ export default async function PersonPage({ params, searchParams }: PageProps<Par
 
       <nav className="tabs" aria-label="Sections of this record">
         {tabs.map((t) => (
-          <Link key={t.key} className="tab" href={t.key === 'overview' ? base : `${base}?tab=${t.key}`} aria-current={tab === t.key ? 'page' : undefined}>
+          <Link key={t.key} className="tab" href={t.key === 'overview' ? base : `${base}?tab=${t.key}`} aria-current={tab === t.key ? 'page' : undefined}><LinkPending />
             {t.label}
             {t.count !== undefined && <span className={`tab-count ${t.alert ? 'is-alert' : ''}`}>{t.count}</span>}
           </Link>
