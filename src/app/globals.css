@@ -12,7 +12,9 @@
 @font-face { font-family: Roboto; src: url('/fonts/roboto-400.woff2') format('woff2'); font-weight: 400; font-display: swap; }
 @font-face { font-family: Roboto; src: url('/fonts/roboto-500.woff2') format('woff2'); font-weight: 500; font-display: swap; }
 @font-face { font-family: Roboto; src: url('/fonts/roboto-700.woff2') format('woff2'); font-weight: 700; font-display: swap; }
-@font-face { font-family: 'Roboto Condensed'; src: url('/fonts/roboto-condensed-600.woff') format('woff'); font-weight: 600; font-display: swap; }
+/* Display face: Roboto semi-condensed at weight 650 (the old fully condensed cut looked stretched and thin on tablets). Kept under the
+   same family name so every heading, button and big number picks it up. */
+@font-face { font-family: 'Roboto Condensed'; src: url('/fonts/roboto-display-650.woff') format('woff'); font-weight: 600; font-display: swap; }
 
 :root {
   --charcoal: #27282d;
@@ -2078,7 +2080,7 @@ button[aria-busy='true'] { opacity: 0.7; cursor: progress; }
 /* 11r. Home: the matchday board. Today's figures sit on a charcoal scoreboard with pitch markings,
         what needs doing reads as a table (biggest first), and each part of the hub is a column
         under a slanted tab in its own colour. ------------------------------------------------ */
-.board { position: relative; overflow: hidden; margin-bottom: 16px; padding: 14px 20px 0; border-radius: 16px; color: var(--white);
+.board { position: relative; overflow: hidden; margin-bottom: 24px; padding: 14px 20px 0; border-radius: 16px; color: var(--white);
   background:
     radial-gradient(circle at 86% 46%, transparent 0 62px, #ffffff1c 62px 63.5px, transparent 63.5px),
     linear-gradient(90deg, transparent calc(86% - 1px), #ffffff1c calc(86% - 1px) calc(86% + 1px), transparent calc(86% + 1px)),
@@ -2088,8 +2090,8 @@ button[aria-busy='true'] { opacity: 0.7; cursor: progress; }
 .board-club { color: #c9cbd2; font-size: 12.5px; font-weight: 500; }
 .board-head h1 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 9px; font-family: var(--display); font-weight: 600; font-size: 30px; line-height: 1.05; letter-spacing: 0; }
 .board-head h1 span { color: #c9cbd2; font-size: 18px; }
-.board-scores { position: relative; display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); margin: 0 -20px; padding: 0; list-style: none; overflow: hidden; }
-.board-scores li { margin: 0 -1px -1px 0; border-top: 1px solid #ffffff24; border-right: 1px solid #ffffff24; background: #1d1e22; }
+.board-scores { position: relative; display: flex; flex-wrap: wrap; margin: 0 -20px; padding: 0; list-style: none; overflow: hidden; }
+.board-scores li { flex: 1 1 33%; min-width: 0; margin: 0 0 0 -1px; border-top: 1px solid #ffffff24; border-left: 1px solid #ffffff24; background: #1d1e22; }
 .board-score { display: grid; align-content: start; gap: 1px; height: 100%; padding: 9px 14px 11px 20px; color: var(--white); text-decoration: none; }
 .board-score:hover { background: #2f3036; }
 .board-score:focus-visible { outline: 3px solid var(--white); outline-offset: -3px; }
@@ -2098,10 +2100,26 @@ button[aria-busy='true'] { opacity: 0.7; cursor: progress; }
 .board-score strong { font-family: var(--display); font-weight: 600; font-size: 28px; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .board-score.is-alert strong { color: #ff8a95; }
 .board-score small { color: #c9cbd2; font-size: 12px; line-height: 1.3; }
-.home-heading { display: flex; align-items: baseline; gap: 10px; margin-bottom: 6px; font-family: var(--display); font-weight: 600; font-size: 18px; }
+.home-heading { position: relative; display: flex; align-items: baseline; gap: 10px; margin: 0 0 10px; padding-bottom: 7px; border-bottom: 1px solid var(--line); font-family: var(--display); font-weight: 600; font-size: 18px; }
 .home-heading small { color: var(--muted); font-family: Roboto, Arial, sans-serif; font-size: 12.5px; font-weight: 400; }
-.home-cols { display: grid; gap: 18px; }
-.league { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap: 0 22px; margin: 0; padding: 0; list-style: none; border-top: 2px solid var(--charcoal); }
+/* The divider: a hairline across, with a short stub in the section's colour (red by default) on the left. */
+.home-heading::after { content: ''; position: absolute; left: 0; bottom: -1px; width: 44px; height: 3px; background: var(--rule-stub, var(--red)); }
+.home-cols { display: grid; gap: 26px; }
+.tile-groups { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 22px 26px; }
+/* Each group is about as wide as its tiles (tg-N = N tiles), so small groups share a row on a laptop and stack on a tablet or phone. */
+.tile-group { min-width: 0; }
+.tg-1 { flex: 1 1 190px; max-width: 280px; }
+.tg-2 { flex: 2 1 390px; max-width: 570px; }
+.tg-3 { flex: 3 1 590px; max-width: 860px; }
+.tg-4 { flex: 4 1 790px; max-width: 1150px; }
+.tg-5 { flex: 5 1 970px; max-width: 1440px; }
+.tg-6 { flex: 6 1 1170px; }
+.tile-group .tiles { grid-template-columns: repeat(auto-fit, minmax(min(100%, 176px), 1fr)); }
+@media (max-width: 1000px) { .tile-group .tiles { grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); } }
+@media (max-width: 560px) { .tile-group { max-width: none; flex-basis: 100%; } .tile-group .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.tile-group .home-heading { --rule-stub: var(--accent); }
+.tile-group .home-heading > span:first-child { color: var(--accent-deep); }
+.league { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap: 0 22px; margin: 0; padding: 0; list-style: none; }
 .league li { display: grid; }
 .league-row { display: grid; grid-template-columns: 44px minmax(0, 1fr) 14px; align-items: center; gap: 2px 10px; padding: 6px 4px; border-bottom: 1px solid var(--rule); color: var(--ink); text-decoration: none; }
 .league-row:hover { background: var(--white); }
@@ -2112,23 +2130,28 @@ button[aria-busy='true'] { opacity: 0.7; cursor: progress; }
 .league-row meter::-webkit-meter-bar { height: 3px; background: var(--line); border: 0; border-radius: 0; }
 .league-row meter::-webkit-meter-optimum-value { background: var(--accent); border-radius: 0; }
 .league-row meter::-moz-meter-bar { background: var(--accent); border-radius: 0; }
-.league-clear { display: flex; align-items: center; gap: 8px; padding: 14px 4px; border-top: 2px solid var(--charcoal); border-bottom: 1px solid var(--rule); color: var(--good); font-weight: 500; }
+.league-clear { display: flex; align-items: center; gap: 8px; padding: 14px 4px; border-bottom: 1px solid var(--rule); color: var(--good); font-weight: 500; }
 /* Laptop and wider: the date sits beside the figures in one band, with the centre circle on the join. */
 @media (min-width: 1000px) {
   .board:not(.is-group) { display: grid; grid-template-columns: 290px minmax(0, 1fr); padding: 0;
     background: radial-gradient(circle at 290px 50%, transparent 0 54px, #ffffff1c 54px 55.5px, transparent 55.5px), var(--charcoal); }
   .board:not(.is-group) .board-head { align-content: center; padding: 14px 22px; }
   .board:not(.is-group) .board-head h1 { display: grid; font-size: 32px; }
-  .board:not(.is-group) .board-scores { margin: 0; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); }
-  .board:not(.is-group) .board-scores li { border-top: 0; border-left: 1px solid #ffffff24; border-right: 0; margin: 0; }
+  .board:not(.is-group) .board-scores { margin: 0; }
+  .board:not(.is-group) .board-scores li { margin: 0; border-top: 0; }
   .board:not(.is-group) .board-score { align-content: center; padding: 12px 18px 13px; }
   .board:not(.is-group)::after { right: auto; left: 250px; height: 44px; width: 9px; }
+}
+/* Tablet and wider: every figure on one row, so the last one never sits alone underneath. */
+@media (min-width: 561px) {
+  .board-scores { flex-wrap: nowrap; }
+  .board-scores li { flex: 1 1 0; }
 }
 @media (max-width: 560px) {
   .board { padding: 12px 14px 0; }
   .board-head h1 { font-size: 26px; }
   .board-head h1 span { font-size: 16px; }
-  .board-scores { grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0 -14px; }
+  .board-scores { margin: 0 -14px; }
   .board-score { padding: 8px 14px 10px; }
   .board-score strong { font-size: 24px; }
   .board-label { white-space: normal; }
@@ -2586,26 +2609,33 @@ path.rc-booked, rect.rc-booked { fill: #2a9d6f; }
 .board.is-group .board-head { padding-bottom: 0; }
 
 /* Area tiles: the hub's areas as module-coloured tiles (home page and each group's page). */
-.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
 .tile {
-  position: relative; display: flex; flex-direction: column; gap: 2px; height: 100%; min-height: 116px; padding: 13px 16px 14px; overflow: hidden;
-  border-radius: 14px; background: linear-gradient(155deg, var(--accent), var(--accent-deep)); color: var(--white); text-decoration: none;
+  position: relative; display: flex; flex-direction: column; gap: 2px; height: 100%; min-height: 98px; padding: 11px 14px 12px; overflow: hidden;
+  border: 1px solid transparent; border-radius: 12px; background: linear-gradient(155deg, var(--accent), var(--accent-deep)); color: var(--white); text-decoration: none;
   box-shadow: 0 1px 2px #16233c26, 0 6px 14px -8px var(--accent-deep);
 }
 /* The Onside slant: one soft diagonal band across the right-hand side. */
 .tile::after { content: ''; position: absolute; top: 0; right: -18px; width: 64px; height: 100%; background: #ffffff12; transform: skewX(-18deg); pointer-events: none; }
+/* A lighter tile: white, with a bar of the module colour. Used for the less everyday areas. */
+.tile.is-soft { background: var(--white); color: var(--ink); border-color: var(--line); box-shadow: inset 0 4px 0 var(--accent), 0 1px 2px #16233c14; }
+.tile.is-soft::after { display: none; }
+.tile.is-soft .tile-icon { border-color: transparent; background: var(--accent-soft); color: var(--accent-deep); }
+.tile.is-soft small { color: var(--muted); }
+.tile.is-soft:hover { filter: none; box-shadow: inset 0 4px 0 var(--accent), 0 1px 2px #16233c14, 0 6px 14px -8px var(--accent-deep); }
+.tile.is-soft .tile-badge { background: var(--accent); color: var(--white); }
 .board.is-group + .tiles { margin-top: 14px; }
 .tile:hover { filter: brightness(1.07); }
 .tile:focus-visible { outline: var(--focus); outline-offset: 3px; }
 @media (prefers-reduced-motion: no-preference) { .tile { transition: transform 0.15s, filter 0.15s; } .tile:hover { transform: translateY(-2px); } }
-.tile-icon { display: grid; place-items: center; width: 34px; height: 34px; margin-bottom: 8px; border: 1px solid #ffffff8c; border-radius: 10px; background: #ffffff24; }
-.tile strong { font-family: var(--display); font-weight: 600; font-size: 19px; line-height: 1.15; }
-.tile small { color: #fffffff2; font-size: 13px; line-height: 1.35; }
+.tile-icon { display: grid; place-items: center; width: 30px; height: 30px; margin-bottom: 6px; border: 1px solid #ffffff8c; border-radius: 10px; background: #ffffff24; }
+.tile strong { font-family: var(--display); font-weight: 600; font-size: 18px; line-height: 1.15; }
+.tile small { color: #fffffff2; font-size: 12.5px; line-height: 1.35; }
 .tile-badge {
   position: absolute; top: 12px; right: 14px; z-index: 1; min-width: 26px; padding: 2px 9px; border-radius: 999px;
   background: var(--white); color: var(--accent-deep); font-family: var(--display); font-weight: 600; font-size: 14px; text-align: center;
 }
-@media (max-width: 560px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } .tile { min-height: 108px; padding: 12px 13px; } .tile strong { font-size: 17px; } .tile small { font-size: 12.5px; } }
+@media (max-width: 560px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; } .tile { min-height: 96px; padding: 10px 12px; } .tile strong { font-size: 16.5px; } .tile small { font-size: 12px; } }
 
 /* 12d. Profit share statement as a profit and loss account ---------------------------------- */
 .pl { padding: 22px 24px 24px; }

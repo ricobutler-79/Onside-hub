@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { Activity, ArrowRight, CalendarRange, CircleCheck, PoundSterling, BookUser, CalendarDays, ClipboardList, FileSignature, School, Settings2, UsersRound, Wallet } from 'lucide-react';
-import { AreaTiles } from '@/components/area-tiles';
+import { AreaGroups, AreaTiles } from '@/components/area-tiles';
 import { HubShell } from '@/components/hub-shell';
 import { groupFromSlug, themeClass, type Theme } from '@/lib/themes';
 import { canRecruit, isHr, isOwner, requireMember } from '@/lib/auth';
@@ -166,6 +166,7 @@ export default async function ClubHomePage({ params, searchParams }: PageProps<{
       theme: 'people' as Theme,
       icon: UsersRound,
       title: 'People',
+      solid: true,
       text: 'Staff, applicants, checks and documents.',
       badge: n(checks),
     },
@@ -176,6 +177,7 @@ export default async function ClubHomePage({ params, searchParams }: PageProps<{
       theme: 'people' as Theme,
       icon: ClipboardList,
       title: 'Recruitment',
+      solid: true,
       text: `Vacancies, references and clearance to start. ${n(applications)} in progress.`,
       badge: n(references),
     },
@@ -226,6 +228,7 @@ export default async function ClubHomePage({ params, searchParams }: PageProps<{
       theme: 'pulse' as Theme,
       icon: Activity,
       title: 'Pulse',
+      solid: true,
       text: 'Weekly bookings, occupancy and full sessions.',
       badge: 0,
     },
@@ -236,6 +239,7 @@ export default async function ClubHomePage({ params, searchParams }: PageProps<{
       theme: 'rota' as Theme,
       icon: CalendarRange,
       title: 'Rota',
+      solid: true,
       text: 'Who’s working where and shifts that need cover.',
       badge: 0,
     },
@@ -246,6 +250,7 @@ export default async function ClubHomePage({ params, searchParams }: PageProps<{
       theme: 'finance' as Theme,
       icon: PoundSterling,
       title: 'Payroll',
+      solid: true,
       text: 'Confirm shifts and hand each pay period to payroll.',
       badge: 0,
     },
@@ -256,6 +261,7 @@ export default async function ClubHomePage({ params, searchParams }: PageProps<{
       theme: 'finance' as Theme,
       icon: School,
       title: 'Profit share',
+      solid: true,
       text: 'Monthly statements for each partner school.',
       badge: 0,
     },
@@ -363,10 +369,7 @@ export default async function ClubHomePage({ params, searchParams }: PageProps<{
             </section>
           )}
 
-          <section aria-labelledby="areas-title">
-            <h2 id="areas-title" className="home-heading">Go to {waiting(areas) > 0 && <small>{waiting(areas)} waiting</small>}</h2>
-            <AreaTiles areas={areas} />
-          </section>
+          <AreaGroups areas={areas} />
         </div>
       )}
     </HubShell>
