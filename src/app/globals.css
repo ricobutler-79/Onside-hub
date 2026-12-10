@@ -2231,6 +2231,8 @@ button[aria-busy='true'] { opacity: 0.7; cursor: progress; }
 .zinc-note svg { flex: none; margin-top: 2px; }
 .zinc-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
 .button.zinc-go { background: var(--white); border-color: var(--white); color: var(--charcoal); }
+.zinc-done { display: flex; align-items: flex-start; gap: 8px; margin: 0; color: var(--good); font-size: 14px; font-weight: 600; }
+.zinc-done svg { flex: none; margin-top: 2px; }
 .zinc-link { display: inline-flex; align-items: center; gap: 6px; color: var(--white); font-size: 14px; font-weight: 600; }
 @media (max-width: 560px) {
   .pol-slots li { grid-template-columns: 24px minmax(0, 1fr); }

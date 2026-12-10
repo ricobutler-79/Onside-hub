@@ -62,6 +62,16 @@ export async function sendBackgroundCheck(form: FormData) {
   if (!person) backWith(back, 'error', 'Person not found.');
   if (!person.email) backWith(back, 'error', 'Add the candidate’s email address first. Zinc emails them a link.');
 
+  // One check per person: never send another while one is sent, in progress or finished (it would email them and charge again).
+  const { data: existing } = await supabase
+    .from('screening_requests')
+    .select('id, status')
+    .eq('person_id', person.id)
+    .eq('org_id', club.id);
+  if (((existing ?? []) as { id: string; status: string | null }[]).some((r) => r.status !== 'cancelled')) {
+    backWith(back, 'error', `${person.first_name} already has a Zinc background check, so another wasn’t sent. Cancel the old one first if it needs redoing.`);
+  }
+
   let credentials;
   try {
     credentials = await getZincCredentials(club.id);
