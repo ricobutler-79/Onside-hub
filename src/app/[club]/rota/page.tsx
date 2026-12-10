@@ -202,7 +202,7 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
             {!toNotify.contact_email ? (
               <p>
                 No email address is saved for <strong>{toNotify.site_name}</strong> yet, so there’s nobody to send it to.
-                HR or the owner can add one on the <Link href={`/${club.slug}/sites`}>Sites page</Link>.
+                HR or the owner can add one under <Link href={`/${club.slug}/rota/schools`}>Rota, Schools</Link>.
               </p>
             ) : !toNotify.dbs_ready ? (
               <p>
@@ -257,6 +257,7 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
             <Link href={href({ tab: 'add' })} aria-current={tab === 'add' ? 'page' : undefined}><Plus size={15} aria-hidden="true" /> Add</Link>
             <Link href={`/${club.slug}/rota/term`}><CopyPlus size={15} aria-hidden="true" /> New term</Link>
             <Link href={`/${club.slug}/rota/sessions`}><Settings2 size={15} aria-hidden="true" /> Sessions</Link>
+            <Link href={`/${club.slug}/rota/schools`}><Mail size={15} aria-hidden="true" /> Schools</Link>
             {finance && <Link href={`/${club.slug}/payroll`}><Wallet size={15} aria-hidden="true" /> Payroll</Link>}
           </nav>
         </header>
