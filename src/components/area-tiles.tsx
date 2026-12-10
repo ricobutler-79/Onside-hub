@@ -46,7 +46,7 @@ export function AreaGroups({ areas }: { areas: AreaTile[] }) {
         const items = areas.filter((area) => (area.group ?? '') === group);
         const waiting = items.reduce((sum, area) => sum + area.badge, 0);
         return (
-          <section key={group} className={`tile-group tg-${Math.min(items.length, 6)} ${themeClass(items[0].theme)}`} aria-label={group || 'Areas'}>
+          <section key={group} className={`tile-group tg-${Math.min(items.length, 6)} ${themeClass(items[0]?.theme ?? 'brand')}`} aria-label={group || 'Areas'}>
             {group && (
               <h2 className="home-heading">
                 <span>{group}</span>
