@@ -268,10 +268,10 @@ export default async function TeamPage({ params, searchParams }: PageProps<{ clu
                 <Field label="Zinc API key" hint="In Zinc: Company settings → API keys">
                   <input name="api_key" type="password" autoComplete="off" minLength={16} maxLength={500} required />
                 </Field>
-                <Field label="Webhook signing token" hint="Zinc supplies this. Ask integrations@zincwork.com if you don’t have one.">
-                  <input name="signing_secret" type="password" autoComplete="off" minLength={16} maxLength={500} required />
+                <Field label="Webhook signing token (optional)" hint="Only needed for automatic updates. Without it, press Refresh on a person’s record. Zinc supplies it: integrations@zincwork.com.">
+                  <input name="signing_secret" type="password" autoComplete="off" minLength={16} maxLength={500} />
                 </Field>
-                <p className="small muted">Both are stored encrypted and are never shown again.</p>
+                <p className="small muted">Stored encrypted and never shown again.</p>
                 <button className="button accent" type="submit">Connect Zinc</button>
               </form>
             ) : (
@@ -288,7 +288,7 @@ export default async function TeamPage({ params, searchParams }: PageProps<{ clu
                   <button className="button secondary small" type="submit">Save package</button>
                 </form>
                 <p className="small muted">
-                  Zinc sends updates to {env.siteUrl}/api/zinc/webhook/… automatically.
+                  With a webhook signing token, Zinc sends updates to {env.siteUrl}/api/zinc/webhook/… automatically. Without one, press Refresh on a person’s record.
                 </p>
                 <details className="inline-edit">
                   <summary>Replace keys or disconnect</summary>
@@ -297,8 +297,8 @@ export default async function TeamPage({ params, searchParams }: PageProps<{ clu
                     <Field label="New API key">
                       <input name="api_key" type="password" autoComplete="off" minLength={16} maxLength={500} required />
                     </Field>
-                    <Field label="New webhook signing token">
-                      <input name="signing_secret" type="password" autoComplete="off" minLength={16} maxLength={500} required />
+                    <Field label="New webhook signing token (optional)" hint="Leave blank to keep the one already stored.">
+                      <input name="signing_secret" type="password" autoComplete="off" minLength={16} maxLength={500} />
                     </Field>
                     <button className="button secondary small" type="submit">Replace keys</button>
                   </form>

@@ -141,11 +141,11 @@ export async function connectZinc(form: FormData) {
     z.object({
       club: fields.slug,
       api_key: z.string().min(16).max(500).regex(/^\S+$/),
-      signing_secret: z.string().min(16).max(500).regex(/^\S+$/),
+      signing_secret: z.union([z.literal(''), z.string().min(16).max(500).regex(/^\S+$/)]).optional(),
     }),
     form,
   );
-  if (typeof input === 'string') backWith(back, 'error', 'Paste the full API key and webhook signing token from Zinc.');
+  if (typeof input === 'string') backWith(back, 'error', 'Paste the full API key from Zinc. If you add a webhook signing token, paste all of it.');
 
   const { supabase, club } = await requireMember(input.club, OWNER);
   // Prove the key works before saving it.
@@ -157,7 +157,7 @@ export async function connectZinc(form: FormData) {
   const { error } = await supabase.rpc('connect_zinc', {
     p_org: club.id,
     p_api_key: input.api_key,
-    p_signing_secret: input.signing_secret,
+    p_signing_secret: input.signing_secret || null,
   });
   if (error) backWith(back, 'error', friendlyError(error));
   revalidatePath(back.replace(/\?.*$/, ''));
