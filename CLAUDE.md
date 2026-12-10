@@ -27,7 +27,7 @@ Read README.md (structure, conventions) and SECURITY.md (model, rules) before ch
   policies using `app.is_owner/is_hr/is_recruiter/has_role`, `audit.record()` trigger,
   and assertions in `supabase/tests/security.test.sql`.
 - Data access only through `createClient()` from `src/lib/supabase/server.ts`.
-  `src/lib/supabase/admin.ts` bypasses RLS: invitations, two-step resets, Zinc, applicant sign-in, team code sign-in, the daily recruitment update and the OnsideID
+  `src/lib/supabase/admin.ts` bypasses RLS: invitations, two-step resets, Zinc, applicant sign-in, team code sign-in, the daily recruitment update, the weekly file backup and the OnsideID
   school-check photo only (see its comment).
 - Zinc: results are written only via `apply_zinc_update()` after re-fetching from Zinc; never set a
   check to verified automatically from a Zinc result.
@@ -104,6 +104,8 @@ Read README.md (structure, conventions) and SECURITY.md (model, rules) before ch
   (server role only) straight into the email, and `record_staff_change_notice()` is the only writer of `staff_change_notices`.
   Never send unless the DBS check is verified with a number and date, and never show or log the number.
   "Send me a test" on that page (`sendStaffChangeSample`) emails the signed-in HR or owner made-up details only: it must never read a real record.
+- File backup: `/api/cron/files-backup` (weekly, `CRON_SECRET`) copies new files from the storage buckets into the private
+  `files-backup` bucket, which has no policies (server role only). Never add a policy to it, never delete from it, never log file names.
 - Never log or print personal data. Never commit `.env*` files.
 - OnsideID: "cleared" is `app.is_cleared()` and must match `app.start_check()` (the three checks; not the start training). The school check
   (`src/app/check/[club]`) goes only through `check_staff_id()`; never show a school more than it returns.

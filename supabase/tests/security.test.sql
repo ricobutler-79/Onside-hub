@@ -487,6 +487,14 @@ select tests.fails($$ select public.remove_my_referee(id) from public.my_referee
 select tests.fails($$ select public.save_my_referee(m.application_id, m.id, 'Changed', 'c@c.test', null, null)
   from public.my_referees() m where m.referee_email = 'rita@ref.test' $$, 'already been contacted');
 
+-- The file backup bucket has no policies: nobody signed in can see or add to it, not even an owner.
+reset role;
+insert into storage.objects (bucket_id, name) values ('files-backup', 'people-documents/test/backup-check');
+set local role authenticated;
+select tests.login(:owner);
+select tests.equals($$ select count(*) from storage.objects where bucket_id = 'files-backup' $$, 0, 'an owner cannot read the file backup');
+select tests.fails($$ insert into storage.objects (bucket_id, name) values ('files-backup', 'x/y') $$, 'row-level security');
+
 -- person_page() runs as the caller: another club gets nothing back.
 select tests.login(:outsider);
 select tests.equals($$ select count(*) from ids where public.person_page(org_a, alex) -> 'person' <> 'null'::jsonb $$, 0,

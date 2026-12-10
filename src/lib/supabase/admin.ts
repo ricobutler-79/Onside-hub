@@ -9,6 +9,8 @@ import { env } from '@/lib/env';
  *  - Zinc (src/lib/zinc.ts and the webhook): reading a club's Zinc keys from
  *    Vault and recording Zinc's results through apply_zinc_update() (the
  *    daily /api/cron/zinc-sync also lists the unfinished checks to refresh);
+ *  - the weekly file backup (src/lib/file-backup.ts): copying uploaded files into
+ *    the private files-backup bucket, which has no policies;
  *  - applicant sign-in (src/lib/applicant-login.ts): finding or creating an
  *    applicant's login and linking it to their person record;
  *  - staff invitations to check their details (src/lib/staff-invite.ts): the same
