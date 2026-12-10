@@ -10,6 +10,7 @@ import {
   type ScreeningRow,
 } from '@/lib/zinc-labels';
 import {
+  attachExistingCheck,
   cancelBackgroundCheck,
   recordDbsFromZinc,
   refreshBackgroundCheck,
@@ -147,6 +148,26 @@ export function BackgroundChecks({
               <button className="button accent small" type="submit">Send background checks</button>
             </div>
           </form>
+        )}
+        {packageName && !hasOpen && (
+          <details className="inline-edit">
+            <summary>Already started in Zinc? Attach that check</summary>
+            <form className="form" action={attachExistingCheck}>
+              {hidden()}
+              <label className="field">
+                <span>Zinc check ID</span>
+                <input name="zinc_id" autoComplete="off" minLength={32} maxLength={32} pattern="[A-Za-z0-9]{32}" required />
+                <small>32 letters and numbers, from the check’s page in Zinc.</small>
+              </label>
+              <label className="checkbox">
+                <input type="checkbox" name="confirm" value="yes" required />
+                <span>This Zinc check is for {personName}.</span>
+              </label>
+              <div className="button-row">
+                <button className="button secondary small" type="submit">Attach check</button>
+              </div>
+            </form>
+          </details>
         )}
       </div>
     </Panel>

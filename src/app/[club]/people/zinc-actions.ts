@@ -16,6 +16,7 @@ import {
   createRequest,
   fetchReportPdf,
   getZincCredentials,
+  providerIdSchema,
   recordScreening,
   syncScreening,
 } from '@/lib/zinc';
@@ -122,6 +123,71 @@ export async function sendBackgroundCheck(form: FormData) {
 
   revalidatePath(back.replace(/\?.*$/, ''));
   backWith(back, 'notice', `Zinc has emailed ${person.email} to start their checks.`);
+}
+
+/**
+ * Attach a check that was already started in Zinc (for example from the old hub) to this person. Nothing is
+ * taken on trust: the hub asks Zinc for the check itself and saves what Zinc says, exactly as Refresh does.
+ * HR still reviews the report before any check is recorded as verified.
+ */
+export async function attachExistingCheck(form: FormData) {
+  const back = personPath(form);
+  const input = parseForm(
+    z.object({ club: fields.slug, person_id: fields.uuid, zinc_id: z.string().trim().pipe(providerIdSchema), confirm: z.literal('yes') }),
+    form,
+  );
+  if (typeof input === 'string') {
+    backWith(back, 'error', 'Paste the 32-character Zinc check ID and tick the box to say it is this person’s check.');
+  }
+
+  const { supabase, club } = await requireMember(input.club, HR_ROLES);
+  const { data: personRow } = await supabase
+    .from('people')
+    .select('id, email')
+    .eq('id', input.person_id)
+    .eq('org_id', club.id)
+    .maybeSingle();
+  const person = personRow as Pick<Person, 'id' | 'email'> | null;
+  if (!person) backWith(back, 'error', 'Person not found.');
+
+  let credentials;
+  try {
+    credentials = await getZincCredentials(club.id);
+  } catch (error) {
+    backWith(back, 'error', zincMessage(error));
+  }
+  if (!credentials?.packageId) {
+    backWith(back, 'error', 'Zinc isn’t set up yet. The club owner can connect it and choose a package in Team & access.');
+  }
+
+  const { data: claim, error: claimError } = await supabase
+    .from('screening_requests')
+    .insert({
+      org_id: club.id,
+      person_id: person.id,
+      package_id: credentials.packageId,
+      package_name: 'Existing Zinc check',
+    })
+    .select('id')
+    .single();
+  if (claimError) {
+    backWith(back, 'error', claimError.code === '23505'
+      ? 'There’s already a background check in progress for this person.'
+      : friendlyError(claimError));
+  }
+
+  try {
+    await syncScreening(claim.id, club.id, input.zinc_id, { email: person.email });
+  } catch (error) {
+    // Nothing was linked to Zinc, so the placeholder can be withdrawn.
+    await supabase.from('screening_requests').delete().eq('id', claim.id);
+    backWith(back, 'error', error instanceof ZincError && !error.definite
+      ? 'Zinc couldn’t find that check in this Zinc account. Check the ID, or try again shortly.'
+      : zincMessage(error));
+  }
+
+  revalidatePath(back.replace(/\?.*$/, ''));
+  backWith(back, 'notice', 'The Zinc check is attached. Open the report in Zinc to check the details before you record anything.');
 }
 
 export async function refreshBackgroundCheck(form: FormData) {
