@@ -23,10 +23,11 @@ export type JourneyRow = {
   last_nudged_at: string | null;
 };
 
-export const JOURNEY_STEPS = ['Invited', 'Opened', 'Form sent', 'Documents sent', 'Signed', 'Cleared'] as const;
+export const JOURNEY_STEPS = ['Invited', 'Opened', 'Form sent', 'CV sent', 'Signed', 'Cleared'] as const;
 
-/** Files every applicant is asked for (qualifications are optional). */
-const ESSENTIAL_FILES = ['cv', 'identity', 'right_to_work'];
+/** Files every applicant is asked for (qualifications are optional). ID and right to work are done through
+ *  Zinc, never uploaded to us. */
+const ESSENTIAL_FILES = ['cv'];
 
 /** Days with no activity before an applicant we are waiting on counts as stuck. */
 export const STUCK_DAYS = 5;
@@ -57,7 +58,7 @@ export function nextMove(row: JourneyRow): { who: 'us' | 'them'; text: string } 
   if (row.form_status === 'submitted') return { who: 'us', text: 'Review their application form' };
   if (row.files_waiting > 0) return { who: 'us', text: `Check ${row.files_waiting} file${row.files_waiting === 1 ? '' : 's'} they sent` };
   if (row.files_returned > 0 && !sentAllFiles(row)) return { who: 'them', text: 'Send a clearer copy of a file' };
-  if (!sentAllFiles(row)) return { who: 'them', text: 'Send their CV, ID and right to work' };
+  if (!sentAllFiles(row)) return { who: 'them', text: 'Send their CV' };
   if (row.to_sign > 0) return { who: 'them', text: `Sign ${row.to_sign} document${row.to_sign === 1 ? '' : 's'}` };
   return { who: 'us', text: 'Finish their checks and clear them to start' };
 }

@@ -15,13 +15,15 @@ export async function loadMissingItems(
   personId: string,
   hr: boolean,
 ): Promise<MissingItem[]> {
-  const [{ data: formRow }, { data: tasks }, { data: files }, { count: refs }, { data: verified }, declaration, signing] = await Promise.all([
+  const [{ data: formRow }, { data: tasks }, { data: files }, { count: refs }, { data: verified }, { count: zinc }, declaration, signing] = await Promise.all([
     supabase.from('application_forms').select('status').eq('application_id', applicationId).maybeSingle(),
     supabase.from('application_tasks').select('key, status, result').eq('application_id', applicationId)
       .in('key', ['application_pack', 'shortlist_decision', 'safeguarding_declaration']),
     supabase.from('documents').select('kind, review_status').eq('org_id', orgId).eq('person_id', personId).eq('from_applicant', true),
     supabase.from('referee_requests').select('id', { count: 'exact', head: true }).eq('application_id', applicationId),
     supabase.from('checks').select('type').eq('org_id', orgId).eq('person_id', personId).eq('status', 'verified'),
+    supabase.from('screening_requests').select('id', { count: 'exact', head: true })
+      .eq('org_id', orgId).eq('person_id', personId).neq('status', 'cancelled'),
     hr ? supabase.from('safeguarding_declarations').select('application_id').eq('application_id', applicationId).maybeSingle() : null,
     hr
       ? supabase.from('signature_requests').select('id', { count: 'exact', head: true })
@@ -41,6 +43,7 @@ export async function loadMissingItems(
     files: (files ?? []) as Pick<ApplicantFile, 'kind' | 'review_status'>[],
     refereeCount: refs ?? 0,
     verifiedChecks: ((verified ?? []) as { type: string }[]).map((c) => c.type),
+    zincCheck: (zinc ?? 0) > 0,
     hasDeclaration: declaration ? Boolean(declaration.data) : null,
     canDeclare,
     toSign: signing ? (signing.count ?? 0) : null,

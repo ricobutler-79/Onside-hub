@@ -83,7 +83,7 @@ export async function sendApplicantInvite(
           ],
           steps: [
             'Tell us about you: your details, experience, qualifications and referees. It takes about 15 minutes and you can save and come back.',
-            'Send us your CV, photo ID and right to work. A clear phone photo is fine.',
+            'Send us your CV. Your ID and right to work are checked securely through Zinc later, so please don’t send them to us.',
             'We take up references and complete your safer-recruitment checks.',
             'Sign your documents online and get ready to start.',
           ],

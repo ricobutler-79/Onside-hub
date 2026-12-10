@@ -215,6 +215,7 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
         files: applicantFiles,
         refereeCount: referees.length,
         verifiedChecks: checks.filter((c) => c.status === 'verified').map((c) => c.type),
+        zincCheck: Boolean(screening),
         hasDeclaration: hr ? Boolean(declaration) : null,
         canDeclare: taskBy('shortlist_decision')?.status === 'done' && taskBy('shortlist_decision')?.result === 'pass'
           && taskBy('safeguarding_declaration')?.status !== 'done',
