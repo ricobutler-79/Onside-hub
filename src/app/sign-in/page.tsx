@@ -45,7 +45,7 @@ const panels = {
 
 /**
  * The front door. It asks one question, "Who’s signing in?", and gives each answer its own way in:
- *  - On-site staff: an emailed one-time code or button, no password (?as=staff).
+ *  - Onside staff: an emailed one-time code or button, no password (?as=staff).
  *  - HR (owner, HR and recruiters): password, then the authenticator app (?as=hr).
  *  - School: the partner schools page, which emails a one-time link (/schools).
  * The choice only decides which form is shown. What anyone can see is decided after sign-in,
@@ -92,7 +92,7 @@ export default async function SignInPage({ searchParams }: PageProps<object>) {
                 <Link className="welcome-door t-rota" href={`/sign-in?as=staff${onward}`}>
                   <span className="welcome-door-icon"><UserRound size={20} aria-hidden="true" /></span>
                   <span>
-                    <strong>On-site staff</strong>
+                    <strong>Onside staff</strong>
                     <small>Coaches and club staff. We email you a sign-in code.</small>
                   </span>
                   <ChevronRight size={18} aria-hidden="true" />
@@ -142,7 +142,7 @@ export default async function SignInPage({ searchParams }: PageProps<object>) {
           )}
           {door === 'staff' && (
             <>
-              <Link className="welcome-back" href={chooser}><ArrowLeft size={14} aria-hidden="true" /> Not on-site staff? Choose again</Link>
+              <Link className="welcome-back" href={chooser}><ArrowLeft size={14} aria-hidden="true" /> Not Onside staff? Choose again</Link>
               <h2>Staff sign-in</h2>
               <p>Enter your email and we’ll send you a code or a sign-in button. There’s no password to remember.</p>
               <Flash notice={param(query.notice)} error={param(query.error)} />
