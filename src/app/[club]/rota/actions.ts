@@ -289,8 +289,11 @@ export async function linkName(form: FormData) {
   const result = (Array.isArray(data) ? data[0] : data) as { linked?: number; skipped?: number } | null;
   const linked = Number(result?.linked ?? 0);
   const skipped = Number(result?.skipped ?? 0);
-  backWith(back, 'notice', `${linked} shift${linked === 1 ? '' : 's'} linked.${skipped
-    ? ` ${skipped} left as ${skipped === 1 ? 'it is' : 'they are'}: they already have a shift at that time.` : ''}`);
+  // Anything that would double-book them goes to the Double-booked tab to be sorted out.
+  if (skipped) {
+    backWith(`/${club.slug}/rota?tab=clashes`, 'error', `${linked} shift${linked === 1 ? '' : 's'} linked. ${skipped} ${skipped === 1 ? 'was' : 'were'} not, because they already have a shift at that time: choose which one is right below.`);
+  }
+  backWith(back, 'notice', `${linked} shift${linked === 1 ? '' : 's'} linked.`);
 }
 
 /** Say that a name on the rota is an outside provider, so it stops being listed for review. */
@@ -351,4 +354,48 @@ export async function decideDraft(form: FormData) {
   const count = Number(data ?? 0);
   const many = `${count} shift${count === 1 ? '' : 's'}`;
   backWith(back, 'notice', input.intent === 'publish' ? `${many} published. Staff can see them now.` : `${many} discarded.`);
+}
+
+/**
+ * Sort out a double-booking from the imported rota: the person is either where they're already
+ * linked ("there"), or at the session their name was typed on ("here"). The session they're not at
+ * either needs cover or is deleted. The database still refuses anything payroll has dealt with.
+ */
+export async function resolveClash(form: FormData) {
+  const back = pathFrom(form, (club) => `/${club}/rota?tab=clashes`);
+  const input = parseForm(z.object({
+    club: fields.slug, named_id: fields.uuid, existing_id: fields.uuid, person_id: fields.uuid,
+    keep: z.enum(['there', 'here']), other: z.enum(['cover', 'delete']),
+  }), form);
+  if (typeof input === 'string') backWith(back, 'error', input);
+  const { supabase, club } = await requireOperations(input.club);
+
+  // The linked shift must really be this person's, and the named one still unlinked.
+  const { data: rows } = await supabase.from('shifts').select('id, person_id, provider, status')
+    .eq('org_id', club.id).in('id', [input.named_id, input.existing_id]);
+  const list = (rows ?? []) as { id: string; person_id: string | null; provider: string | null; status: string }[];
+  const named = list.find((r) => r.id === input.named_id);
+  const existing = list.find((r) => r.id === input.existing_id);
+  if (!named || !existing || named.person_id || existing.person_id !== input.person_id || named.status !== 'planned') {
+    backWith(back, 'error', 'This double-booking has already been sorted out, or the rota changed. Check the rota.');
+  }
+
+  const drop = input.other === 'delete' ? { status: 'cancelled' } : null;
+  if (input.keep === 'there') {
+    const { error } = await supabase.from('shifts')
+      .update(drop ?? { provider: null, provider_confirmed: false })
+      .eq('id', input.named_id).eq('org_id', club.id);
+    if (error) backWith(back, 'error', friendlyError(error));
+  } else {
+    // Free them from the other session first, then put them on this one.
+    const { error } = await supabase.from('shifts').update(drop ?? { person_id: null })
+      .eq('id', input.existing_id).eq('org_id', club.id);
+    if (error) backWith(back, 'error', friendlyError(error));
+    const { error: moveError } = await supabase.from('shifts')
+      .update({ person_id: input.person_id, provider: null, provider_confirmed: false })
+      .eq('id', input.named_id).eq('org_id', club.id);
+    if (moveError) backWith(back, 'error', friendlyError(moveError));
+  }
+  revalidatePath(`/${club.slug}/rota`);
+  backWith(back, 'notice', input.other === 'delete' ? 'Sorted: the other session was deleted.' : 'Sorted: the other session now needs cover.');
 }

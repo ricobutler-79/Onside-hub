@@ -347,6 +347,12 @@ details.inline-edit .form { padding: 16px; border: 1px solid var(--line); border
   display: flex; gap: 10px; align-items: flex-start; margin-bottom: 20px; padding: 14px 16px;
   border-radius: 8px; border-left: 4px solid; font-size: 14px;
 }
+.flash-pop { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; width: 100%; max-width: none; height: 100%; max-height: none; margin: 0; padding: 16px; border: 0; background: rgb(20 20 25 / 0.5); }
+.flash-pop:not([open]) { display: none; }
+.flash-pop-card { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px 12px; align-items: start; width: min(440px, 100%); padding: 18px 18px 14px; border-top: 5px solid var(--bad); border-radius: 12px; background: var(--white); box-shadow: 0 18px 50px rgb(0 0 0 / 0.25); }
+.flash-pop-card svg { color: var(--bad); margin-top: 2px; }
+.flash-pop-card p { margin: 0; color: var(--ink); font-size: 15.5px; font-weight: 600; line-height: 1.4; }
+.flash-pop-card form { grid-column: 1 / -1; display: flex; justify-content: flex-end; }
 .flash.notice { background: var(--good-bg); border-color: var(--good); color: var(--good); }
 .flash.error  { background: var(--bad-bg);  border-color: var(--bad);  color: var(--bad); }
 .callout {
@@ -1687,17 +1693,37 @@ a.rb-chip.is-on:hover { border-color: var(--band, var(--good)); background: var(
 .rb-chip.is-unmatched small { color: var(--neutral); font-style: normal; font-weight: 600; }
 .rb-chip.is-draft { border-style: dashed; border-color: var(--muted); opacity: 0.85; }
 
-.rb-link { margin: 0; padding: 0; list-style: none; }
-.rb-link li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 420px); align-items: center; gap: 8px 14px; padding: 9px 14px; border-top: 1px solid var(--line); }
-.rb-link li:first-child { border-top: 0; }
-.rb-link strong { display: block; font-family: var(--display); font-weight: 600; font-size: 17px; }
-.rb-link small { display: block; color: var(--muted); font-size: 12px; }
-.rb-link div a { font-size: 12px; }
-.rb-link div .pill { margin: 3px 10px 3px 0; }
-.rb-link form { display: flex; flex-wrap: wrap; gap: 6px; }
-.rb-link form .button { white-space: nowrap; }
-.rb-link select { flex: 1; min-width: 0; min-height: 36px; margin: 0; }
+.rb-link { display: grid; gap: 8px; margin: 0; padding: 12px 14px 14px; list-style: none; }
+.rb-link li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(250px, 380px); align-items: center; gap: 8px 16px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--white); }
+.rb-link-who { display: grid; gap: 2px; min-width: 0; }
+.rb-link-who strong { font-family: var(--display); font-weight: 600; font-size: 16px; }
+.rb-link-who small { color: var(--muted); font-size: 12.5px; }
+.rb-guess { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; }
+.rb-guess::before { content: ''; flex: none; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.rb-guess.is-good { color: var(--good); }
+.rb-guess.is-maybe { color: var(--info, #2f6db3); }
+.rb-guess.is-none { color: var(--muted); }
+.rb-link form { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.rb-link select { flex: 1; min-width: 0; min-height: 34px; margin: 0; }
+.rb-link-more { display: flex; flex: 1 0 100%; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; font-size: 12.5px; }
+.rb-textbtn { padding: 0; border: 0; background: none; color: var(--muted); font: inherit; text-decoration: underline; cursor: pointer; }
+.rb-textbtn:hover { color: var(--ink); }
 @media (max-width: 640px) { .rb-link li { grid-template-columns: minmax(0, 1fr); } }
+.rb-howto { display: grid; gap: 2px; margin: 0; padding: 10px 18px 10px 34px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 13px; }
+.rb-howto strong { color: var(--ink); }
+.rb-clashes { display: grid; gap: 10px; margin: 0; padding: 12px 14px 14px; list-style: none; }
+.rb-clashes > li { display: grid; gap: 8px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--white); }
+.rb-clashes header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; }
+.rb-clashes header strong { font-family: var(--display); font-weight: 600; font-size: 16px; }
+.rb-clashes header span { color: var(--muted); font-size: 13.5px; }
+.rb-clash-pair { position: relative; display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
+.rb-clash-pair > div { display: grid; justify-items: start; gap: 2px; padding: 10px 12px; border-radius: 8px; background: var(--canvas); font-size: 13.5px; }
+.rb-clash-pair small { color: var(--muted); font-size: 12px; }
+.rb-clash-pair strong { font-family: var(--display); font-weight: 600; font-size: 15.5px; }
+.rb-clash-pair .button { margin-top: 6px; }
+.rb-clash-other { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin: 8px 0 0; padding: 0; border: 0; color: var(--muted); font-size: 13px; }
+.rb-clash-other legend { float: left; margin-right: 6px; padding: 0; color: var(--ink); font-weight: 600; }
+.rb-clash-other label { display: inline-flex; align-items: center; gap: 5px; }
 
 /* 11g. Rota day grid (tablet and desktop): schools down the side, sessions across. Kept calm:
         plain names, one thin colour per session, a row lights up as you move along it. -------- */
