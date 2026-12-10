@@ -5,6 +5,9 @@ import { formatDate } from '@/lib/labels';
 import {
   describeScreening,
   isOpenScreening,
+  latestLiveScreening,
+  renewalDueOn,
+  sendBlockedReason,
   zincCheckName,
   zincCheckTone,
   type ScreeningRow,
@@ -14,6 +17,7 @@ import {
   cancelBackgroundCheck,
   recordDbsFromZinc,
   refreshBackgroundCheck,
+  renewBackgroundCheck,
   saveZincReport,
   sendBackgroundCheck,
 } from '../zinc-actions';
@@ -50,6 +54,9 @@ export function BackgroundChecks({
   const hasOpen = requests.some(isOpenScreening);
   // Any check that hasn't been cancelled: sent, in progress or finished. A new one is never offered on top.
   const hasLive = requests.some((r) => r.status !== 'cancelled');
+  const latest = latestLiveScreening(requests);
+  const renewalOn = latest && !isOpenScreening(latest) ? renewalDueOn(latest) : null;
+  const canRenew = hasLive && sendBlockedReason(requests, true) === null;
 
   return (
     <Panel title="Background checks" description="DBS, right to work and other checks through Zinc.">
@@ -138,6 +145,8 @@ export function BackgroundChecks({
           <p className="zinc-done">
             <ShieldCheck size={16} aria-hidden="true" /> Checks finished. {personName} already has a Zinc check, so
             another can’t be sent from here. That avoids a duplicate email and charge.
+            {canRenew && ' A renewal is now due: use the button below.'}
+            {renewalOn && !canRenew && <> A renewal can be sent from {formatDate(renewalOn.toISOString())}.</>}
           </p>
         ) : !personEmail ? (
           <p className="muted small">Add {personName}’s email address to send background checks.</p>
@@ -155,6 +164,31 @@ export function BackgroundChecks({
               <button className="button accent small" type="submit">Send background checks</button>
             </div>
           </form>
+        )}
+        {packageName && canRenew && personEmail && (
+          <details className="inline-edit zinc-renew">
+            <summary>Renewal due: send a new check</summary>
+            <form className="form" action={renewBackgroundCheck}>
+              {hidden()}
+              <p className="muted small">
+                This emails {personName} at {personEmail} and Zinc charges the <strong>{packageName}</strong> package again.
+                Their earlier check stays on their record.
+              </p>
+              <label className="checkbox">
+                <input type="checkbox" name="confirm" value="yes" required />
+                <span>
+                  I mean to send a <strong>renewal</strong> check to {personName}, and I know it will be charged.
+                </span>
+              </label>
+              <label className="field">
+                <span>Type RENEW to confirm</span>
+                <input name="renew_word" autoComplete="off" autoCapitalize="characters" required />
+              </label>
+              <div className="button-row">
+                <button className="button accent small" type="submit">Send renewal check</button>
+              </div>
+            </form>
+          </details>
         )}
         {packageName && !hasLive && (
           <details className="inline-edit">

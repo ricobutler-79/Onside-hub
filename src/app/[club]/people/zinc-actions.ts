@@ -20,7 +20,7 @@ import {
   recordScreening,
   syncScreening,
 } from '@/lib/zinc';
-import type { ScreeningRow } from '@/lib/zinc-labels';
+import { sendBlockedReason, type ScreeningRow } from '@/lib/zinc-labels';
 
 const personPath = (form: FormData) => {
   const path = pathFrom(form, (club, id) => `/${club}/people/${id('person_id')}`);
@@ -47,6 +47,20 @@ async function loadScreening(form: FormData) {
 }
 
 export async function sendBackgroundCheck(form: FormData) {
+  return sendCheck(form, false);
+}
+
+/** A renewal needs two deliberate steps: the tick box and typing RENEW. It is only allowed once the last check is due. */
+export async function renewBackgroundCheck(form: FormData) {
+  const back = personPath(form);
+  const typed = z.object({ renew_word: z.string().trim().toUpperCase().pipe(z.literal('RENEW')) }).safeParse({
+    renew_word: String(form.get('renew_word') ?? ''),
+  });
+  if (!typed.success) backWith(back, 'error', 'Type RENEW in the box to confirm. Nothing was sent.');
+  return sendCheck(form, true);
+}
+
+async function sendCheck(form: FormData, renewal: boolean) {
   const back = personPath(form);
   const input = parseForm(z.object({ club: fields.slug, person_id: fields.uuid, confirm: z.literal('yes') }), form);
   if (typeof input === 'string') backWith(back, 'error', 'Tick the box to confirm the candidate’s details are correct.');
@@ -62,15 +76,15 @@ export async function sendBackgroundCheck(form: FormData) {
   if (!person) backWith(back, 'error', 'Person not found.');
   if (!person.email) backWith(back, 'error', 'Add the candidate’s email address first. Zinc emails them a link.');
 
-  // One check per person: never send another while one is sent, in progress or finished (it would email them and charge again).
+  // One check per person: never send another while one is sent, in progress or finished (it would email them and
+  // charge again). The only exception is a deliberate renewal once the last check is due.
   const { data: existing } = await supabase
     .from('screening_requests')
-    .select('id, status')
+    .select('status, dbs_issued_on, requested_at')
     .eq('person_id', person.id)
     .eq('org_id', club.id);
-  if (((existing ?? []) as { id: string; status: string | null }[]).some((r) => r.status !== 'cancelled')) {
-    backWith(back, 'error', `${person.first_name} already has a Zinc background check, so another wasn’t sent. Cancel the old one first if it needs redoing.`);
-  }
+  const blocked = sendBlockedReason((existing ?? []) as Parameters<typeof sendBlockedReason>[0], renewal);
+  if (blocked) backWith(back, 'error', `${blocked} Nothing was charged.`);
 
   let credentials;
   try {
@@ -132,7 +146,7 @@ export async function sendBackgroundCheck(form: FormData) {
     .eq('status', 'pending');
 
   revalidatePath(back.replace(/\?.*$/, ''));
-  backWith(back, 'notice', `Zinc has emailed ${person.email} to start their checks.`);
+  backWith(back, 'notice', `Zinc has emailed ${person.email} to start their ${renewal ? 'renewal ' : ''}checks.`);
 }
 
 /**
