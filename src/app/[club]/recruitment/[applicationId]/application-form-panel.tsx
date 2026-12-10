@@ -5,7 +5,7 @@ import { Field, Panel, Pill } from '@/components/ui';
 import type { ApplicationAnswers } from '@/lib/application-form';
 import { formStatus, type FormStatus } from '@/lib/form-status';
 import { formatDate } from '@/lib/labels';
-import { inviteApplicant, resendApplicantLink, reviewApplicationForm } from '../applicant-actions';
+import { inviteApplicant, resendApplicantLink, reviewApplicationForm, setFormDoneElsewhere } from '../applicant-actions';
 
 export type ApplicationFormRow = {
   id: string;
@@ -35,6 +35,11 @@ export function ApplicationFormPanel({
           <p className="flash notice">
             <Check size={18} aria-hidden="true" /> Their application form was completed on the old hub, so there is nothing to send.
           </p>
+          <form action={setFormDoneElsewhere} className="form-elsewhere">
+            {hidden}
+            <input type="hidden" name="done" value="no" />
+            <button className="button secondary small" type="submit">Undo: they still need to fill it in</button>
+          </form>
           {applicantEmail && (
             <details className="inline-edit">
               <summary>Send a new application form anyway</summary>
@@ -69,6 +74,13 @@ export function ApplicationFormPanel({
           ) : (
             <p className="muted small">Add the applicant’s email address to their record to send the form.</p>
           )}
+          <form action={setFormDoneElsewhere} className="form-elsewhere">
+            {hidden}
+            <input type="hidden" name="done" value="yes" />
+            <button className="button secondary small" type="submit">
+              <Check size={14} aria-hidden="true" /> Already done (old hub or paper)
+            </button>
+          </form>
         </div>
       </Panel>
     );

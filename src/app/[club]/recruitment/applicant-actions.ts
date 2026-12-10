@@ -7,7 +7,7 @@ import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { ADMIN_ROLES, isHr, requireMember } from '@/lib/auth';
 import { backWith, fields, friendlyError, parseForm, pathFrom } from '@/lib/actions';
-import { sendApplicantLink, sendApplicantReminder } from '@/lib/applicant-login';
+import { linkApplicantLogin, sendApplicantLink, sendApplicantReminder } from '@/lib/applicant-login';
 import { inviteToApply } from '@/lib/invite-applicant';
 import { NUDGE_GAP_HOURS, canNudge, isStuck, nextMove, type JourneyRow } from '@/lib/journey';
 import { loadMissingItems } from '@/lib/missing-items-data';
@@ -249,7 +249,10 @@ export async function requestMissingItems(form: FormData) {
 
   let result: Awaited<ReturnType<typeof sendApplicantReminder>>;
   try {
+    // Candidates from the old hub may have no login yet: give them one, so the button opens their own page.
+    await linkApplicantLogin(person.id, person.email.toLowerCase());
     result = await sendApplicantReminder(person.email.toLowerCase(), {
+      next: '/apply',
       firstName: person.first_name,
       clubName: club.name,
       todo: asked.map((i) => `${i.text}.`),
@@ -262,6 +265,35 @@ export async function requestMissingItems(form: FormData) {
   await supabase.from('applicant_nudges').insert({ org_id: club.id, application_id: application.id });
   revalidatePath(back);
   backWith(back, 'notice', `Asked ${person.first_name} for ${asked.length} thing${asked.length === 1 ? '' : 's'}.`);
+}
+
+/**
+ * Their application form was completed outside the hub (the old hub, or on paper): mark the "send the
+ * application form" step done so it stops being asked for, or undo that. Only when there's no form here.
+ */
+export async function setFormDoneElsewhere(form: FormData) {
+  const back = applicationPath(form);
+  const input = parseForm(z.object({ club: fields.slug, application_id: fields.uuid, done: z.enum(['yes', 'no']) }), form);
+  if (typeof input === 'string') backWith(back, 'error', input);
+
+  const { supabase, club } = await requireMember(input.club, ADMIN_ROLES);
+  const { data: existing } = await supabase.from('application_forms').select('id')
+    .eq('org_id', club.id).eq('application_id', input.application_id).maybeSingle();
+  if (existing) backWith(back, 'error', 'They already have an application form here.');
+
+  const { data, error } = await supabase
+    .from('application_tasks')
+    .update({ status: input.done === 'yes' ? 'not_applicable' : 'todo', result: 'pending' })
+    .eq('org_id', club.id)
+    .eq('application_id', input.application_id)
+    .eq('key', 'application_pack')
+    .select('id');
+  if (error) backWith(back, 'error', friendlyError(error));
+  if (!data?.length) backWith(back, 'error', 'Application not found.');
+  revalidatePath(back);
+  backWith(back, 'notice', input.done === 'yes'
+    ? 'Marked as done. They won’t be asked for an application form.'
+    : 'Undone. You can send them the application form.');
 }
 
 /** Email the training contact (again) to set this candidate up on the training portal. */
