@@ -1,10 +1,10 @@
-import { Check } from 'lucide-react';
+import { Check, Send } from 'lucide-react';
 import { HubShell } from '@/components/hub-shell';
 import { BackLink, Flash, PageHeading, Panel, param, type PageProps } from '@/components/ui';
 import { HR_ROLES, requireOperations } from '@/lib/auth';
 import { siteKindLabels } from '@/lib/labels';
 import type { Site } from '@/lib/types';
-import { saveStaffContact } from '../actions';
+import { saveStaffContact, sendStaffChangeTest } from '../actions';
 
 export const metadata = { title: 'Rota schools' };
 
@@ -57,6 +57,13 @@ export default async function RotaSchoolsPage({ params, searchParams }: PageProp
             )}
           </section>
         ))}
+        {canSet && (
+          <form className="button-row panel-body" action={sendStaffChangeTest}>
+            <input type="hidden" name="club" value={club.slug} />
+            <button className="button secondary small" type="submit"><Send size={14} aria-hidden="true" /> Send me a test</button>
+            <span className="muted small">Emails you the school email with made-up details, so you can see what schools get.</span>
+          </form>
+        )}
       </Panel>
     </HubShell>
   );

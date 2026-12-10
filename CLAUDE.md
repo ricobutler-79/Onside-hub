@@ -100,6 +100,7 @@ Read README.md (structure, conventions) and SECURITY.md (model, rules) before ch
   read a DBS number: `staff_change_notice()` says only whether it is ready, the number comes from `staff_change_notice_details()`
   (server role only) straight into the email, and `record_staff_change_notice()` is the only writer of `staff_change_notices`.
   Never send unless the DBS check is verified with a number and date, and never show or log the number.
+  "Send me a test" on that page (`sendStaffChangeSample`) emails the signed-in HR or owner made-up details only: it must never read a real record.
 - Never log or print personal data. Never commit `.env*` files.
 - OnsideID: "cleared" is `app.is_cleared()` and must match `app.start_check()` (the three checks; not the start training). The school check
   (`src/app/check/[club]`) goes only through `check_staff_id()`; never show a school more than it returns.
