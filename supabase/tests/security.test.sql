@@ -487,6 +487,13 @@ select tests.fails($$ select public.remove_my_referee(id) from public.my_referee
 select tests.fails($$ select public.save_my_referee(m.application_id, m.id, 'Changed', 'c@c.test', null, null)
   from public.my_referees() m where m.referee_email = 'rita@ref.test' $$, 'already been contacted');
 
+-- person_page() runs as the caller: another club gets nothing back.
+select tests.login(:outsider);
+select tests.equals($$ select count(*) from ids where public.person_page(org_a, alex) -> 'person' <> 'null'::jsonb $$, 0,
+  'person_page shows another club nothing');
+select tests.equals($$ select count(*) from ids where jsonb_array_length(public.person_page(org_a, alex) -> 'checks') > 0 $$, 0,
+  'person_page shows another club no checks');
+
 select tests.login(:outsider);
 select tests.equals($$ select count(*) from public.application_forms $$, 0, 'another club cannot see application forms');
 

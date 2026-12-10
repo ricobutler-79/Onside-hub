@@ -35,7 +35,7 @@ import { saveZincReport } from '../../people/zinc-actions';
 import { ApplicationFormPanel, type ApplicationFormRow } from './application-form-panel';
 import { ApplicantFilesPanel } from './applicant-files-panel';
 import { deleteCandidate, requestMissingItems, requestTraining } from '../applicant-actions';
-import { loadMissingItems } from '@/lib/missing-items-data';
+import { missingItems } from '@/lib/missing-items';
 import { sendStarterPolicies } from '../../people/agreement-actions';
 import { SubmitButton } from '@/components/submit-button';
 import { STARTER_POLICIES, findPolicy, policyState, type PolicyState } from '@/lib/starter-policies';
@@ -202,8 +202,19 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
   }
   const ours = todos.filter((t) => t.who === 'us');
   const theirs = todos.filter((t) => t.who === 'them');
+  // Worked out from what this page already loaded (no extra queries). Same rule as the send action uses.
+  const taskBy = (key: string) => tasks.find((t) => t.key === key);
   const missing = application.outcome === 'active' && person.email
-    ? await loadMissingItems(supabase, club.id, application.id, person.id, hr)
+    ? missingItems({
+        formStatus: (applicationForm?.status as 'draft' | 'submitted' | 'changes_requested' | 'accepted' | undefined) ?? null,
+        formDoneElsewhere,
+        files: applicantFiles,
+        refereeCount: referees.length,
+        hasDeclaration: hr ? Boolean(declaration) : null,
+        canDeclare: taskBy('shortlist_decision')?.status === 'done' && taskBy('shortlist_decision')?.result === 'pass'
+          && taskBy('safeguarding_declaration')?.status !== 'done',
+        toSign: hr ? policySent.filter((d) => d.status === 'awaiting_employee').length : null,
+      })
     : [];
   const hidden = (
     <>

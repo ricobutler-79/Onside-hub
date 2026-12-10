@@ -44,35 +44,31 @@ export default async function PersonPage({ params, searchParams }: PageProps<Par
   const { supabase, club, role, email, finance, operations, mfaAt } = await requireMember(slug, ADMIN_ROLES);
   const hr = isHr(role);
 
-  const [
-    personResult, checksResult, documentsResult, applicationsResult, vacanciesResult, screeningResult, zincResult,
-    signaturesResult, templatesResult, detailsResult, qualificationsResult, exemptionsResult, opensResult,
-  ] = await Promise.all([
-    supabase.from('people').select('*').eq('org_id', club.id).eq('id', personId).maybeSingle(),
-    supabase.from('checks').select('*').eq('person_id', personId).order('type'),
-    supabase.from('documents').select('*').eq('person_id', personId).order('uploaded_at', { ascending: false }),
-    supabase
-      .from('applications')
-      .select('id, stage, outcome, start_approved_at, created_at, vacancies ( title )')
-      .eq('person_id', personId)
-      .order('created_at', { ascending: false }),
-    supabase.from('vacancies').select('id, title').eq('org_id', club.id).eq('is_open', true).order('title'),
-    // Both return nothing for recruiters: row level security keeps them HR-only.
-    supabase.from('screening_requests').select('*').eq('person_id', personId).order('requested_at', { ascending: false }),
-    supabase.from('zinc_connections').select('package_name').eq('org_id', club.id).maybeSingle(),
-    supabase.from('signature_requests').select('id, title, version, status, sent_at')
-      .eq('person_id', personId).order('sent_at', { ascending: false }),
-    supabase.from('document_templates').select('id, title, kind, body, version')
-      .eq('org_id', club.id).eq('is_active', true).order('title'),
-    // HR only: row level security returns nothing to recruiters.
-    supabase.from('person_details').select('*').eq('person_id', personId).maybeSingle(),
-    supabase.from('qualifications').select('*').eq('person_id', personId)
-      .order('expires_on', { ascending: true, nullsFirst: false }).order('title'),
-    supabase.from('passport_exemptions').select('id, person_id, item, reason, created_at').eq('person_id', personId),
-    // HR only: who has opened this person's documents (row level security returns nothing to recruiters).
-    supabase.from('document_opens').select('document_id, opened_at').eq('person_id', personId)
-      .order('opened_at', { ascending: false }).limit(500),
-  ]);
+  // Everything this page shows in one round trip (row level security applies as before: see person_page()).
+  const { data: pageData } = await supabase.rpc('person_page', { p_org: club.id, p_person: personId });
+  const page = (pageData ?? {}) as Record<string, unknown>;
+  const rows = <T,>(key: string) => ({ data: (page[key] ?? []) as T });
+  const personResult = { data: (page.person ?? null) as unknown };
+  const checksResult = rows<unknown[]>('checks');
+  const documentsResult = rows<unknown[]>('documents');
+  const applicationsResult = rows<unknown[]>('applications');
+  const vacanciesResult = rows<unknown[]>('vacancies');
+  const screeningResult = rows<unknown[]>('screenings');
+  const zincResult = { data: page.zinc_package ? { package_name: page.zinc_package as string } : null };
+  const signaturesResult = rows<unknown[]>('signatures');
+  const detailsResult = { data: (page.details ?? null) as unknown };
+  const qualificationsResult = rows<unknown[]>('qualifications');
+  const exemptionsResult = rows<unknown[]>('exemptions');
+  const opensResult = rows<unknown[]>('opens');
+  // Template text is only needed when sending one, so it is fetched only then.
+  const sendId = param(query.send);
+  const { data: bodyRow } = sendId
+    ? await supabase.from('document_templates').select('id, body').eq('org_id', club.id).eq('id', sendId).maybeSingle()
+    : { data: null };
+  const templatesResult = {
+    data: ((page.templates ?? []) as { id: string }[]).map((t) =>
+      ({ ...t, body: t.id === (bodyRow as { id: string } | null)?.id ? (bodyRow as { body: string }).body : '' })),
+  };
 
   const person = personResult.data as Person | null;
   if (!person) notFound();
