@@ -354,6 +354,25 @@ details.inline-edit .form { padding: 16px; border: 1px solid var(--line); border
 }
 .callout.warn { background: var(--warn-bg); color: var(--warn); }
 .spaced { margin-bottom: 20px; }
+
+/* Rota: after a swap, "Do you want to email the school?" */
+.rota-notify {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; margin-bottom: 14px;
+  padding: 12px 14px; border: 1px solid var(--accent); border-left-width: 4px; border-radius: 12px;
+  background: var(--accent-soft); animation: rise 0.2s ease-out both;
+}
+.rota-notify h2 { font-family: var(--display); font-size: 17px; font-weight: 600; line-height: 1.2; }
+.rota-notify p { margin: 2px 0 0; color: var(--ink); font-size: 13px; line-height: 1.4; }
+.rota-notify-icon {
+  display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px;
+  border-radius: 10px; background: var(--white); color: var(--accent-deep);
+}
+.rota-notify-actions { display: flex; gap: 8px; align-items: center; }
+@media (max-width: 720px) {
+  .rota-notify { grid-template-columns: auto minmax(0, 1fr); }
+  .rota-notify-actions { grid-column: 1 / -1; }
+  .rota-notify-actions form, .rota-notify-actions .button { flex: 1; width: 100%; }
+}
 .spaced-top { margin-top: 16px; }
 .panel-head input, .panel-head select {
   min-height: 36px; padding: 6px 10px; border: 1px solid var(--input-border); border-radius: 7px; background: var(--white); color: var(--ink);

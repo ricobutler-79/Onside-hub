@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import {
-  AlertTriangle, BellRing, CalendarDays, CircleCheck, ChevronDown, ChevronLeft, ChevronRight, Clock, CopyPlus, Link2, Moon, Plus, School, Settings2,
+  AlertTriangle, BellRing, CalendarDays, CircleCheck, ChevronDown, ChevronLeft, ChevronRight, Clock, CopyPlus, Link2, Mail, Moon, Plus, School, Settings2,
   Shapes, SlidersHorizontal, Sun, UserMinus, Utensils, Wallet, X,
 } from 'lucide-react';
 import { HubShell } from '@/components/hub-shell';
@@ -12,7 +12,8 @@ import { matchRotaName } from '@/lib/rota-names';
 import { addWeeks, isMonday, mondayOf } from '@/lib/pulse/weeks';
 import { BANDS, bandLabel, durationText, minutesBetween, sessionBand, sessionDetail, shiftStream, timeText, type Band } from '@/lib/rota';
 import type { Shift, Site } from '@/lib/types';
-import { addShift, changeShift, confirmProvider, linkName } from './actions';
+import { staffChangeNotice } from '@/lib/staff-change-notice';
+import { addShift, changeShift, confirmProvider, linkName, notifySchool } from './actions';
 
 export const metadata = { title: 'Rota' };
 
@@ -66,6 +67,9 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
       .order('shifts', { ascending: false }).order('name'),
     supabase.from('rota_leave_pending').select('id').eq('org_id', club.id).gte('shift_date', week).lt('shift_date', weekEnd),
   ]);
+  // After a swap: the shift the school could be told about (see notifySchool).
+  const notifyId = param(query.notify);
+  const toNotify = notifyId && /^[0-9a-f-]{36}$/i.test(notifyId) ? await staffChangeNotice(supabase, notifyId) : null;
   const unlinked = (unlinkedResult.data ?? []) as Unlinked[];
   // Shifts whose person has asked for leave that day and is waiting for a decision.
   const leaveAsked = new Set(((pendingResult.data ?? []) as { id: string }[]).map((r) => r.id));
@@ -189,6 +193,45 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
   return (
     <HubShell club={club} role={role} email={email} finance={finance} operations={operations} section="rota">
       <Flash notice={param(query.notice)} error={param(query.error)} />
+
+      {toNotify && (
+        <section className="rota-notify" aria-labelledby="rota-notify-title">
+          <span className="rota-notify-icon"><Mail size={18} aria-hidden="true" /></span>
+          <div>
+            <h2 id="rota-notify-title">Do you want to email the school?</h2>
+            {!toNotify.contact_email ? (
+              <p>
+                No email address is saved for <strong>{toNotify.site_name}</strong> yet, so there’s nobody to send it to.
+                HR or the owner can add one on the <Link href={`/${club.slug}/sites`}>Sites page</Link>.
+              </p>
+            ) : !toNotify.dbs_ready ? (
+              <p>
+                <strong>{toNotify.person_name}</strong>’s DBS isn’t verified with a number and date on their record,
+                so their details can’t be emailed to {toNotify.site_name}.
+              </p>
+            ) : (
+              <p>
+                <strong>{toNotify.site_name}</strong> ({toNotify.contact_name ? `${toNotify.contact_name}, ` : ''}{toNotify.contact_email}) will
+                be told that <strong>{toNotify.person_name}</strong> is working {utc(toNotify.shift_date, { weekday: 'short', day: 'numeric', month: 'short' })},{' '}
+                {timeText(toNotify.starts_at)}–{timeText(toNotify.ends_at)}, with their DBS number, issue date and that it’s verified.
+                {toNotify.last_sent_at && ' The school has already been emailed about them for this session.'}
+              </p>
+            )}
+          </div>
+          <div className="rota-notify-actions">
+            {toNotify.contact_email && toNotify.dbs_ready && (
+              <form action={notifySchool}>
+                {hidden}
+                <input type="hidden" name="shift_id" value={toNotify.shift_id} />
+                <button className="button accent small" type="submit">Yes, email the school</button>
+              </form>
+            )}
+            <Link className="button secondary small" href={href()} scroll={false}>
+              {toNotify.contact_email && toNotify.dbs_ready ? 'No thanks' : 'OK'}
+            </Link>
+          </div>
+        </section>
+      )}
 
       <section className="rb-board">
         <header className="rb-top">
