@@ -75,6 +75,9 @@ Read README.md (structure, conventions) and SECURITY.md (model, rules) before ch
 - Money is whole pence (`bigint`/integers) everywhere. Pay, profit share and Pulse totals are worked out in the
   database (`payroll_lines`, `confirm_shift_pay`, `profit_month_totals`, `weekly_report_totals`); never
   calculate or store them in the app. `src/lib/rota.ts` `payPeriod` must match `public.pay_period`.
+- Rota corrections after 7pm: changing a shift releases its AUTOMATIC pay confirmation (no `decided_by`, no reason) while the
+  period isn't handed over (`app.release_auto_pay()` from `app.guard_shift()`); the next automatic run re-confirms it.
+  Hand-made decisions and handed-over periods stay locked.
 - Holiday pay (12.07% for hourly staff: rolled up, or paid termly in the Dec/Apr/Aug periods) is frozen on
   `payroll_entries` by `app.entry_holiday_pay()` and read from `holiday_pay_lines` / `my_holiday_pay()`; never
   calculate it in the app. Salaried staff book leave and are paid as usual.
