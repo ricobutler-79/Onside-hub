@@ -495,6 +495,11 @@ select tests.login(:owner);
 select tests.equals($$ select count(*) from storage.objects where bucket_id = 'files-backup' $$, 0, 'an owner cannot read the file backup');
 select tests.fails($$ insert into storage.objects (bucket_id, name) values ('files-backup', 'x/y') $$, 'row-level security');
 
+-- move_shift() runs as the caller: someone outside the club can't reach a shift.
+select tests.login(:outsider);
+select tests.fails($$ select public.move_shift(gen_random_uuid(), 'one', alex, '09:00', '10:00', 'Club', '') from ids $$,
+  'no longer on the rota');
+
 -- person_page() runs as the caller: another club gets nothing back.
 select tests.login(:outsider);
 select tests.equals($$ select count(*) from ids where public.person_page(org_a, alex) -> 'person' <> 'null'::jsonb $$, 0,

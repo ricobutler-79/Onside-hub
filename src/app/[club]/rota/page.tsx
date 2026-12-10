@@ -336,6 +336,14 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
                   {people.map((p) => <option key={p.id} value={p.id}>{p.first_name} {p.last_name}</option>)}
                 </select>
               </Field>
+              <label className="rb-switch">
+                <input type="checkbox" name="move" value="yes" role="switch" />
+                <span className="rb-switch-track" aria-hidden="true" />
+                <span>
+                  <strong>Move them here if they’re already booked</strong>
+                  <small>Their other shift at the same time is left empty and shows as needing cover.</small>
+                </span>
+              </label>
               <details className="rb-more">
                 <summary>Times, session and note <ChevronDown size={16} aria-hidden="true" /></summary>
                 <div className="rb-more-fields">
