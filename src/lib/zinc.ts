@@ -143,6 +143,8 @@ const resultSchema = z.object({
   result: z.enum(['clear', 'consider']).nullish(),
   reportUrl: z.string().nullish(),
   checks: z.array(checkSchema).nullish(),
+  // Who the check is for, when Zinc says. Used only to stop a check being attached to the wrong person.
+  candidate: z.object({ email: z.string().nullish() }).nullish(),
 });
 const searchSchema = z.object({ results: z.array(resultSchema) });
 
@@ -188,7 +190,12 @@ function dbsDetails(checks: z.infer<typeof checkSchema>[]) {
  * Fetch the latest state of a request from Zinc and record it.
  * Used by the webhook and by HR's "Refresh" button, so both give the same answer.
  */
-export async function syncScreening(screeningId: string, orgId: string, providerId: string) {
+export async function syncScreening(
+  screeningId: string,
+  orgId: string,
+  providerId: string,
+  expect?: { email: string | null },
+) {
   const credentials = await getZincCredentials(orgId);
   if (!credentials) throw new ZincError('Zinc isn’t connected for this club.');
 
@@ -207,6 +214,12 @@ export async function syncScreening(screeningId: string, orgId: string, provider
       throw new ZincError('Zinc progress is unavailable right now. Try again shortly.');
     }
     item = parsed.data;
+  }
+
+  // Attaching an existing check: if Zinc names the candidate's email and it isn't this person's, record nothing.
+  const theirs = item.candidate?.email?.trim().toLowerCase();
+  if (expect?.email && theirs && theirs !== expect.email.trim().toLowerCase()) {
+    throw new ZincError('That Zinc check was made for a different email address, so it wasn’t attached.', true);
   }
 
   const checks: CheckSummary[] = (item.checks ?? []).map((c) => ({ type: checkType(c), status: checkStatus(c) }));
