@@ -7,6 +7,10 @@
     {
       "path": "/api/cron/recruitment-digest",
       "schedule": "30 7 * * 1-5"
+    },
+    {
+      "path": "/api/cron/zinc-sync",
+      "schedule": "45 7 * * 1-5"
     }
   ]
 }

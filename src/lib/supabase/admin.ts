@@ -7,7 +7,8 @@ import { env } from '@/lib/env';
  *  - team invitations and two-step resets (src/app/[club]/team/actions.ts),
  *    after requireMember() has proved the caller is the club owner;
  *  - Zinc (src/lib/zinc.ts and the webhook): reading a club's Zinc keys from
- *    Vault and recording Zinc's results through apply_zinc_update();
+ *    Vault and recording Zinc's results through apply_zinc_update() (the
+ *    daily /api/cron/zinc-sync also lists the unfinished checks to refresh);
  *  - applicant sign-in (src/lib/applicant-login.ts): finding or creating an
  *    applicant's login and linking it to their person record;
  *  - staff invitations to check their details (src/lib/staff-invite.ts): the same
