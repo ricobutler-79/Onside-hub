@@ -35,7 +35,7 @@ export async function inviteStaffToCheckDetails(
       const { data: isTeam, error } = await admin.rpc('is_team_email', { p_email: email });
       if (error) throw new Error('lookup failed');
       await linkApplicantLogin(person.id, email);
-      let url = `${env.siteUrl}/sign-in?next=${encodeURIComponent(DETAILS_PAGE)}`;
+      let url = `${env.siteUrl}/sign-in?as=staff&next=${encodeURIComponent(DETAILS_PAGE)}`;
       if (!isTeam) {
         const { data: link } = await admin.auth.admin.generateLink({ type: 'magiclink', email });
         const token = link?.properties?.hashed_token;
@@ -80,7 +80,7 @@ function invitation(firstName: string, clubName: string, url: string, team: bool
         heading: 'Coming back later',
         paragraphs: [
           team
-            ? `Go to ${signInPage} and enter this email address. We’ll email you a code to type in, so there’s no password to remember.`
+            ? `Go to ${signInPage}, choose “On-site staff” and enter this email address. We’ll email you a code to type in, so there’s no password to remember.`
             : `The button above works once, for about an hour. After that, go to ${signInPage} and enter this email address. We’ll email you a new sign-in button each time, so there’s no password to remember.`,
           'Your Onside portal is also where you’ll find your rota, annual leave, pay and Onside ID as we switch each one on. It’s worth saving the page to your phone’s home screen.',
         ],
