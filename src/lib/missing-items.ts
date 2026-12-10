@@ -19,16 +19,18 @@ export type MissingInput = {
   hasDeclaration: boolean | null;
   /** The database would let them make their declaration now (shortlisted, not yet reviewed). */
   canDeclare: boolean;
+  /** Checks already verified (e.g. through Zinc): the matching documents aren't asked for again. */
+  verifiedChecks?: string[];
   /** Documents waiting for their signature; null when the viewer can't see them. */
   toSign: number | null;
 };
 
 export const REFEREES_NEEDED = 2;
 
-const FILES: { kind: string; name: string }[] = [
+const FILES: { kind: string; name: string; check?: string }[] = [
   { kind: 'cv', name: 'CV' },
-  { kind: 'identity', name: 'photo ID (passport or driving licence)' },
-  { kind: 'right_to_work', name: 'right to work evidence' },
+  { kind: 'identity', name: 'photo ID (passport or driving licence)', check: 'identity' },
+  { kind: 'right_to_work', name: 'right to work evidence', check: 'right_to_work' },
 ];
 
 export function missingItems(input: MissingInput): MissingItem[] {
@@ -42,6 +44,8 @@ export function missingItems(input: MissingInput): MissingItem[] {
   const formIn = input.formStatus === 'submitted' || input.formStatus === 'accepted' || (!hasForm && input.formDoneElsewhere);
   if (formIn) {
     for (const f of FILES) {
+      // Already vetted (for example through Zinc): no need to ask for the document.
+      if (f.check && input.verifiedChecks?.includes(f.check)) continue;
       const state = slotState(input.files.filter((x) => x.kind === f.kind) as ApplicantFile[]);
       if (state === 'empty') items.push({ key: `file_${f.kind}`, text: `Upload your ${f.name}` });
       if (state === 'returned') items.push({ key: `file_${f.kind}`, text: `Upload a clearer copy of your ${f.name}` });
