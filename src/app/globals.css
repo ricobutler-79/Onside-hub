@@ -2307,6 +2307,8 @@ button[aria-busy='true'] { opacity: 0.7; cursor: progress; }
 .ask-missing h2 { display: flex; align-items: center; gap: 6px; font-family: var(--display); font-size: 17px; font-weight: 600; }
 .ask-missing h2 span { padding: 0 8px; border-radius: 999px; background: var(--warn-bg); color: var(--warn); font-size: 13px; }
 .ask-missing header p { color: var(--muted); font-size: 13.5px; }
+.ask-missing header p.asked-note { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; color: var(--good); font-weight: 600; }
+.asked-tag { margin-left: 6px; color: var(--muted); font-size: 12.5px; font-weight: 400; }
 .ask-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; font-size: 14.5px; font-weight: 600; }
 .zinc-link { display: inline-flex; align-items: center; gap: 6px; color: var(--white); font-size: 14px; font-weight: 600; }
 @media (max-width: 560px) {

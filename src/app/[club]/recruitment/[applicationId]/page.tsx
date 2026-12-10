@@ -8,6 +8,7 @@ import { BackLink, Field, Flash, PageHeading, Panel, Pill, param, type PageProps
 import { ADMIN_ROLES, isHr, requireMember } from '@/lib/auth';
 import {
   formatDate,
+  formatDateTime,
   outcomeLabels,
   queueLabels,
   referenceStatusLabels,
@@ -73,7 +74,7 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
   const { supabase, club, role, email, finance, operations } = await requireMember(slug, ADMIN_ROLES);
   const hr = isHr(role);
 
-  const [appResult, tasksResult, refsResult, blockersResult, formResult, { data: orgRow }, { data: trainingRows }, { data: declarationRow }] = await Promise.all([
+  const [appResult, tasksResult, refsResult, blockersResult, formResult, { data: orgRow }, { data: trainingRows }, { data: declarationRow }, { data: nudgeRow }] = await Promise.all([
     supabase
       .from('applications')
       .select('*, people ( id, first_name, last_name, email ), vacancies ( title )')
@@ -94,6 +95,9 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
       .order('sent_at', { ascending: false }).limit(1),
     // HR only: row level security returns nothing to recruiters.
     supabase.from('safeguarding_declarations').select('has_disclosure, declared_on').eq('application_id', applicationId).maybeSingle(),
+    // The last request or reminder emailed to them, and what it asked for.
+    supabase.from('applicant_nudges').select('sent_at, items').eq('application_id', applicationId)
+      .order('sent_at', { ascending: false }).limit(1).maybeSingle(),
   ]);
 
   const application = appResult.data as ApplicationRow | null;
@@ -216,6 +220,10 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
         toSign: hr ? policySent.filter((d) => d.status === 'awaiting_employee').length : null,
       })
     : [];
+  const lastAsked = nudgeRow as { sent_at: string; items: string[] | null } | null;
+  const askedRecently = Boolean(lastAsked && Date.now() - Date.parse(lastAsked.sent_at) < 86_400_000);
+  // Items still missing that the last email asked for: we're waiting on them, not on us.
+  const waitingOn = new Set(lastAsked?.items ?? []);
   const hidden = (
     <>
       <input type="hidden" name="club" value={club.slug} />
@@ -310,7 +318,15 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
         <section className="ask-missing" aria-label={`Missing from ${person.first_name}`}>
           <header>
             <h2><Send size={16} aria-hidden="true" /> Missing from {person.first_name} <span>{missing.length}</span></h2>
-            <p>They add these themselves on their own page. Untick anything you don’t want to ask for.</p>
+            {lastAsked ? (
+              <p className="asked-note">
+                <Check size={14} aria-hidden="true" /> Emailed {formatDateTime(lastAsked.sent_at)}
+                {lastAsked.items?.length ? `, asking ${person.first_name} to: ${lastAsked.items.join('; ')}.` : '.'}
+                {' '}Waiting for {person.first_name}.
+              </p>
+            ) : (
+              <p>They add these themselves on their own page. Untick anything you don’t want to ask for.</p>
+            )}
           </header>
           <form className="form" action={requestMissingItems}>
             {hidden}
@@ -319,7 +335,7 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
                 <li key={m.key}>
                   <label className="checkbox">
                     <input type="checkbox" name="item" value={m.key} defaultChecked />
-                    <span>{m.text}</span>
+                    <span>{m.text}{waitingOn.has(m.text) && <small className="asked-tag"> asked {formatDate(lastAsked?.sent_at)}</small>}</span>
                   </label>
                 </li>
               ))}
@@ -332,7 +348,10 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
               </label>
             </details>
             <div className="button-row">
-              <button className="button accent small" type="submit">Email {person.first_name} to complete these</button>
+              <button className="button accent small" type="submit" disabled={askedRecently}>
+                {lastAsked ? `Remind ${person.first_name}` : `Email ${person.first_name} to complete these`}
+              </button>
+              {askedRecently && <small className="muted">Another reminder can go tomorrow.</small>}
               <small className="muted">Goes to {person.email}, with a button that opens their page.</small>
             </div>
           </form>

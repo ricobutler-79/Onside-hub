@@ -262,7 +262,7 @@ export async function requestMissingItems(form: FormData) {
     backWith(back, 'error', 'The email couldn’t be sent. Check the email settings and try again.');
   }
   if (result !== 'sent') backWith(back, 'error', 'That email belongs to a team member, so no request was sent.');
-  await supabase.from('applicant_nudges').insert({ org_id: club.id, application_id: application.id });
+  await supabase.from('applicant_nudges').insert({ org_id: club.id, application_id: application.id, items: asked.map((i) => i.text) });
   revalidatePath(back);
   backWith(back, 'notice', `Asked ${person.first_name} for ${asked.length} thing${asked.length === 1 ? '' : 's'}.`);
 }
