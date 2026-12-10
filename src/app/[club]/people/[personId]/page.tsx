@@ -25,7 +25,7 @@ import {
 import { PersonFields } from '../person-fields';
 import { PassportIcons, StaffPassport } from '@/components/staff-passport';
 import { QUALIFICATION_CATEGORIES, TRAINING_ITEMS, categoryExpires, staffPassport } from '@/lib/compliance';
-import type { ScreeningRow } from '@/lib/zinc-labels';
+import { describeScreening, type ScreeningRow } from '@/lib/zinc-labels';
 import { BackgroundChecks } from './background-checks';
 import { StartFile, type StartLine } from '@/components/start-file';
 import { STARTER_POLICIES, findPolicy, policyState } from '@/lib/starter-policies';
@@ -244,6 +244,20 @@ export default async function PersonPage({ params, searchParams }: PageProps<Par
           training={startTraining}
           documents={startDocuments}
           base={base}
+          zinc={hr && zincPackage ? (() => {
+            const latest = screenings.find((r) => r.status !== 'cancelled') ?? null;
+            const state = latest ? describeScreening(latest) : null;
+            return {
+              club: club.slug,
+              personId: person.id,
+              screeningId: latest?.id ?? null,
+              canRefresh: Boolean(latest?.provider_request_id),
+              label: state?.label ?? null,
+              tone: state?.tone ?? 'neutral',
+              checks: latest?.checks ?? [],
+              reportUrl: latest?.report_url ?? null,
+            };
+          })() : undefined}
         />
       ) : (
         <StaffPassport items={passportItems} onsideId={onsideId} />
