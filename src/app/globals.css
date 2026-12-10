@@ -1624,13 +1624,13 @@ a.rota-chip.is-open:hover { background: var(--bad); color: var(--white); }
 }
 .rb-dayhead h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rb-today { padding: 1px 9px; border-radius: 999px; background: var(--accent); color: var(--white) !important; font-size: 12px !important; font-weight: 700; line-height: 20px; }
-.rb-dayjump { display: inline-flex; flex: none; gap: 2px; margin-left: auto; padding: 2px; border-radius: 999px; background: #e9eaed; }
-.rb-dayjump a { min-width: 40px; padding: 0 9px; border-radius: 999px; color: var(--muted); font-family: var(--display); font-weight: 600; font-size: 13px; line-height: 28px; text-align: center; text-decoration: none; transition: background 0.15s, color 0.15s; }
+.rb-dayjump { display: inline-flex; flex: none; gap: 4px; margin-left: auto; padding: 3px; border-radius: 999px; background: #e9eaed; }
+.rb-dayjump a { display: inline-flex; align-items: center; justify-content: center; min-width: 64px; min-height: 44px; padding: 0 16px; border-radius: 999px; color: var(--ink); font-family: var(--display); font-weight: 600; font-size: 17px; line-height: 1; text-align: center; text-decoration: none; transition: background 0.15s, color 0.15s; }
 .rb-dayjump a:hover { color: var(--ink); }
-.rb-dayjump a.is-today { box-shadow: inset 0 0 0 1px var(--accent); }
+.rb-dayjump a.is-today { box-shadow: inset 0 0 0 2px var(--accent); }
 .rb-dayjump a[aria-current] { background: var(--charcoal); color: var(--white); box-shadow: none; }
-.rb-dayjump a span { display: inline-block; min-width: 16px; margin-left: 4px; padding: 0 4px; border-radius: 999px; background: var(--red); color: var(--white); font-family: Roboto, Arial, sans-serif; font-size: 11px; font-weight: 700; line-height: 16px; vertical-align: 1px; }
-.rb-dayhead { min-height: 46px; }
+.rb-dayjump a span { display: inline-block; min-width: 22px; margin-left: 6px; padding: 0 6px; border-radius: 999px; background: var(--red); color: var(--white); font-family: Roboto, Arial, sans-serif; font-size: 13px; font-weight: 700; line-height: 22px; }
+.rb-dayhead { min-height: 60px; }
 .rb-dayhead h2 { margin: 0; font-family: var(--display); font-weight: 600; font-size: 20px; }
 .rb-dayhead > span:not(.rb-alert) { flex: none; color: var(--muted); font-size: 13px; white-space: nowrap; }
 
@@ -2597,7 +2597,9 @@ path.rc-booked, rect.rc-booked { fill: #2a9d6f; }
   .rb-dayhead { top: 53px; flex-wrap: wrap; }
   .rb-dayhead h2 { font-size: 18px; }
   .rb-dayhead > span:not(.rb-alert):not(.rb-today) { display: none; }
-  .rb-dayjump a { min-width: 34px; padding: 0 6px; }
+  .rb-dayjump { display: flex; flex: 1 0 100%; justify-content: space-between; margin-left: 0; }
+  .rb-dayjump a { flex: 1; min-width: 0; min-height: 44px; padding: 0 4px; font-size: 15.5px; }
+  .rb-dayjump a span { margin-left: 4px; }
   .rb-top h1 { font-size: 21px; }
   .rota-filter { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .rota-search { grid-column: 1 / -1; }
