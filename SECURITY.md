@@ -10,6 +10,7 @@ still refuses anything it shouldn’t allow.
 | Risk | Protection | Where |
 | --- | --- | --- |
 | Stolen or guessed password | A password on its own opens nothing. Owner, HR manager and recruiter need an authenticator app: their roles count **only** in a two-step session (`aal2`), checked by the database itself. Other team members have no password; they sign in with a one-time code emailed to them (owner's decision, 8 Dec 2026) | `app.has_role()`, `app.trusted_session()`, `lib/auth.ts` |
+| Strangers setting up their own club | Only someone who already owns a club (two-step session) can create another; the first club on an empty hub is the one exception | `create_organisation()`, `can_create_organisation()` |
 | One club seeing another’s data | Every table has `org_id` and row level security; composite foreign keys stop records being linked across clubs | all migrations |
 | Recruiter overreach | Only HR managers/owners can verify checks, complete vetting and safeguarding steps, read declarations, open identity/RTW/DBS files, review references, or approve a start | triggers `app.guard_*`, policies |
 | Skipping safer-recruitment steps | `approve_start()` refuses while any required step, check, reference or declaration is missing. DBS, barred list, identity, right to work, references, role scope and safeguarding training can never be waived | `start_blockers()`, `app.mandatory_check()` |
