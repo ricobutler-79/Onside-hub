@@ -157,6 +157,81 @@ export async function quickTask(form: FormData) {
   revalidatePath(back);
 }
 
+/**
+ * The interview, recorded in one go: how it was held and the decision. A pass is the decision to run vetting.
+ */
+export async function recordInterview(form: FormData) {
+  const back = pathFrom(form, (club, id) => `/${club}/recruitment/${id('application_id')}`);
+  const input = parseForm(
+    z.object({
+      club: fields.slug,
+      application_id: fields.uuid,
+      task_id: fields.uuid,
+      format: z.enum(['in_person', 'telephone', 'video']),
+      result: z.enum(['pass', 'hold', 'decline']),
+    }),
+    form,
+  );
+  if (typeof input === 'string') backWith(back, 'error', 'Choose how the interview was held.');
+
+  const { supabase, club } = await requireMember(input.club, ADMIN_ROLES);
+  const { data: task } = await supabase
+    .from('application_tasks')
+    .select('note')
+    .eq('id', input.task_id)
+    .eq('application_id', input.application_id)
+    .eq('org_id', club.id)
+    .eq('key', 'interview_one')
+    .maybeSingle();
+  if (!task) backWith(back, 'error', 'Interview step not found.');
+
+  const how = { in_person: 'In person', telephone: 'Telephone', video: 'Video call' }[input.format];
+  const earlier = ((task as { note: string | null }).note ?? '').replace(/^Interview: [^·]*(?: · )?/, '').trim();
+  const { error } = await supabase
+    .from('application_tasks')
+    .update({ status: 'done', result: input.result, note: `Interview: ${how}${earlier ? ` · ${earlier}` : ''}`.slice(0, 4000) })
+    .eq('id', input.task_id)
+    .eq('application_id', input.application_id)
+    .eq('org_id', club.id);
+  if (error) backWith(back, 'error', friendlyError(error));
+  revalidatePath(back);
+}
+
+/**
+ * HR ticks off identity or right to work on its own, without waiting for the DBS. A deliberate HR decision:
+ * the database (app.guard_check) only lets an HR manager or owner verify, and records who did and when.
+ * DBS is not offered here because it needs the certificate number and date (recorded on the person's Checks tab).
+ */
+export async function verifyStartCheck(form: FormData) {
+  const back = pathFrom(form, (club, id) => `/${club}/recruitment/${id('application_id')}`);
+  const input = parseForm(
+    z.object({ club: fields.slug, application_id: fields.uuid, type: z.enum(['identity', 'right_to_work']) }),
+    form,
+  );
+  if (typeof input === 'string') backWith(back, 'error', input);
+
+  const { supabase, club } = await requireMember(input.club, HR_ROLES);
+  const { data: application } = await supabase
+    .from('applications')
+    .select('person_id')
+    .eq('id', input.application_id)
+    .eq('org_id', club.id)
+    .maybeSingle();
+  if (!application) backWith(back, 'error', 'Application not found.');
+
+  // The day HR checked it (UK date).
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London' }).format(new Date());
+  const { error } = await supabase
+    .from('checks')
+    .update({ status: 'verified', checked_on: today, method: 'Evidence seen and verified by HR' })
+    .eq('person_id', (application as { person_id: string }).person_id)
+    .eq('org_id', club.id)
+    .eq('type', input.type)
+    .neq('status', 'verified');
+  if (error) backWith(back, 'error', friendlyError(error));
+  revalidatePath(back);
+}
+
 export async function approveStart(form: FormData) {
   const back = pathFrom(form, (club, id) => `/${club}/recruitment/${id('application_id')}`);
   const input = parseForm(z.object({ club: fields.slug, application_id: fields.uuid }), form);

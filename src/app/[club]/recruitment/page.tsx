@@ -135,7 +135,16 @@ export default async function RecruitmentPage({ params, searchParams }: PageProp
                 const done = main.filter((t) => t.status === 'done' || t.status === 'not_applicable').length;
                 const cleared = Boolean(app.start_approved_at);
                 const row = journey.get(app.id);
-                const track = row ? { steps: journeySteps(row), move: nextMove(row), stuck: isStuck(row, now), idle: idleDays(row, now) } : null;
+                // Their form was done outside the portal (the application step is ticked but no invitation was sent):
+                // don't ask HR to send a form they already have.
+                const formElsewhere = Boolean(row) && !row!.invited_at && app.application_tasks.some(
+                  (t) => (t.key === 'application_received' || t.key === 'application_pack') && (t.status === 'done' || t.status === 'not_applicable'));
+                const track = row ? {
+                  steps: formElsewhere ? journeySteps(row).map((reached, i) => reached || i < 3) : journeySteps(row),
+                  move: formElsewhere && !row.cleared_at ? { who: 'us' as const, text: 'Finish their checks and clear them to start' } : nextMove(row),
+                  stuck: isStuck(row, now),
+                  idle: idleDays(row, now),
+                } : null;
                 return (
                   <li key={app.id}>
                     <Link className={`person-row app-row ${cleared ? 'is-good' : app.approval_revoked_reason ? 'is-bad' : ''}`} href={`/${club.slug}/recruitment/${app.id}`}>
