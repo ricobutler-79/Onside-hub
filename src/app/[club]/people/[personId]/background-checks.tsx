@@ -131,7 +131,7 @@ export function BackgroundChecks({
         {!packageName ? (
           <p className="muted small">Zinc isn’t connected yet. The club owner can connect it in Team &amp; access.</p>
         ) : hasOpen ? (
-          <p className="muted small">Zinc sends updates here automatically as the checks progress.</p>
+          <p className="muted small">Press Refresh status to pull the latest from Zinc. All open checks can be refreshed together on the Zinc checks page.</p>
         ) : !personEmail ? (
           <p className="muted small">Add {personName}’s email address to send background checks.</p>
         ) : (
