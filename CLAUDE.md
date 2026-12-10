@@ -45,6 +45,8 @@ Read README.md (structure, conventions) and SECURITY.md (model, rules) before ch
   and anaphylaxis in date — the owner's decision. Passport "not required" marks don't waive them for starting. Its
   matching must stay the same as `src/lib/compliance.ts`. The training rule is for new starters only: it is not part
   of `app.is_cleared()`. Recruitment steps, references and declarations are tracked, not blocking.
+- Recruitment is shown as five stages (application, interview, vetting, training, contract): `src/lib/hire-stages.ts`. It is display only.
+  Vetting, training and the contract are read from the checks, certificates and signed documents; the other stored steps are no longer shown.
 - Keep `labels.ts` `mandatoryChecks` / `restrictedDocuments` in sync with
   `app.mandatory_check()` / `app.restricted_document()`.
 - Applicant portal (`src/app/apply`): use `requireApplicant()`; applicants are aal1 users with no

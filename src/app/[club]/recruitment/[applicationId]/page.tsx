@@ -12,23 +12,26 @@ import {
   queueLabels,
   referenceStatusLabels,
   referenceTone,
-  stageLabels,
   taskResultLabels,
   taskStatusLabels,
 } from '@/lib/labels';
-import { isCoreStep } from '@/lib/core-steps';
+import { VETTING_CHECKS, hireStages } from '@/lib/hire-stages';
+import { isOpenScreening } from '@/lib/zinc-labels';
 import { DETAILS_NEEDED, referenceFlags, referenceQuestions } from '@/lib/reference-questions';
-import type { Application, RefereeRequest, Stage, Task, TaskStatus } from '@/lib/types';
+import type { Application, RefereeRequest, Task, TaskStatus } from '@/lib/types';
 import {
   addReferee,
   approveStart,
   quickTask,
+  recordInterview,
   removeReferee,
   reviewReference,
   sendReferenceRequest,
   updateApplication,
   updateTask,
+  verifyStartCheck,
 } from '../actions';
+import { saveZincReport } from '../../people/zinc-actions';
 import { ApplicationFormPanel, type ApplicationFormRow } from './application-form-panel';
 import { ApplicantFilesPanel } from './applicant-files-panel';
 import { deleteCandidate, requestTraining } from '../applicant-actions';
@@ -44,6 +47,19 @@ const policyStateLabels: Record<PolicyState, string> = {
   missing: 'Awaiting document', ready: 'Ready to send', sent: 'Waiting for signature', countersign: 'Needs HR countersignature', signed: 'Signed',
 };
 
+/** What we need to do next for each line of the journey, as shown under "Our move". */
+const NEXT_MOVE: Record<string, string> = {
+  application_received: 'Review the completed application',
+  references_requested: 'Tick off references once they are verified',
+  interview_one: 'Hold the interview and record the decision',
+  identity: 'Verify identity',
+  right_to_work: 'Verify right to work',
+  dbs: 'Record the DBS when it comes back',
+  kcsie: 'Add the KCSIE certificate',
+  allergies: 'Add the allergies and anaphylaxis certificate',
+  contract: 'Send the contract and get it signed',
+};
+
 type Params = { club: string; applicationId: string };
 type ApplicationRow = Application & {
   people: { id: string; first_name: string; last_name: string; email: string | null };
@@ -56,7 +72,7 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
   const { supabase, club, role, email, finance, operations } = await requireMember(slug, ADMIN_ROLES);
   const hr = isHr(role);
 
-  const [appResult, tasksResult, refsResult, blockersResult, formResult, { data: orgRow }, { data: trainingRows }] = await Promise.all([
+  const [appResult, tasksResult, refsResult, blockersResult, formResult, { data: orgRow }, { data: trainingRows }, { data: declarationRow }] = await Promise.all([
     supabase
       .from('applications')
       .select('*, people ( id, first_name, last_name, email ), vacancies ( title )')
@@ -75,6 +91,8 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
     supabase.from('organisations').select('training_contact_name, training_contact_email').eq('id', club.id).maybeSingle(),
     supabase.from('training_requests').select('sent_at, sent_to').eq('org_id', club.id).eq('application_id', applicationId)
       .order('sent_at', { ascending: false }).limit(1),
+    // HR only: row level security returns nothing to recruiters.
+    supabase.from('safeguarding_declarations').select('has_disclosure, declared_on').eq('application_id', applicationId).maybeSingle(),
   ]);
 
   const application = appResult.data as ApplicationRow | null;
@@ -90,7 +108,7 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
   // Asked for together, now we know whose application it is.
   // Files the applicant sent from their portal: row level security hides ID and right-to-work files from recruiters.
   // Starter policies: what is uploaded, and what this person has been sent. HR only (row level security agrees).
-  const [{ data: fileRows }, { data: policyRows }, { data: sentRows }] = await Promise.all([
+  const [{ data: fileRows }, { data: policyRows }, { data: sentRows }, { data: checkRows }, { data: screeningRows }] = await Promise.all([
     supabase
       .from('documents')
       .select('id, kind, file_name, uploaded_at, review_status, review_note')
@@ -105,6 +123,10 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
     hr
       ? supabase.from('signature_requests').select('id, title, status').eq('org_id', club.id).eq('person_id', application.people.id)
       : Promise.resolve({ data: null }),
+    supabase.from('checks').select('type, status').eq('org_id', club.id).eq('person_id', application.people.id),
+    // HR only: row level security returns nothing to recruiters.
+    supabase.from('screening_requests').select('id, provider_request_id, status, checks')
+      .eq('org_id', club.id).eq('person_id', application.people.id).order('requested_at', { ascending: false }),
   ]);
   const applicantFiles = (fileRows ?? []) as ApplicantFile[];
   const allTemplates = (policyRows ?? []) as { id: string; title: string; kind: string; version: number; is_active: boolean }[];
@@ -130,19 +152,19 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
     .map((r) => ({ referee: r, link: cookieStore.get(`reference-link-${r.id}`)?.value }))
     .filter((x): x is { referee: RefereeRequest; link: string } => Boolean(x.link));
 
-  // Main steps are shown by stage; the rest are kept under "Optional steps".
-  const coreTasks = tasks.filter(isCoreStep);
-  const optionalTasks = tasks.filter((t) => !isCoreStep(t));
-  const stages = [...new Set(coreTasks.map((t) => t.stage))] as Stage[];
-  const isDone = (t: Task) => t.status === 'done' || t.status === 'not_applicable';
-  const stageInfo = stages.map((stage) => {
-    const items = coreTasks.filter((t) => t.stage === stage);
-    const done = items.filter(isDone).length;
-    return { stage, items, done, total: items.length, complete: done === items.length };
-  });
-  const current = stageInfo.find((s) => !s.complete)?.stage ?? null;
-  const stepsDone = coreTasks.filter(isDone).length;
-  const optionalDone = optionalTasks.filter(isDone).length;
+  // The five stages: application, interview, vetting, training, contract (src/lib/hire-stages.ts).
+  const checks = (checkRows ?? []) as { type: string; status: string }[];
+  const contractSigned = contractLine.state === 'signed';
+  const { stages: hire, current } = hireStages({ tasks, checks, blockers, contractSigned });
+  const stagesDone = hire.filter((st) => st.complete).length;
+  const currentStage = hire.find((st) => st.key === current) ?? null;
+  const taskOf = (key: string) => tasks.find((t) => t.key === key) ?? null;
+  const declaration = declarationRow as { has_disclosure: boolean; declared_on: string } | null;
+  // The latest Zinc request that hasn't been cancelled, if HR has sent one.
+  type Screening = { id: string; provider_request_id: string | null; status: string | null; checks: { type: string; status: string }[] | null };
+  const screening = ((screeningRows ?? []) as Screening[]).find((r) => r.status !== 'cancelled') ?? null;
+  const zincFinished = Boolean(screening?.provider_request_id) && screening !== null && !isOpenScreening(screening);
+  const zincStatus = (type: string) => (screening?.checks ?? []).find((c) => c.type === type)?.status ?? null;
   const verifiedRefs = referees.filter((r) => r.status === 'verified').length;
   const cleared = Boolean(application.start_approved_at);
   const person = application.people;
@@ -170,10 +192,11 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
     const refsShort = club.required_references - referees.length;
     if (refsShort > 0) todos.push({ who: 'us', text: `Add ${refsShort} more referee${refsShort === 1 ? '' : 's'}`, href: '#references' });
 
-    for (const task of coreTasks.filter((t) => t.stage === current && !isDone(t))) {
-      todos.push({ who: 'us', text: task.title, href: `#stage-${task.stage}` });
+    for (const line of currentStage?.lines.filter((l) => !l.done) ?? []) {
+      todos.push({ who: 'us', text: NEXT_MOVE[line.key] ?? line.label, href: `#stage-${currentStage!.key}` });
     }
-    if (blockers.length > 0) todos.push({ who: 'us', text: `Complete ${blockers.length} start ${blockers.length === 1 ? 'requirement' : 'requirements'}: ${blockers.map((b) => b.replace(/^(Check|Training): /, '').replace(/ completed in the last 12 months| in date/, '')).join(', ')}`, href: '#clearance' });
+    // Vetting and training list their own lines above, so the start requirements aren't repeated.
+    if (blockers.length > 0 && current !== 'vetting' && current !== 'training') todos.push({ who: 'us', text: `Complete ${blockers.length} start ${blockers.length === 1 ? 'requirement' : 'requirements'}: ${blockers.map((b) => b.replace(/^(Check|Training): /, '').replace(/ completed in the last 12 months| in date/, '')).join(', ')}`, href: '#clearance' });
     if (blockers.length === 0) todos.push({ who: 'us', text: 'Approve their start', href: '#clearance' });
   }
   const ours = todos.filter((t) => t.who === 'us');
@@ -189,7 +212,7 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
     <HubShell club={club} role={role} email={email} finance={finance} operations={operations} section="recruitment">
       <BackLink href={`/${club.slug}/recruitment`}>All applications</BackLink>
       <PageHeading
-        eyebrow={stageLabels[application.stage]}
+        eyebrow={currentStage ? `Stage ${hire.indexOf(currentStage) + 1} of ${hire.length} · ${currentStage.label}` : 'All five stages complete'}
         title={`${person.first_name} ${person.last_name}`}
         description={`${application.vacancies?.title ?? 'General application'} · ${outcomeLabels[application.outcome]}`}
       >
@@ -228,10 +251,10 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
       ))}
 
       <div className="summary-tiles">
-        <div className={`summary-tile ${stepsDone === coreTasks.length ? 'is-good' : ''}`}>
-          <span>Main steps</span>
-          <strong>{stepsDone} of {coreTasks.length}</strong>
-          <meter className="progress" min={0} max={coreTasks.length || 1} value={stepsDone} />
+        <div className={`summary-tile ${stagesDone === hire.length ? 'is-good' : ''}`}>
+          <span>Stages</span>
+          <strong>{stagesDone} of {hire.length}</strong>
+          <meter className="progress" min={0} max={hire.length} value={stagesDone} />
         </div>
         <div className={`summary-tile ${verifiedRefs >= club.required_references ? 'is-good' : ''}`}>
           <span>References verified</span>
@@ -269,55 +292,158 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
       )}
 
       <nav className="stepper" aria-label="Recruitment stages">
-        {stageInfo.map((s, i) => (
+        {hire.map((st, i) => (
           <a
-            key={s.stage}
-            href={`#stage-${s.stage}`}
-            className={`stepper-step ${s.complete ? 'is-done' : s.stage === current ? 'is-current' : ''}`}
-            aria-current={s.stage === current ? 'step' : undefined}
+            key={st.key}
+            href={`#stage-${st.key}`}
+            className={`stepper-step ${st.complete ? 'is-done' : st.key === current ? 'is-current' : ''}`}
+            aria-current={st.key === current ? 'step' : undefined}
           >
-            <span className="stepper-dot">{s.complete ? <Check size={12} aria-hidden="true" /> : i + 1}</span>
-            <span className="stepper-label">{stageLabels[s.stage]}</span>
-            <span className="stepper-count">{s.done}/{s.total}</span>
+            <span className="stepper-dot">{st.complete ? <Check size={12} aria-hidden="true" /> : i + 1}</span>
+            <span className="stepper-label">{st.label}</span>
+            <span className="stepper-count">{st.done}/{st.total}</span>
           </a>
         ))}
       </nav>
 
       <div className="grid-sidebar">
         <div>
-          <Panel title="Recruitment steps" description="The main steps, with the current stage open. Starting needs ID, right to work and DBS verified, plus KCSIE and allergies training in date.">
-            {stageInfo.map((s) => (
+          <Panel title="New starter journey" description="Five stages. Starting needs ID, right to work and DBS verified, plus KCSIE and allergies training in date.">
+            {hire.map((st) => (
               <details
-                className={`stage ${s.complete ? 'is-done' : s.stage === current ? 'is-current' : ''}`}
-                id={`stage-${s.stage}`}
-                key={s.stage}
-                open={s.stage === current}
+                className={`stage ${st.complete ? 'is-done' : st.key === current ? 'is-current' : ''}`}
+                id={`stage-${st.key}`}
+                key={st.key}
+                open={st.key === current}
               >
                 <summary>
-                  <span className="stage-name">{stageLabels[s.stage]}</span>
-                  <span className="stage-count">{s.complete ? 'All done' : `${s.done} of ${s.total} done`}</span>
+                  <span className="stage-name">{st.label}</span>
+                  <span className="stage-count">{st.complete ? 'All done' : `${st.done} of ${st.total} done`}</span>
                 </summary>
                 <ul className="steps">
-                  {s.items.map((task) => (
-                    <TaskRow key={task.id} task={task} hr={hr} hidden={hidden} />
+                  {st.key === 'application' && (
+                    <>
+                      {[taskOf('application_received'), taskOf('references_requested')].map((task) =>
+                        task && <TaskRow key={task.id} task={task} hr={hr} hidden={hidden} />)}
+                      {hr && (
+                        <StepLine
+                          done={Boolean(declaration)}
+                          title="Safeguarding declaration"
+                          meta={declaration ? (
+                            <>
+                              <span>Received {formatDate(declaration.declared_on)}</span>
+                              {declaration.has_disclosure
+                                ? <strong>Asked to talk to HR in confidence</strong>
+                                : <span>Nothing they want to discuss</span>}
+                            </>
+                          ) : <span>Not received yet. It is the last part of their application form.</span>}
+                        />
+                      )}
+                    </>
+                  )}
+
+                  {st.key === 'interview' && (() => {
+                    const task = taskOf('interview_one');
+                    if (!task) return null;
+                    if (task.status === 'done' || task.status === 'not_applicable') return <TaskRow task={task} hr={hr} hidden={hidden} />;
+                    return (
+                      <StepLine done={false} title="Hold the interview and record the decision" meta={<span>A pass is the decision to run vetting</span>}>
+                        <form className="button-row" action={recordInterview}>
+                          {hidden}
+                          <input type="hidden" name="task_id" value={task.id} />
+                          <select name="format" defaultValue="" aria-label="How the interview was held" required>
+                            <option value="" disabled>How was it held?</option>
+                            <option value="in_person">In person</option>
+                            <option value="telephone">Telephone</option>
+                            <option value="video">Video call</option>
+                          </select>
+                          <button className="button accent small" type="submit" name="result" value="pass">Pass</button>
+                          <button className="button secondary small" type="submit" name="result" value="hold">Hold</button>
+                          <button className="button danger small" type="submit" name="result" value="decline">Decline</button>
+                        </form>
+                      </StepLine>
+                    );
+                  })()}
+
+                  {st.key === 'vetting' && (
+                    <>
+                      {VETTING_CHECKS.map((c) => {
+                        const status = checks.find((k) => k.type === c.type)?.status ?? 'pending';
+                        const verified = status === 'verified';
+                        const zinc = c.type === 'right_to_work' ? zincStatus('right-to-work-check') : c.type === 'dbs' ? zincStatus('criminal-check') : null;
+                        return (
+                          <StepLine
+                            key={c.type}
+                            done={verified}
+                            title={c.label}
+                            meta={
+                              <>
+                                <span>{verified ? 'Verified' : status === 'requested' ? 'Requested' : 'Not verified yet'}</span>
+                                {zinc && !verified && <span>{zinc.charAt(0).toUpperCase() + zinc.slice(1).replace(/-/g, ' ')} in Zinc</span>}
+                                {!hr && !verified && <span><Lock size={11} aria-hidden="true" /> HR verifies this</span>}
+                              </>
+                            }
+                          >
+                            {hr && !verified && (c.type === 'dbs' ? (
+                              <Link className="button secondary small" href={`${personBase}?tab=checks`}>Record DBS</Link>
+                            ) : (
+                              <form action={verifyStartCheck}>
+                                {hidden}
+                                <input type="hidden" name="type" value={c.type} />
+                                <QuickButton to="done" className="button accent small">Verified</QuickButton>
+                              </form>
+                            ))}
+                          </StepLine>
+                        );
+                      })}
+                      {hr && (
+                        <StepLine
+                          done={zincFinished}
+                          title="Zinc evidence"
+                          meta={<span>{!screening ? 'No Zinc checks sent yet' : zincFinished ? 'Zinc has finished. Save the report to their profile.' : 'Zinc is still working on it'}</span>}
+                        >
+                          {screening && zincFinished ? (
+                            <form action={saveZincReport}>
+                              <input type="hidden" name="club" value={club.slug} />
+                              <input type="hidden" name="person_id" value={person.id} />
+                              <input type="hidden" name="screening_id" value={screening.id} />
+                              <SubmitButton className="button secondary small" pendingText="Saving…">Save Zinc evidence to profile</SubmitButton>
+                            </form>
+                          ) : (
+                            <Link className="button secondary small" href={`${personBase}?tab=checks`}>{screening ? 'Open Zinc checks' : 'Send Zinc checks'}</Link>
+                          )}
+                        </StepLine>
+                      )}
+                    </>
+                  )}
+
+                  {st.key === 'training' && st.lines.map((line) => (
+                    <StepLine key={line.key} done={line.done} title={line.label} meta={<span>{line.done ? 'In date' : 'Certificate needed before they start'}</span>}>
+                      {!line.done && <Link className="button secondary small" href={`${personBase}?tab=training`}>Add certificate</Link>}
+                    </StepLine>
                   ))}
+
+                  {st.key === 'contract' && (
+                    <StepLine
+                      done={st.complete}
+                      title="Employment contract"
+                      meta={
+                        <>
+                          <span>{st.complete ? 'Signed' : hr ? docStateLabels[contractLine.state] : 'HR sends the contract'}</span>
+                          {hr && !st.complete && <span>Hourly with variable hours, or salaried. You read it before it goes to them.</span>}
+                        </>
+                      }
+                    >
+                      {hr && !st.complete && (
+                        <Link className="button secondary small" href={contractLine.href}>
+                          {contractLine.state === 'ready' ? 'Preview and send' : 'Open'}
+                        </Link>
+                      )}
+                    </StepLine>
+                  )}
                 </ul>
               </details>
             ))}
-            {optionalTasks.length > 0 && (
-              <details className="stage is-optional" id="optional-steps">
-                <summary>
-                  <span className="stage-name">Optional steps</span>
-                  <span className="stage-count">{optionalDone} of {optionalTasks.length} done</span>
-                </summary>
-                <p className="small muted stage-note">Use these if they help. They don’t hold anything up.</p>
-                <ul className="steps">
-                  {optionalTasks.map((task) => (
-                    <TaskRow key={task.id} task={task} hr={hr} hidden={hidden} stage={stageLabels[task.stage]} />
-                  ))}
-                </ul>
-              </details>
-            )}
           </Panel>
 
           <div id="references" />
@@ -535,15 +661,11 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
             </div>
           </Panel>
 
-          <Panel title="Stage and outcome">
+          <Panel title="Outcome">
             <form className="form panel-body" action={updateApplication}>
               {hidden}
+              <input type="hidden" name="stage" value={application.stage} />
               <div className="stage-row">
-                <Field label="Stage">
-                  <select name="stage" defaultValue={application.stage}>
-                    {Object.entries(stageLabels).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-                  </select>
-                </Field>
                 <Field label="Outcome">
                   <select name="outcome" defaultValue={application.outcome}>
                     {Object.entries(outcomeLabels).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
@@ -558,6 +680,20 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
         </div>
       </div>
     </HubShell>
+  );
+}
+
+/** One line of a stage that isn't a stored step: a check, a certificate or the contract. */
+function StepLine({ done, title, meta, children }: { done: boolean; title: string; meta?: React.ReactNode; children?: React.ReactNode }) {
+  return (
+    <li className={`step ${done ? 'is-done' : ''}`}>
+      <span className="step-dot" aria-hidden="true">{done ? <Check size={12} /> : null}</span>
+      <div className="step-body">
+        <div className="step-title">{title}</div>
+        {meta && <div className="task-meta">{meta}</div>}
+      </div>
+      {children && <div className="step-actions">{children}</div>}
+    </li>
   );
 }
 

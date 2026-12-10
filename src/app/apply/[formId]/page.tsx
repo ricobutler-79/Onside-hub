@@ -43,20 +43,10 @@ export default async function ApplicationFormPage({ params, searchParams }: Page
   const editable = form.status === 'draft' || form.status === 'changes_requested';
   const status = formStatus(form.status);
 
-  return (
-    <ApplicantShell email={email}>
-      <BackLink href="/apply">Your applications</BackLink>
-      <PageHeading eyebrow={form.club_name} title={form.role_title} description="Application form">
-        <Pill tone={status.tone}>{status.applicantLabel}</Pill>
-      </PageHeading>
-      <Flash notice={param(query.notice)} error={param(query.error)} />
-
-      {form.status === 'changes_requested' && form.review_note && (
-        <p className="callout warn spaced"><strong>Please update your application:</strong> {form.review_note}</p>
-      )}
-
-      {(canDeclare || declaration) && (
-        <Panel title="Safeguarding declaration" description="This role involves working with children.">
+  // The safeguarding declaration is the last part of the application. Once the form has been sent and the
+  // declaration is still to do, it moves to the top so it can't be missed.
+  const declarationPanel = (canDeclare || declaration) ? (
+        <Panel title="Safeguarding declaration" description="The last part of your application. This role involves working with children.">
           <div className="panel-body form">
             {declaration && !canDeclare ? (
               <p>Thank you — your declaration was recorded on {formatDate(declaration.declared_on)}.</p>
@@ -72,6 +62,14 @@ export default async function ApplicationFormPage({ params, searchParams }: Page
                   <span>
                     I will follow the club’s safeguarding policy, report any concern about a child’s welfare straight away,
                     and tell the club if anything changes that could affect my suitability to work with children.
+                  </span>
+                </label>
+                <label className="checkbox">
+                  <input type="checkbox" name="duty_to_tell" required />
+                  <span>
+                    I will tell the club straight away if I am arrested, charged, cautioned or convicted of any offence, or if
+                    I become the subject of a safeguarding or child protection investigation, at any time while I am applying
+                    to or working for the club.
                   </span>
                 </label>
                 <Field label="Is there anything you’d like to discuss in confidence about your suitability to work with children?">
@@ -90,7 +88,21 @@ export default async function ApplicationFormPage({ params, searchParams }: Page
             )}
           </div>
         </Panel>
+  ) : null;
+
+  return (
+    <ApplicantShell email={email}>
+      <BackLink href="/apply">Your applications</BackLink>
+      <PageHeading eyebrow={form.club_name} title={form.role_title} description="Application form">
+        <Pill tone={status.tone}>{status.applicantLabel}</Pill>
+      </PageHeading>
+      <Flash notice={param(query.notice)} error={param(query.error)} />
+
+      {form.status === 'changes_requested' && form.review_note && (
+        <p className="callout warn spaced"><strong>Please update your application:</strong> {form.review_note}</p>
       )}
+
+      {!editable && !declaration && declarationPanel}
 
       {editable ? (
         <form action={saveApplication}>
@@ -119,6 +131,7 @@ export default async function ApplicationFormPage({ params, searchParams }: Page
         </Panel>
         </>
       )}
+      {(editable || declaration) && declarationPanel}
     </ApplicantShell>
   );
 }

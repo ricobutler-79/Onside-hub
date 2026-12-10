@@ -63,11 +63,12 @@ export async function submitDeclaration(form: FormData) {
       form_id: fields.uuid,
       has_disclosure: z.enum(['yes', 'no']),
       commitments: z.literal('on'),
+      duty_to_tell: z.literal('on'),
     }),
     form,
   );
   const back = `/apply/${z.uuid().safeParse(form.get('form_id')).success ? form.get('form_id') : ''}`;
-  if (typeof input === 'string') backWith(back, 'error', 'Please answer the question and confirm the commitments.');
+  if (typeof input === 'string') backWith(back, 'error', 'Please answer the question and tick both commitments.');
 
   const { supabase } = await requireApplicant();
   const { data: row } = await supabase
