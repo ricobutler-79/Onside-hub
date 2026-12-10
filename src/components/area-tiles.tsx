@@ -11,6 +11,8 @@ export type AreaTile = {
   title: string;
   text: string;
   badge: number;
+  /** The everyday areas are full colour; the rest are lighter, so a group of one colour doesn't read as a wall of it. */
+  solid?: boolean;
 };
 
 export function AreaTiles({ areas }: { areas: AreaTile[] }) {
@@ -18,7 +20,7 @@ export function AreaTiles({ areas }: { areas: AreaTile[] }) {
     <ul className="tiles">
       {areas.map((area) => (
         <li key={area.href}>
-          <Link href={area.href} className={`tile ${themeClass(area.theme)}`}>
+          <Link href={area.href} className={`tile ${themeClass(area.theme)}${area.solid ? '' : ' is-soft'}`}>
             <span className="tile-icon"><area.icon size={18} aria-hidden="true" /></span>
             <strong>{area.title}</strong>
             <small>{area.text}</small>

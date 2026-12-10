@@ -2594,6 +2594,13 @@ path.rc-booked, rect.rc-booked { fill: #2a9d6f; }
 }
 /* The Onside slant: one soft diagonal band across the right-hand side. */
 .tile::after { content: ''; position: absolute; top: 0; right: -18px; width: 64px; height: 100%; background: #ffffff12; transform: skewX(-18deg); pointer-events: none; }
+/* A lighter tile: white, with a bar of the module colour. Used for the less everyday areas. */
+.tile.is-soft { background: var(--white); color: var(--ink); box-shadow: 0 1px 2px #16233c14; border: 1px solid var(--line); border-top: 4px solid var(--accent); }
+.tile.is-soft::after { display: none; }
+.tile.is-soft .tile-icon { border-color: transparent; background: var(--accent-soft); color: var(--accent-deep); }
+.tile.is-soft small { color: var(--muted); }
+.tile.is-soft:hover { filter: none; box-shadow: 0 1px 2px #16233c14, 0 6px 14px -8px var(--accent-deep); }
+.tile.is-soft .tile-badge { background: var(--accent); color: var(--white); }
 .board.is-group + .tiles { margin-top: 14px; }
 .tile:hover { filter: brightness(1.07); }
 .tile:focus-visible { outline: var(--focus); outline-offset: 3px; }
