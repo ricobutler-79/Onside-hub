@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { Activity, ArrowRight, CalendarRange, CircleCheck, PoundSterling, BookUser, CalendarDays, ClipboardList, FileSignature, School, Settings2, UsersRound, Wallet } from 'lucide-react';
+import { Activity, ArrowRight, ShieldCheck, CalendarRange, CircleCheck, PoundSterling, BookUser, CalendarDays, ClipboardList, FileSignature, School, Settings2, UsersRound, Wallet } from 'lucide-react';
 import { AreaGroups, AreaTiles } from '@/components/area-tiles';
 import { HubShell } from '@/components/hub-shell';
 import { groupFromSlug, themeClass, type Theme } from '@/lib/themes';
@@ -209,6 +209,16 @@ export default async function ClubHomePage({ params, searchParams }: PageProps<{
       icon: BookUser,
       title: 'Central record',
       text: 'Identity, right to work, DBS and training in one register.',
+      badge: 0,
+    },
+    {
+      show: isHr(role),
+      group: 'Your team',
+      href: `/${club.slug}/zinc`,
+      theme: 'people' as Theme,
+      icon: ShieldCheck,
+      title: 'Zinc checks',
+      text: 'Every background check sent through Zinc, and where it has got to.',
       badge: 0,
     },
     {

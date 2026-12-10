@@ -35,6 +35,7 @@ export function HubShell({
     { key: 'documents', href: `${base}/documents`, label: 'Contracts & policies', icon: FileSignature, show: isHr(role) },
     { key: 'leave', href: `${base}/leave`, label: 'Annual leave', icon: CalendarDays, show: isHr(role) },
     { key: 'central-record', href: `${base}/central-record`, label: 'Central record', icon: BookUser, show: isHr(role) },
+    { key: 'zinc', href: `${base}/zinc`, label: 'Zinc checks', icon: ShieldCheck, show: isHr(role) },
     { key: 'pulse', href: `${base}/pulse`, label: 'Pulse', icon: Activity, show: operations },
     { key: 'rota', href: `${base}/rota`, label: 'Rota', icon: CalendarRange, show: operations },
     { key: 'payroll', href: `${base}/payroll`, label: 'Payroll', icon: PoundSterling, show: finance },

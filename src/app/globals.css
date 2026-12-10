@@ -2241,6 +2241,9 @@ button[aria-busy='true'] { opacity: 0.7; cursor: progress; }
 .zinc-note svg { flex: none; margin-top: 2px; }
 .zinc-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
 .button.zinc-go { background: var(--white); border-color: var(--white); color: var(--charcoal); }
+.zinc-head h3 a { color: var(--white); }
+.cr-counts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 16px; margin: 0; padding: 0; list-style: none; font-size: 14.5px; }
+.cr-counts b { font-family: var(--display); font-weight: 600; font-size: 18px; }
 .zinc-done { display: flex; align-items: flex-start; gap: 8px; margin: 0; color: var(--good); font-size: 14px; font-weight: 600; }
 .zinc-done svg { flex: none; margin-top: 2px; }
 .zinc-link { display: inline-flex; align-items: center; gap: 6px; color: var(--white); font-size: 14px; font-weight: 600; }
