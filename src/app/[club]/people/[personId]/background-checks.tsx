@@ -16,6 +16,7 @@ import {
   attachExistingCheck,
   cancelBackgroundCheck,
   recordDbsFromZinc,
+  recordRightToWorkFromZinc,
   refreshBackgroundCheck,
   renewBackgroundCheck,
   saveZincReport,
@@ -35,6 +36,7 @@ export function BackgroundChecks({
   packageName,
   requests,
   dbsAlreadyVerified,
+  rightToWorkAlreadyVerified,
 }: {
   clubSlug: string;
   personId: string;
@@ -43,6 +45,7 @@ export function BackgroundChecks({
   packageName: string | null;
   requests: ScreeningRow[];
   dbsAlreadyVerified: boolean;
+  rightToWorkAlreadyVerified: boolean;
 }) {
   const hidden = (screeningId?: string) => (
     <>
@@ -111,6 +114,16 @@ export function BackgroundChecks({
                   {hidden(r.id)}
                   <button className="button zinc-go small" type="submit">
                     <ShieldCheck size={14} aria-hidden="true" /> I’ve reviewed it – record DBS check
+                  </button>
+                </form>
+              )}
+              {!rightToWorkAlreadyVerified && r.status !== 'cancelled'
+                && r.checks.filter((c) => c.type === 'right-to-work-check').length === 1
+                && r.checks.some((c) => c.type === 'right-to-work-check' && c.status === 'clear') && (
+                <form action={recordRightToWorkFromZinc}>
+                  {hidden(r.id)}
+                  <button className="button zinc-go small" type="submit">
+                    <ShieldCheck size={14} aria-hidden="true" /> I’ve reviewed it – record right to work
                   </button>
                 </form>
               )}

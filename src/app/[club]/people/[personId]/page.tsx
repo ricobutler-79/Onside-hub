@@ -491,6 +491,7 @@ export default async function PersonPage({ params, searchParams }: PageProps<Par
               packageName={zincPackage}
               requests={screenings}
               dbsAlreadyVerified={checks.some((c) => c.type === 'dbs' && c.status === 'verified')}
+              rightToWorkAlreadyVerified={checks.some((c) => c.type === 'right_to_work' && c.status === 'verified')}
             />
           )}
           </div>
