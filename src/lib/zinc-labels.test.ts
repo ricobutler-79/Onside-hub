@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { renewalDueOn, sendBlockedReason } from './zinc-labels.ts';
+import { renewalDueOn, sendBlockedReason, zincIdentityClear } from './zinc-labels.ts';
 
 const done = (requested_at: string, dbs_issued_on: string | null = null) => ({ status: 'completed', requested_at, dbs_issued_on });
 const now = new Date('2026-12-10T12:00:00Z');
@@ -30,4 +30,12 @@ test('the DBS issue date wins over the day the check was sent', () => {
 test('only the newest live check counts', () => {
   const rows = [done('2022-01-01T00:00:00Z'), done('2026-11-01T00:00:00Z')];
   assert.match(sendBlockedReason(rows, true, now) ?? '', /isn’t due/);
+});
+
+test('identity can be recorded from a clear Zinc identity or DBS result, never one needing attention', () => {
+  assert.equal(zincIdentityClear([{ type: 'criminal-check', status: 'clear' }]), true);
+  assert.equal(zincIdentityClear([{ type: 'identity-check', status: 'clear' }, { type: 'criminal-check', status: 'pending' }]), true);
+  assert.equal(zincIdentityClear([{ type: 'criminal-check', status: 'pending' }]), false);
+  assert.equal(zincIdentityClear([{ type: 'criminal-check', status: 'clear' }, { type: 'document-check', status: 'consider' }]), false);
+  assert.equal(zincIdentityClear([{ type: 'address-check', status: 'clear' }]), false);
 });

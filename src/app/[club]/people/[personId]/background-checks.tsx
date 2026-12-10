@@ -10,12 +10,14 @@ import {
   sendBlockedReason,
   zincCheckName,
   zincCheckTone,
+  zincIdentityClear,
   type ScreeningRow,
 } from '@/lib/zinc-labels';
 import {
   attachExistingCheck,
   cancelBackgroundCheck,
   recordDbsFromZinc,
+  recordIdentityFromZinc,
   recordRightToWorkFromZinc,
   refreshBackgroundCheck,
   renewBackgroundCheck,
@@ -37,6 +39,7 @@ export function BackgroundChecks({
   requests,
   dbsAlreadyVerified,
   rightToWorkAlreadyVerified,
+  identityAlreadyVerified = false,
 }: {
   clubSlug: string;
   personId: string;
@@ -46,6 +49,7 @@ export function BackgroundChecks({
   requests: ScreeningRow[];
   dbsAlreadyVerified: boolean;
   rightToWorkAlreadyVerified: boolean;
+  identityAlreadyVerified?: boolean;
 }) {
   const hidden = (screeningId?: string) => (
     <>
@@ -114,6 +118,14 @@ export function BackgroundChecks({
                   {hidden(r.id)}
                   <button className="button zinc-go small" type="submit">
                     <ShieldCheck size={14} aria-hidden="true" /> I’ve reviewed it – record DBS check
+                  </button>
+                </form>
+              )}
+              {!identityAlreadyVerified && r.status !== 'cancelled' && zincIdentityClear(r.checks) && (
+                <form action={recordIdentityFromZinc}>
+                  {hidden(r.id)}
+                  <button className="button zinc-go small" type="submit">
+                    <ShieldCheck size={14} aria-hidden="true" /> I’ve reviewed it – record ID
                   </button>
                 </form>
               )}
