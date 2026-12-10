@@ -77,6 +77,9 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
   if (!application) notFound();
   const tasks = (tasksResult.data ?? []) as Task[];
   const referees = (refsResult.data ?? []) as RefereeRequest[];
+  // The "send the application pack" step was ticked off or marked not applicable with no form here: their form was done elsewhere (the old hub).
+  const formDoneElsewhere = !applicationForm
+    && tasks.some((t) => t.key === 'application_pack' && (t.status === 'done' || t.status === 'not_applicable'));
   const blockers = (blockersResult.data ?? []) as string[];
   const applicationForm = formResult.data as ApplicationFormRow | null;
 
@@ -150,7 +153,7 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
   const todos: Todo[] = [];
   if (!cleared) {
     const fs = applicationForm?.status;
-    if (!applicationForm) todos.push({ who: 'us', text: 'Send the application form', href: '#form' });
+    if (!applicationForm && !formDoneElsewhere) todos.push({ who: 'us', text: 'Send the application form', href: '#form' });
     else if (fs === 'draft') todos.push({ who: 'them', text: `${person.first_name} to finish the application form`, href: '#form' });
     else if (fs === 'changes_requested') todos.push({ who: 'them', text: `${person.first_name} to update the application form`, href: '#form' });
     else if (fs === 'submitted') todos.push({ who: 'us', text: 'Read and accept the application form', href: '#form' });
@@ -421,7 +424,7 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
           </Panel>
 
           <div id="form" />
-          <ApplicationFormPanel hidden={hidden} form={applicationForm} applicantEmail={person.email} />
+          <ApplicationFormPanel hidden={hidden} form={applicationForm} applicantEmail={person.email} doneElsewhere={formDoneElsewhere} />
         </div>
 
         <div>
