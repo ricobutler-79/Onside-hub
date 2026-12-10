@@ -334,11 +334,21 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
               </fieldset>
               <div className="rb-modal-actions">
                 <button className="button accent" type="submit" name="intent" value="save">Save</button>
-                {editing.person_id && (
-                  <button className="button secondary" type="submit" name="intent" value="open"><UserMinus size={16} aria-hidden="true" /> Take off, keep shift</button>
+                {editing.person_id ? (
+                  <>
+                    <button className="button secondary" type="submit" name="intent" value="open"><UserMinus size={16} aria-hidden="true" /> Take off, needs cover</button>
+                    <button className="button secondary" type="submit" name="intent" value="remove"><UserMinus size={16} aria-hidden="true" /> Take off, no cover needed</button>
+                  </>
+                ) : (
+                  <button className="button secondary" type="submit" name="intent" value="remove">Delete shift</button>
                 )}
-                <button className="button secondary" type="submit" name="intent" value="remove">Delete shift</button>
               </div>
+              {editing.person_id && (
+                <p className="small muted">
+                  <strong>Needs cover</strong> leaves the session red until someone is put on it. <strong>No cover needed</strong> takes
+                  them off and the session goes from the rota, so it isn’t flagged or paid.
+                </p>
+              )}
               {editing.person_id && (
                 <p className="small muted">
                   <Link href={href({ view: 'week', q: nameOf(editing.person_id), kind: undefined, site: undefined, band: undefined })}>See {personName.get(editing.person_id)?.split(' ')[0] ?? 'their'}’s week</Link>
