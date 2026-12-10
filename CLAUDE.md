@@ -92,6 +92,11 @@ Read README.md (structure, conventions) and SECURITY.md (model, rules) before ch
   `detail_checks` is written only by those functions and `record_details_invites()` (HR). Invitations go through
   `src/lib/staff-invite.ts`: team members are sent to the hub's own sign-in, never a link. Keep the portal page phone-first
   (16px fields, no sticky bar over the form).
+- Rota "email the school": after a swap the rota asks, and only a yes sends (`notifySchool`, `src/lib/staff-change-notice.ts`).
+  The site's contact (`sites.staff_contact_*`) is set by HR or the owner only (`app.guard_site_contact()`). Rota managers never
+  read a DBS number: `staff_change_notice()` says only whether it is ready, the number comes from `staff_change_notice_details()`
+  (server role only) straight into the email, and `record_staff_change_notice()` is the only writer of `staff_change_notices`.
+  Never send unless the DBS check is verified with a number and date, and never show or log the number.
 - Never log or print personal data. Never commit `.env*` files.
 - OnsideID: "cleared" is `app.is_cleared()` and must match `app.start_check()` (the three checks; not the start training). The school check
   (`src/app/check/[club]`) goes only through `check_staff_id()`; never show a school more than it returns.

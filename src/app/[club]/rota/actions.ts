@@ -8,6 +8,7 @@ import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { requireOperations } from '@/lib/auth';
 import { backWith, fields, friendlyError, parseForm, pathFrom } from '@/lib/actions';
+import { sendStaffChangeNotice } from '@/lib/staff-change-notice';
 
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'use a time like 07:30');
 const week = (form: FormData) => {
@@ -30,6 +31,8 @@ const rotaPath = (form: FormData) => pathFrom(form, (club) => {
   ].filter(Boolean).join('&');
   return `/${club}/rota${query ? `?${query}` : ''}`;
 });
+/** After a swap, the rota asks whether to email the school: the address carries which shift. */
+const askToNotify = (back: string, shiftId: string) => `${back}${back.includes('?') ? '&' : '?'}notify=${shiftId}`;
 const sessionsPath = (form: FormData) => pathFrom(form, (club) => `/${club}/rota/sessions`);
 
 // -------------------------------------------------------------- sessions --
@@ -158,11 +161,13 @@ export async function assignShift(form: FormData) {
   const input = parseForm(z.object({ club: fields.slug, shift_id: fields.uuid, person_id: fields.uuid.optional() }), form);
   if (typeof input === 'string') backWith(back, 'error', input);
   const { supabase, club } = await requireOperations(input.club);
+  const { data: before } = await supabase.from('shifts').select('person_id').eq('id', input.shift_id).eq('org_id', club.id).maybeSingle();
   const { error } = await supabase.from('shifts').update({ person_id: input.person_id ?? null })
     .eq('id', input.shift_id).eq('org_id', club.id);
   if (error) backWith(back, 'error', friendlyError(error));
   revalidatePath(back.replace(/\?.*$/, ""));
-  backWith(back, 'notice', input.person_id ? 'Shift covered.' : 'Shift is now open.');
+  const swapped = Boolean(input.person_id) && before?.person_id !== input.person_id;
+  backWith(swapped ? askToNotify(back, input.shift_id) : back, 'notice', input.person_id ? 'Shift covered.' : 'Shift is now open.');
 }
 
 export async function cancelShift(form: FormData) {
@@ -199,6 +204,7 @@ export async function changeShift(form: FormData) {
   );
   if (typeof input === 'string') backWith(back, 'error', input);
   const { supabase } = await requireOperations(input.club);
+  const { data: before } = await supabase.from('shifts').select('person_id').eq('id', input.shift_id).maybeSingle();
   const { data, error } = await supabase.rpc('change_shift', {
     p_shift: input.shift_id, p_scope: input.scope, p_cancel: input.intent === 'remove',
     p_person: input.intent === 'open' ? null : input.person_id ?? null, p_starts: input.starts_at, p_ends: input.ends_at, p_label: input.label, p_note: input.note ?? '',
@@ -207,8 +213,28 @@ export async function changeShift(form: FormData) {
   revalidatePath(back.replace(/\?.*$/, ''));
   const count = Number(data ?? 0);
   const many = `${count} session${count === 1 ? '' : 's'}`;
-  backWith(back, 'notice', input.intent === 'remove' ? `${many} removed from the rota.`
+  // A different member of staff on the session: ask whether to email the school.
+  const swapped = input.intent === 'save' && Boolean(input.person_id) && before?.person_id !== input.person_id;
+  backWith(swapped ? askToNotify(back, input.shift_id) : back, 'notice', input.intent === 'remove' ? `${many} removed from the rota.`
     : input.intent === 'open' ? `${many} now need${count === 1 ? 's' : ''} cover.` : `${many} updated.`);
+}
+
+/**
+ * "Do you want to email the school?" — yes. Sends the site's contact the new person's name, DBS
+ * number, DBS issue date and that the check is verified (src/lib/staff-change-notice.ts). The
+ * database decides whether this person may send it and whether the DBS is verified.
+ */
+export async function notifySchool(form: FormData) {
+  const back = rotaPath(form);
+  const input = parseForm(z.object({ club: fields.slug, shift_id: fields.uuid }), form);
+  if (typeof input === 'string') backWith(back, 'error', input);
+  const { supabase, club } = await requireOperations(input.club);
+  const { result, notice } = await sendStaffChangeNotice(supabase, club, input.shift_id);
+  if (result === 'sent' && notice) backWith(back, 'notice', `Emailed ${notice.site_name} about ${notice.person_name}.`);
+  backWith(back, 'error', result === 'no-contact' ? 'No school email is saved for this site. HR can add one on the Sites page.'
+    : result === 'dbs-not-verified' ? 'Their DBS isn’t verified on their record, so the school wasn’t emailed.'
+    : result === 'no-shift' ? 'That shift has nobody on it now, so nothing was sent.'
+    : 'The email couldn’t be sent. Please try again, or let the school know another way.');
 }
 
 /**

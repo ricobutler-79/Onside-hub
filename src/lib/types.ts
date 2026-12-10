@@ -356,6 +356,9 @@ export type Site = {
   capacity_alerts: boolean;
   alerts_note: string | null;
   is_active: boolean;
+  /** Who at the school is emailed when the staff on a session change (set by HR or the owner). */
+  staff_contact_name: string | null;
+  staff_contact_email: string | null;
 };
 
 /** One row of the weekly_report_totals view. */

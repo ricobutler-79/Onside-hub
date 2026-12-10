@@ -1638,6 +1638,19 @@ select tests.equals($$ select count(*) from public.checks c where not exists (se
 select tests.equals($$ select count(*) from public.people where email = 'stan.staff@example.test' $$, 1, 'staff are left alone');
 reset role;
 
+-- ---------------------------------------------------------------------------
+-- Rota "email the school": server-only DBS details, HR-set contact, function-only log
+-- ---------------------------------------------------------------------------
+set local role authenticated;
+select tests.login(:owner);
+select tests.fails($$ select * from public.staff_change_notice(gen_random_uuid()) $$, 'Shift not found');
+select tests.fails($$ select * from public.staff_change_notice_details(gen_random_uuid()) $$, 'permission denied');
+select tests.fails($$ insert into public.staff_change_notices (org_id, site_id, shift_id, person_id, shift_date, sent_to)
+  select org_id, site_id, id, person_id, shift_date, 'x@example.test' from public.shifts limit 1 $$, 'permission denied');
+select tests.login(:outsider);
+select tests.fails($$ select public.record_staff_change_notice(gen_random_uuid()) $$, 'Shift not found');
+reset role;
+
 \o
 \echo 'All security tests passed.'
 rollback;

@@ -18,6 +18,9 @@ import { env } from '@/lib/env';
  *    email may be sent a one-time code (staff role only), before anyone is signed in;
  *  - the daily recruitment update (src/app/api/cron/recruitment-digest): reading
  *    recruitment_digest(), a server-only function, from the scheduled job;
+ *  - the rota's "email the school" (src/lib/staff-change-notice.ts): reading the new person's DBS
+ *    number and date from staff_change_notice_details(), a server-only function, straight into
+ *    the email, after staff_change_notice() has shown the signed-in person may send it;
  *  - the OnsideID school check (src/app/check/[club]/actions.ts): downloading
  *    the one staff photo that check_staff_id() has just returned for a
  *    correct passcode and DBS number. Nothing else.
