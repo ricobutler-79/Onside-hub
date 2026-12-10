@@ -58,6 +58,9 @@ Read README.md (structure, conventions) and SECURITY.md (model, rules) before ch
   qualification; keep `src/lib/applicant-files.ts` in sync) and never a DBS certificate. The database marks them
   (`from_applicant`, `review_status`); only `review_applicant_file()` changes a review, and accepting a file never
   verifies a check. Applicants get no read or delete on the storage bucket.
+- Applicant referees: candidates add, change and remove their own referees in the portal only through `save_my_referee()` /
+  `remove_my_referee()` and read them through `my_referees()` (never the reference itself). Only draft referees can change;
+  once HR sends a request it is locked. They still get no direct access to `referee_requests`.
 - Training set-up email: accepting an application form emails the club's training contact
   (`organisations.training_contact_*`, owner-set) via `src/lib/training-request.ts`, with only the candidate's
   name, email and role; each send is recorded in `training_requests`. It must never block the accept.

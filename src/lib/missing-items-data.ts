@@ -17,7 +17,8 @@ export async function loadMissingItems(
 ): Promise<MissingItem[]> {
   const [{ data: formRow }, { data: tasks }, { data: files }, { count: refs }, declaration, signing] = await Promise.all([
     supabase.from('application_forms').select('status').eq('application_id', applicationId).maybeSingle(),
-    supabase.from('application_tasks').select('key, status').eq('application_id', applicationId).eq('key', 'application_pack'),
+    supabase.from('application_tasks').select('key, status, result').eq('application_id', applicationId)
+      .in('key', ['application_pack', 'shortlist_decision', 'safeguarding_declaration']),
     supabase.from('documents').select('kind, review_status').eq('org_id', orgId).eq('person_id', personId).eq('from_applicant', true),
     supabase.from('referee_requests').select('id', { count: 'exact', head: true }).eq('application_id', applicationId),
     hr ? supabase.from('safeguarding_declarations').select('application_id').eq('application_id', applicationId).maybeSingle() : null,
@@ -27,13 +28,19 @@ export async function loadMissingItems(
       : null,
   ]);
   const formStatus = ((formRow as { status: MissingInput['formStatus'] } | null)?.status) ?? null;
-  const pack = ((tasks ?? []) as { status: string }[])[0];
+  const taskRows = (tasks ?? []) as { key: string; status: string; result: string | null }[];
+  const task = (key: string) => taskRows.find((t) => t.key === key);
+  const pack = task('application_pack');
+  // Same rule as app.applicant_can_declare(): shortlisted with a pass, and HR hasn't reviewed it yet.
+  const canDeclare = task('shortlist_decision')?.status === 'done' && task('shortlist_decision')?.result === 'pass'
+    && task('safeguarding_declaration')?.status !== 'done';
   return missingItems({
     formStatus,
     formDoneElsewhere: !formStatus && (pack?.status === 'done' || pack?.status === 'not_applicable'),
     files: (files ?? []) as Pick<ApplicantFile, 'kind' | 'review_status'>[],
     refereeCount: refs ?? 0,
     hasDeclaration: declaration ? Boolean(declaration.data) : null,
+    canDeclare,
     toSign: signing ? (signing.count ?? 0) : null,
   });
 }

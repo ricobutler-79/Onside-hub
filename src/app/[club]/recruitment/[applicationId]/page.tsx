@@ -296,11 +296,13 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
       )}
 
       {missing.length > 0 && (
-        <details className="inline-edit ask-missing">
-          <summary><Send size={14} aria-hidden="true" /> Ask {person.first_name} for {missing.length} missing item{missing.length === 1 ? '' : 's'}</summary>
+        <section className="ask-missing" aria-label={`Missing from ${person.first_name}`}>
+          <header>
+            <h2><Send size={16} aria-hidden="true" /> Missing from {person.first_name} <span>{missing.length}</span></h2>
+            <p>They add these themselves on their own page. Untick anything you don’t want to ask for.</p>
+          </header>
           <form className="form" action={requestMissingItems}>
             {hidden}
-            <p className="small muted">One email to {person.email} with a sign-in button. Untick anything you don’t want to ask for.</p>
             <ul className="ask-list">
               {missing.map((m) => (
                 <li key={m.key}>
@@ -311,15 +313,19 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
                 </li>
               ))}
             </ul>
-            <label className="field">
-              <span>Note to add (optional)</span>
-              <textarea name="note" rows={2} maxLength={400} placeholder="e.g. We’d like you to start after half term." />
-            </label>
+            <details className="inline-edit">
+              <summary>Add a note to the email</summary>
+              <label className="field">
+                <span>Note (optional)</span>
+                <textarea name="note" rows={2} maxLength={400} placeholder="e.g. We’d like you to start after half term." />
+              </label>
+            </details>
             <div className="button-row">
-              <button className="button accent small" type="submit">Send request</button>
+              <button className="button accent small" type="submit">Email {person.first_name} to complete these</button>
+              <small className="muted">Goes to {person.email}, with a button that opens their page.</small>
             </div>
           </form>
-        </details>
+        </section>
       )}
 
       <nav className="stepper" aria-label="Recruitment stages">

@@ -465,6 +465,28 @@ select tests.login(:applicant, 'aal1');
 select tests.equals($$ select count(*) from ids where app.applicant_can_declare(alex_app) $$, 0,
   'the declaration locks once HR has reviewed it');
 
+-- Candidates add their own referees from the portal, and can't touch one HR has contacted.
+select tests.login(:applicant, 'aal1');
+select tests.equals($$ select count(*) from public.my_open_applications() m join ids on m.application_id = ids.alex_app $$, 1,
+  'an applicant sees their own open application');
+select public.save_my_referee(alex_app, null, 'Rita Referee', 'Rita@Ref.test', 'Old Club', 'Coach') from ids;
+select tests.equals($$ select count(*) from public.my_referees() where referee_email = 'rita@ref.test' and can_change $$, 1,
+  'an applicant can add a referee');
+select tests.equals($$ select count(*) from public.referee_requests $$, 0, 'an applicant still cannot read references directly');
+select tests.fails($$ select public.save_my_referee(gen_random_uuid(), null, 'X', 'x@x.test', null, null) $$, 'Application not found');
+select tests.login(:outsider);
+select tests.equals($$ select count(*) from public.my_referees() $$, 0, 'nobody else sees an applicant''s referees');
+select tests.fails($$ select public.save_my_referee(alex_app, null, 'X', 'x@x.test', null, null) from ids $$, 'Application not found');
+select tests.login(:recr);
+select tests.equals($$ select count(*) from public.referee_requests where referee_email = 'rita@ref.test' and from_applicant $$, 1,
+  'HR sees a referee the applicant added');
+update public.referee_requests set status = 'sent' where referee_email = 'rita@ref.test';
+select tests.login(:applicant, 'aal1');
+select tests.fails($$ select public.remove_my_referee(id) from public.my_referees() where referee_email = 'rita@ref.test' $$,
+  'already been contacted');
+select tests.fails($$ select public.save_my_referee(m.application_id, m.id, 'Changed', 'c@c.test', null, null)
+  from public.my_referees() m where m.referee_email = 'rita@ref.test' $$, 'already been contacted');
+
 select tests.login(:outsider);
 select tests.equals($$ select count(*) from public.application_forms $$, 0, 'another club cannot see application forms');
 

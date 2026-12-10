@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { ArrowRight, BadgeCheck, Check, CircleCheck, Clock, FileUp, IdCard, RotateCcw, UserRound } from 'lucide-react';
+import { ArrowRight, BadgeCheck, Check, CircleCheck, Circle, Clock, FileUp, IdCard, RotateCcw, UserRound, UsersRound } from 'lucide-react';
 import { ApplicantShell } from '@/components/applicant-shell';
 import { MyPayCard, type MyPay } from '@/components/my-pay';
 import { Flash, PageHeading, Panel, Pill, param, type PageProps } from '@/components/ui';
@@ -11,10 +11,13 @@ import { formatDate, formatDays, signatureStatus } from '@/lib/labels';
 import type { SignatureRequest } from '@/lib/types';
 import { formStatus, type FormStatus } from '@/lib/form-status';
 import { applicantFileSlots, reviewLabels, slotState, type ApplicantFile } from '@/lib/applicant-files';
-import { uploadApplicantFile } from './actions';
+import { missingItems, REFEREES_NEEDED } from '@/lib/missing-items';
+import { removeMyReferee, saveMyReferee, uploadApplicantFile } from './actions';
 
 export const metadata = { title: 'Your applications' };
 
+type OpenApp = { application_id: string; club_name: string; references_needed: number };
+type MyReferee = { id: string; application_id: string; referee_name: string; referee_email: string; referee_org: string | null; relationship: string | null; can_change: boolean };
 type Row = { id: string; role_title: string; club_name: string; status: FormStatus; updated_at: string };
 
 type StatementRow = SchoolStatementRow;
@@ -43,6 +46,10 @@ export default async function ApplicantHomePage({ searchParams }: PageProps<obje
       .eq('from_applicant', true).order('uploaded_at', { ascending: false }),
   ]);
   const files = (filesResult.data ?? []) as ApplicantFile[];
+  // Candidates: their open application (also for people moved from the old hub with no form here) and the referees they gave.
+  const [{ data: appRows }, { data: refRows }] = await Promise.all([supabase.rpc('my_open_applications'), supabase.rpc('my_referees')]);
+  const openApp = ((appRows ?? []) as OpenApp[])[0] ?? null;
+  const myReferees = ((refRows ?? []) as MyReferee[]).filter((r) => r.application_id === openApp?.application_id);
   // Staff: their own details to check and confirm (none for applicants and school contacts).
   const { data: detailRows } = await supabase.rpc('my_details');
   const myDetails = (detailRows ?? []) as { first_name: string; confirmed_at: string | null }[];
@@ -77,8 +84,23 @@ export default async function ApplicantHomePage({ searchParams }: PageProps<obje
   const filesDone = essential.every((slot) => slot.state === 'waiting' || slot.state === 'accepted');
   const filesBack = slots.filter((slot) => slot.state === 'returned').length;
   const uploadTo = forms[0]?.id;
+  const isCandidate = forms.length > 0 || Boolean(openApp);
+  const refsNeeded = Math.max(openApp?.references_needed ?? REFEREES_NEEDED, REFEREES_NEEDED);
+  // What we still need from them, worked out the same way as HR's "Ask for missing items".
+  const stillNeeded = openApp ? missingItems({
+    formStatus: (forms[0]?.status as 'draft' | 'submitted' | 'changes_requested' | 'accepted' | undefined) ?? null,
+    formDoneElsewhere: forms.length === 0,
+    files,
+    refereeCount: myReferees.length,
+    hasDeclaration: null,
+    canDeclare: false,
+    toSign,
+  }) : [];
+  const neededHref = (key: string) => key === 'form' && openForm ? `/apply/${openForm.id}`
+    : key.startsWith('file_') ? '#files' : key === 'referees' ? '#referees' : key === 'sign' && firstToSign ? `/apply/sign/${firstToSign.id}` : null;
+  const showReferees = Boolean(openApp) && !openForm;
 
-  const journey = forms.length > 0 ? [
+  const journey = isCandidate ? [
     { label: 'Application', done: !openForm, current: Boolean(openForm) },
     { label: 'Your documents', done: filesDone, current: !openForm && !filesDone },
     { label: 'Checks', done: documents.length > 0, current: !openForm && filesDone && documents.length === 0 },
@@ -90,9 +112,11 @@ export default async function ApplicantHomePage({ searchParams }: PageProps<obje
       ? { title: 'Sign your documents', text: `${toSign} waiting for your signature.`, href: `/apply/sign/${firstToSign.id}`, label: 'Read and sign' }
       : filesBack > 0
         ? { title: 'We need another copy', text: 'One of the files you sent wasn’t clear enough. See the note below and send it again.', href: '#files', label: 'See what’s needed' }
-        : forms.length > 0 && !filesDone
+        : isCandidate && !filesDone
           ? { title: 'Send us your documents', text: 'Your CV, photo ID and right to work. A clear phone photo is fine.', href: '#files', label: 'Add documents' }
-          : forms.length > 0
+          : showReferees && myReferees.length < refsNeeded
+            ? { title: 'Add your referees', text: `We need ${refsNeeded} people who can tell us about you, ideally a recent employer, teacher or manager.`, href: '#referees', label: 'Add referees' }
+          : isCandidate
             ? { title: 'Thank you, we have everything for now', text: 'We’re checking what you’ve sent and will be in touch about the next step. There’s nothing you need to do right now.', href: null, label: '' }
             : null;
 
@@ -137,9 +161,25 @@ export default async function ApplicantHomePage({ searchParams }: PageProps<obje
               </Link>
             )}
           </div>
+          {stillNeeded.length > 0 && (
+            <div className="still-needed">
+              <h3>Still needed from you</h3>
+              <ul>
+                {stillNeeded.map((item) => {
+                  const href = neededHref(item.key);
+                  return (
+                    <li key={item.key}>
+                      <Circle size={14} aria-hidden="true" />
+                      {href ? <Link href={href}>{item.text}</Link> : <span>{item.text}</span>}
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
         </section>
       )}
-      {uploadTo && (
+      {(uploadTo || openApp) && (
         <section className="up" id="files" aria-label="Your documents">
           <header className="up-head">
             <div>
@@ -172,7 +212,9 @@ export default async function ApplicantHomePage({ searchParams }: PageProps<obje
                     )}
                     {canAdd && (
                       <form className="up-form" action={uploadApplicantFile}>
-                        <input type="hidden" name="form_id" value={uploadTo} />
+                        {uploadTo
+                          ? <input type="hidden" name="form_id" value={uploadTo} />
+                          : <input type="hidden" name="application_id" value={openApp?.application_id} />}
                         <input type="hidden" name="kind" value={slot.kind} />
                         <label className="visually-hidden" htmlFor={`file-${slot.kind}`}>Choose a file for {slot.title}</label>
                         <input id={`file-${slot.kind}`} name="file" type="file" accept="application/pdf,image/jpeg,image/png,image/heic,.heic" required />
@@ -185,6 +227,52 @@ export default async function ApplicantHomePage({ searchParams }: PageProps<obje
                 </article>
               );
             })}
+          </div>
+        </section>
+      )}
+      {showReferees && openApp && (
+        <section className="up" id="referees" aria-label="Your referees">
+          <header className="up-head">
+            <div>
+              <h2>Your referees</h2>
+              <p>People who can tell us about you, ideally a recent employer, teacher or manager. Please let them know we’ll be in touch.</p>
+            </div>
+            <span className="up-count"><b>{Math.min(myReferees.length, refsNeeded)}</b> of {refsNeeded} added</span>
+          </header>
+          <div className="ref-list">
+            {myReferees.map((r) => (
+              <article key={r.id} className="ref-card">
+                <div className="ref-who">
+                  <UsersRound size={18} aria-hidden="true" />
+                  <div>
+                    <strong>{r.referee_name}</strong>
+                    <small>{[r.relationship, r.referee_org, r.referee_email].filter(Boolean).join(' · ')}</small>
+                  </div>
+                  {!r.can_change && <Pill tone="good">We’ve contacted them</Pill>}
+                </div>
+                {r.can_change && (
+                  <details className="inline-edit">
+                    <summary>Change or remove</summary>
+                    <form className="form" action={saveMyReferee}>
+                      <input type="hidden" name="application_id" value={openApp.application_id} />
+                      <input type="hidden" name="referee_id" value={r.id} />
+                      <RefereeFields r={r} />
+                      <div className="button-row"><button className="button secondary small" type="submit">Save changes</button></div>
+                    </form>
+                    <form action={removeMyReferee}>
+                      <input type="hidden" name="referee_id" value={r.id} />
+                      <button className="button secondary small" type="submit">Remove this referee</button>
+                    </form>
+                  </details>
+                )}
+              </article>
+            ))}
+            <form className="form ref-add" action={saveMyReferee}>
+              <input type="hidden" name="application_id" value={openApp.application_id} />
+              <h3>{myReferees.length ? 'Add another referee' : 'Add a referee'}</h3>
+              <RefereeFields />
+              <div className="button-row"><button className="button danger" type="submit">Save referee</button></div>
+            </form>
           </div>
         </section>
       )}
@@ -248,5 +336,16 @@ export default async function ApplicantHomePage({ searchParams }: PageProps<obje
         </Panel>
       )}
     </ApplicantShell>
+  );
+}
+
+function RefereeFields({ r }: { r?: MyReferee }) {
+  return (
+    <>
+      <label className="field"><span>Full name</span><input name="name" required maxLength={120} defaultValue={r?.referee_name} autoComplete="off" /></label>
+      <label className="field"><span>Email address</span><input name="email" type="email" required maxLength={254} defaultValue={r?.referee_email} autoComplete="off" /></label>
+      <label className="field"><span>How they know you</span><input name="relationship" required maxLength={120} defaultValue={r?.relationship ?? ''} placeholder="e.g. Manager at my café job" /></label>
+      <label className="field"><span>Organisation (optional)</span><input name="org" maxLength={120} defaultValue={r?.referee_org ?? ''} /></label>
+    </>
   );
 }

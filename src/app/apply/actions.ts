@@ -193,12 +193,22 @@ export async function withdrawLeave(form: FormData) {
  */
 export async function uploadApplicantFile(form: FormData) {
   const back = '/apply';
-  const input = parseForm(z.object({ form_id: fields.uuid, kind: z.enum(APPLICANT_FILE_KINDS), file: z.instanceof(File) }), form);
+  const input = parseForm(z.object({
+    form_id: fields.uuid.optional(),
+    application_id: fields.uuid.optional(),
+    kind: z.enum(APPLICANT_FILE_KINDS),
+    file: z.instanceof(File),
+  }), form);
   if (typeof input === 'string') backWith(back, 'error', 'Choose a file to send.');
 
   const { supabase } = await requireApplicant();
-  // Their own application form tells us which club and person record this is for.
-  const { data: own } = await supabase.from('application_forms').select('org_id, person_id').eq('id', input.form_id).maybeSingle();
+  // Their own application form (or, for candidates moved from the old hub, their own application) tells us
+  // which club and person record this is for. Row level security only returns their own.
+  const { data: own } = input.form_id
+    ? await supabase.from('application_forms').select('org_id, person_id').eq('id', input.form_id).maybeSingle()
+    : input.application_id
+      ? await supabase.from('applications').select('org_id, person_id').eq('id', input.application_id).maybeSingle()
+      : { data: null };
   const person = own ? { id: own.person_id as string, org_id: own.org_id as string } : null;
   if (!person) backWith(back, 'error', 'We couldn’t find your application. Sign in again and retry.');
 
@@ -259,4 +269,47 @@ export async function confirmMyDetails(form: FormData) {
   revalidatePath(back);
   revalidatePath('/apply');
   backWith(back, 'notice', 'Thank you. Your details are confirmed.');
+}
+
+// ------------------------------------------------------------ referees --
+
+const refereeSchema = z.object({
+  application_id: fields.uuid,
+  referee_id: fields.uuid.optional(),
+  name: z.string().trim().min(2, 'add their name').max(120),
+  email: z.email('add a valid email address').max(254),
+  org: z.string().trim().max(120).optional(),
+  relationship: z.string().trim().min(2, 'say how they know you').max(120),
+});
+
+/** Candidates: add or correct one of their own referees. The database checks it is their own application. */
+export async function saveMyReferee(form: FormData) {
+  const back = '/apply';
+  const input = parseForm(refereeSchema, form);
+  if (typeof input === 'string') backWith(back, 'error', input);
+
+  const { supabase } = await requireApplicant();
+  const { error } = await supabase.rpc('save_my_referee', {
+    p_application: input.application_id,
+    p_referee: input.referee_id ?? null,
+    p_name: input.name,
+    p_email: input.email,
+    p_org: input.org ?? '',
+    p_relationship: input.relationship,
+  });
+  if (error) backWith(back, 'error', error.code === '22023' ? error.message : friendlyError(error));
+  revalidatePath('/apply');
+  backWith(back, 'notice', input.referee_id ? 'Referee updated.' : 'Referee saved. Thank you.');
+}
+
+export async function removeMyReferee(form: FormData) {
+  const back = '/apply';
+  const input = parseForm(z.object({ referee_id: fields.uuid }), form);
+  if (typeof input === 'string') backWith(back, 'error', input);
+
+  const { supabase } = await requireApplicant();
+  const { error } = await supabase.rpc('remove_my_referee', { p_referee: input.referee_id });
+  if (error) backWith(back, 'error', error.code === '22023' ? error.message : friendlyError(error));
+  revalidatePath('/apply');
+  backWith(back, 'notice', 'Referee removed.');
 }

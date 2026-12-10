@@ -17,6 +17,8 @@ export type MissingInput = {
   refereeCount: number;
   /** null when the viewer can't see declarations (recruiters): the item is then left out. */
   hasDeclaration: boolean | null;
+  /** The database would let them make their declaration now (shortlisted, not yet reviewed). */
+  canDeclare: boolean;
   /** Documents waiting for their signature; null when the viewer can't see them. */
   toSign: number | null;
 };
@@ -36,24 +38,22 @@ export function missingItems(input: MissingInput): MissingItem[] {
   if (input.formStatus === 'draft') items.push({ key: 'form', text: 'Finish your application form' });
   if (input.formStatus === 'changes_requested') items.push({ key: 'form', text: 'Update your application form with the changes we asked for' });
 
-  // Files and the declaration are sent from their page, which needs an application form here.
-  if (hasForm) {
+  // Everything below is done on their own page. A form still being filled in covers referees, so wait for it.
+  const formIn = input.formStatus === 'submitted' || input.formStatus === 'accepted' || (!hasForm && input.formDoneElsewhere);
+  if (formIn) {
     for (const f of FILES) {
       const state = slotState(input.files.filter((x) => x.kind === f.kind) as ApplicantFile[]);
       if (state === 'empty') items.push({ key: `file_${f.kind}`, text: `Upload your ${f.name}` });
       if (state === 'returned') items.push({ key: `file_${f.kind}`, text: `Upload a clearer copy of your ${f.name}` });
     }
-    if (input.hasDeclaration === false) items.push({ key: 'declaration', text: 'Complete the safeguarding declaration' });
+    const short = REFEREES_NEEDED - input.refereeCount;
+    if (short > 0) {
+      items.push({ key: 'referees', text: `Add ${short === 1 ? 'one more referee' : `${short} referees`}: name, email and how they know you` });
+    }
   }
-
-  // Referees come in on the form; once it is in (or was done on the old hub) ask for any still missing.
-  const formIn = input.formStatus === 'submitted' || input.formStatus === 'accepted' || (!hasForm && input.formDoneElsewhere);
-  const short = REFEREES_NEEDED - input.refereeCount;
-  if (formIn && short > 0) {
-    items.push({
-      key: 'referees',
-      text: `Reply to this email with the name, email address and relationship to you of ${short === 1 ? 'one more referee' : `${short} referees`} (one should be a recent employer, teacher or manager)`,
-    });
+  // The declaration form sits with their application form here.
+  if (hasForm && input.canDeclare && input.hasDeclaration === false) {
+    items.push({ key: 'declaration', text: 'Complete the safeguarding declaration' });
   }
 
   if (input.toSign && input.toSign > 0) {

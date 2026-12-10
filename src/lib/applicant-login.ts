@@ -104,7 +104,7 @@ export async function sendApplicantInvite(
  */
 export async function sendApplicantReminder(
   email: string,
-  details: { firstName: string; clubName: string; todo: string | string[]; note?: string | null },
+  details: { firstName: string; clubName: string; todo: string | string[]; note?: string | null; next?: '/apply' },
 ): Promise<'sent' | 'team-member'> {
   const admin = createAdminClient();
   const { data: isTeam, error } = await admin.rpc('is_team_email', { p_email: email });
@@ -128,7 +128,7 @@ export async function sendApplicantReminder(
             ...(details.note ? [details.note] : []),
           ],
           steps: Array.isArray(details.todo) ? details.todo : [details.todo],
-          button: { label: 'Pick up where you left off', url: `${env.siteUrl}/auth/confirm?token_hash=${encodeURIComponent(token)}&type=email` },
+          button: { label: Array.isArray(details.todo) ? 'Open my page' : 'Pick up where you left off', url: `${env.siteUrl}/auth/confirm?token_hash=${encodeURIComponent(token)}&type=email${details.next ? `&next=${encodeURIComponent(details.next)}` : ''}` },
           footnote: `It only takes a few minutes and you can do it on your phone. This button works once; after that, go to ${env.siteUrl}/apply/sign-in for a new link. If you’ve changed your mind, just reply and let us know.`,
         }),
       });

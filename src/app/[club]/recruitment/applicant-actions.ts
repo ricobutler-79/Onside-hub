@@ -7,7 +7,7 @@ import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { ADMIN_ROLES, isHr, requireMember } from '@/lib/auth';
 import { backWith, fields, friendlyError, parseForm, pathFrom } from '@/lib/actions';
-import { sendApplicantLink, sendApplicantReminder } from '@/lib/applicant-login';
+import { linkApplicantLogin, sendApplicantLink, sendApplicantReminder } from '@/lib/applicant-login';
 import { inviteToApply } from '@/lib/invite-applicant';
 import { NUDGE_GAP_HOURS, canNudge, isStuck, nextMove, type JourneyRow } from '@/lib/journey';
 import { loadMissingItems } from '@/lib/missing-items-data';
@@ -249,7 +249,10 @@ export async function requestMissingItems(form: FormData) {
 
   let result: Awaited<ReturnType<typeof sendApplicantReminder>>;
   try {
+    // Candidates from the old hub may have no login yet: give them one, so the button opens their own page.
+    await linkApplicantLogin(person.id, person.email.toLowerCase());
     result = await sendApplicantReminder(person.email.toLowerCase(), {
+      next: '/apply',
       firstName: person.first_name,
       clubName: club.name,
       todo: asked.map((i) => `${i.text}.`),
