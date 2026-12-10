@@ -216,7 +216,9 @@ export async function changeShift(form: FormData) {
   const many = `${count} session${count === 1 ? '' : 's'}`;
   // A different member of staff on the session: ask whether to email the school.
   const swapped = input.intent === 'save' && Boolean(input.person_id) && before?.person_id !== input.person_id;
-  backWith(swapped ? askToNotify(back, input.shift_id) : back, 'notice', input.intent === 'remove' ? `${many} removed from the rota.`
+  const removedPerson = input.intent === 'remove' && Boolean(before?.person_id);
+  backWith(swapped ? askToNotify(back, input.shift_id) : back, 'notice', input.intent === 'remove'
+    ? removedPerson ? `Taken off ${many}. No cover needed, so ${count === 1 ? 'it isn’t' : 'they aren’t'} flagged or paid.` : `${many} removed from the rota.`
     : input.intent === 'open' ? `${many} now need${count === 1 ? 's' : ''} cover.` : `${many} updated.`);
 }
 
