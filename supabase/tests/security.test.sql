@@ -85,8 +85,18 @@ insert into public.memberships (org_id, user_id, role)
   select org_a, :recr, 'recruiter' from ids union all
   select org_a, :staff, 'staff' from ids;
 
+-- Only an existing owner can set up another club. Club B is made for the outsider by the
+-- database owner, the way a second club would be set up for someone new.
 select tests.login(:outsider);
-select public.create_organisation('Club B', 'club-b');
+select tests.equals($$ select public.can_create_organisation()::int $$, 0, 'a stranger is not offered club set-up');
+select tests.fails($$ select public.create_organisation('Club B', 'club-b') $$, 'existing club owner');
+select tests.login(:owner);
+select tests.equals($$ select public.can_create_organisation()::int $$, 1, 'an owner can set up another club');
+reset role;
+with club as (insert into public.organisations (name, slug) values ('Club B', 'club-b') returning id)
+insert into public.memberships (org_id, user_id, role) select id, :outsider, 'owner'::public.org_role from club;
+set local role authenticated;
+select tests.login(:outsider);
 select tests.equals($$ select count(*) from public.organisations $$, 1, 'outsider only sees their own club');
 
 select tests.login(:owner);

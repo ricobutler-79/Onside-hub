@@ -37,10 +37,17 @@ export default async function ChooseClubPage({ searchParams }: PageProps<object>
 
   if (memberships.length === 1 && memberships[0]) redirect(`/${memberships[0].organisations.slug}`);
 
+  // Setting up a club is for existing owners (or the hub's very first club); the database decides.
+  let canCreate = false;
+  if (memberships.length === 0) {
+    const { data: allowed } = await supabase.rpc('can_create_organisation');
+    canCreate = allowed === true;
+  }
+
   const query = await searchParams;
   return (
     <Gate>
-      <h1>{memberships.length ? 'Choose a club' : 'Set up your club'}</h1>
+      <h1>{memberships.length ? 'Choose a club' : canCreate ? 'Set up your club' : 'You’re not part of a club yet'}</h1>
       <Flash error={param(query.error)} />
       {memberships.length > 0 && (
         <ul className="club-list">
@@ -54,9 +61,12 @@ export default async function ChooseClubPage({ searchParams }: PageProps<object>
           ))}
         </ul>
       )}
-      {memberships.length === 0 && (
+      {memberships.length === 0 && !canCreate && (
+        <p>If you were expecting an invitation, ask your club owner to send it to this email address.</p>
+      )}
+      {canCreate && (
         <>
-          <p>You’re not part of a club yet. If you were expecting an invitation, ask your club owner.</p>
+          <p>No club has been set up on this hub yet. Create the first one here.</p>
           <form className="form" action={createClub}>
             <Field label="Club or business name">
               <input name="name" maxLength={120} required />
