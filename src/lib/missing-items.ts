@@ -1,0 +1,63 @@
+import { slotState, type ApplicantFile } from './applicant-files.ts';
+
+/**
+ * What we can ask a candidate for in one "request missing items" email. Worked out from what the
+ * hub already holds, so the email only asks for things that are really missing. The server works
+ * the list out again before sending: the form only says which of these keys HR ticked.
+ */
+export type MissingItem = { key: string; text: string };
+
+export type MissingInput = {
+  /** Their application form here, or null when there is none. */
+  formStatus: 'draft' | 'submitted' | 'changes_requested' | 'accepted' | null;
+  /** No form here because it was completed on the old hub. */
+  formDoneElsewhere: boolean;
+  files: Pick<ApplicantFile, 'kind' | 'review_status'>[];
+  /** Referees we hold for this application. */
+  refereeCount: number;
+  /** null when the viewer can't see declarations (recruiters): the item is then left out. */
+  hasDeclaration: boolean | null;
+  /** Documents waiting for their signature; null when the viewer can't see them. */
+  toSign: number | null;
+};
+
+export const REFEREES_NEEDED = 2;
+
+const FILES: { kind: string; name: string }[] = [
+  { kind: 'cv', name: 'CV' },
+  { kind: 'identity', name: 'photo ID (passport or driving licence)' },
+  { kind: 'right_to_work', name: 'right to work evidence' },
+];
+
+export function missingItems(input: MissingInput): MissingItem[] {
+  const items: MissingItem[] = [];
+  const hasForm = input.formStatus !== null;
+
+  if (input.formStatus === 'draft') items.push({ key: 'form', text: 'Finish your application form' });
+  if (input.formStatus === 'changes_requested') items.push({ key: 'form', text: 'Update your application form with the changes we asked for' });
+
+  // Files and the declaration are sent from their page, which needs an application form here.
+  if (hasForm) {
+    for (const f of FILES) {
+      const state = slotState(input.files.filter((x) => x.kind === f.kind) as ApplicantFile[]);
+      if (state === 'empty') items.push({ key: `file_${f.kind}`, text: `Upload your ${f.name}` });
+      if (state === 'returned') items.push({ key: `file_${f.kind}`, text: `Upload a clearer copy of your ${f.name}` });
+    }
+    if (input.hasDeclaration === false) items.push({ key: 'declaration', text: 'Complete the safeguarding declaration' });
+  }
+
+  // Referees come in on the form; once it is in (or was done on the old hub) ask for any still missing.
+  const formIn = input.formStatus === 'submitted' || input.formStatus === 'accepted' || (!hasForm && input.formDoneElsewhere);
+  const short = REFEREES_NEEDED - input.refereeCount;
+  if (formIn && short > 0) {
+    items.push({
+      key: 'referees',
+      text: `Reply to this email with the name, email address and relationship to you of ${short === 1 ? 'one more referee' : `${short} referees`} (one should be a recent employer, teacher or manager)`,
+    });
+  }
+
+  if (input.toSign && input.toSign > 0) {
+    items.push({ key: 'sign', text: `Sign the ${input.toSign === 1 ? 'document' : `${input.toSign} documents`} waiting for you` });
+  }
+  return items;
+}

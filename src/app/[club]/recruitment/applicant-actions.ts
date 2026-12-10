@@ -5,11 +5,12 @@
 
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
-import { ADMIN_ROLES, requireMember } from '@/lib/auth';
+import { ADMIN_ROLES, isHr, requireMember } from '@/lib/auth';
 import { backWith, fields, friendlyError, parseForm, pathFrom } from '@/lib/actions';
 import { sendApplicantLink, sendApplicantReminder } from '@/lib/applicant-login';
 import { inviteToApply } from '@/lib/invite-applicant';
-import { canNudge, isStuck, nextMove, type JourneyRow } from '@/lib/journey';
+import { NUDGE_GAP_HOURS, canNudge, isStuck, nextMove, type JourneyRow } from '@/lib/journey';
+import { loadMissingItems } from '@/lib/missing-items-data';
 import { sendTrainingRequest } from '@/lib/training-request';
 import { refereeKindLabels, type ApplicationAnswers, type RefereeKind } from '@/lib/application-form';
 
@@ -205,6 +206,62 @@ export async function nudgeApplicants(form: FormData) {
   backWith(back, sent ? 'notice' : 'error', sent
     ? `${sent} reminder${sent === 1 ? '' : 's'} sent.`
     : 'The reminder couldn’t be sent. Check the email settings and try again.');
+}
+
+/**
+ * Ask one candidate for everything still missing, in one email. The list is worked out again here
+ * from what the hub holds; the form only says which items HR ticked, so nothing else can be asked for.
+ * Same once-a-day limit as the reminders.
+ */
+export async function requestMissingItems(form: FormData) {
+  const back = applicationPath(form);
+  const input = parseForm(z.object({
+    club: fields.slug,
+    application_id: fields.uuid,
+    note: z.string().trim().max(400).optional(),
+  }), form);
+  if (typeof input === 'string') backWith(back, 'error', input);
+  const chosen = form.getAll('item').map(String);
+
+  const { supabase, club, role } = await requireMember(input.club, ADMIN_ROLES);
+  const hr = isHr(role);
+  const { data: app } = await supabase
+    .from('applications')
+    .select('id, outcome, people ( id, first_name, email )')
+    .eq('org_id', club.id)
+    .eq('id', input.application_id)
+    .maybeSingle();
+  const application = app as unknown as { id: string; outcome: string; people: { id: string; first_name: string; email: string | null } } | null;
+  if (!application) backWith(back, 'error', 'Application not found.');
+  const person = application.people;
+  if (!person.email) backWith(back, 'error', 'They have no email address on their record, so there is nothing to send.');
+
+  const { data: lastNudge } = await supabase.from('applicant_nudges').select('sent_at')
+    .eq('application_id', application.id).order('sent_at', { ascending: false }).limit(1).maybeSingle();
+  const last = (lastNudge as { sent_at: string } | null)?.sent_at;
+  if (last && Date.now() - Date.parse(last) < NUDGE_GAP_HOURS * 3_600_000) {
+    backWith(back, 'error', 'They were sent a request or reminder in the last day. Try again tomorrow.');
+  }
+
+  const items = await loadMissingItems(supabase, club.id, application.id, person.id, hr);
+  const asked = items.filter((i) => chosen.includes(i.key));
+  if (asked.length === 0) backWith(back, 'error', 'Tick at least one thing to ask for.');
+
+  let result: Awaited<ReturnType<typeof sendApplicantReminder>>;
+  try {
+    result = await sendApplicantReminder(person.email.toLowerCase(), {
+      firstName: person.first_name,
+      clubName: club.name,
+      todo: asked.map((i) => `${i.text}.`),
+      note: input.note || null,
+    });
+  } catch {
+    backWith(back, 'error', 'The email couldn’t be sent. Check the email settings and try again.');
+  }
+  if (result !== 'sent') backWith(back, 'error', 'That email belongs to a team member, so no request was sent.');
+  await supabase.from('applicant_nudges').insert({ org_id: club.id, application_id: application.id });
+  revalidatePath(back);
+  backWith(back, 'notice', `Asked ${person.first_name} for ${asked.length} thing${asked.length === 1 ? '' : 's'}.`);
 }
 
 /** Email the training contact (again) to set this candidate up on the training portal. */

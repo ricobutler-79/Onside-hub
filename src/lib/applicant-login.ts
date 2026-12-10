@@ -104,7 +104,7 @@ export async function sendApplicantInvite(
  */
 export async function sendApplicantReminder(
   email: string,
-  details: { firstName: string; clubName: string; todo: string },
+  details: { firstName: string; clubName: string; todo: string | string[]; note?: string | null },
 ): Promise<'sent' | 'team-member'> {
   const admin = createAdminClient();
   const { data: isTeam, error } = await admin.rpc('is_team_email', { p_email: email });
@@ -121,9 +121,13 @@ export async function sendApplicantReminder(
         html: brandedEmail({
           heading: `Nearly there, ${details.firstName}`,
           paragraphs: [
-            `We’re looking forward to getting you started at ${details.clubName}. There’s one thing we need from you before we can move on:`,
+            `We’re looking forward to getting you started at ${details.clubName}. ${
+              Array.isArray(details.todo) && details.todo.length > 1
+                ? 'There are a few things we need from you before we can move on:'
+                : 'There’s one thing we need from you before we can move on:'}`,
+            ...(details.note ? [details.note] : []),
           ],
-          steps: [details.todo],
+          steps: Array.isArray(details.todo) ? details.todo : [details.todo],
           button: { label: 'Pick up where you left off', url: `${env.siteUrl}/auth/confirm?token_hash=${encodeURIComponent(token)}&type=email` },
           footnote: `It only takes a few minutes and you can do it on your phone. This button works once; after that, go to ${env.siteUrl}/apply/sign-in for a new link. If you’ve changed your mind, just reply and let us know.`,
         }),
