@@ -424,6 +424,8 @@ details.inline-edit .form { padding: 16px; border: 1px solid var(--line); border
 }
 .welcome-kicker::before { content: ''; flex-shrink: 0; width: 26px; height: 4px; background: var(--red); border-radius: 1px; transform: skewX(-22deg); }
 .welcome-brand > p.welcome-tagline { margin: 10px 0 28px; color: var(--white); font-size: 16px; line-height: 1.45; }
+/* Brand panel lines take the colour of the door they belong to */
+.welcome-steps li[class*='t-'] .welcome-icon { border-color: transparent; background: var(--accent); }
 .welcome-doors { display: grid; gap: 8px; }
 .welcome-door {
   display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 60px;
@@ -3063,6 +3065,9 @@ path.rc-booked, rect.rc-booked { fill: #2a9d6f; }
   .welcome.is-team .welcome-steps strong { font-size: 13px; line-height: 1.2; }
   .welcome.is-team .welcome-steps small { display: none; }
   .welcome.is-team .welcome-icon { width: 30px; height: 30px; border-radius: 9px; }
+  /* Choosing a door on a phone: the doors say it all, so the panel's list would only repeat them */
+  .welcome.is-chooser .welcome-steps { display: none; }
+  .welcome.is-team.is-chooser .welcome-brand > p.welcome-tagline { margin-bottom: 0; }
   /* Three doors on a phone: all on screen without scrolling */
   .welcome.is-team .welcome-card > p.welcome-lede { display: none; }
   .welcome.is-team .welcome-card h2 { margin-bottom: 12px; font-size: 23px; }
