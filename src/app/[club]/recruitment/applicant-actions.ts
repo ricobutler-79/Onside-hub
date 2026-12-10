@@ -267,6 +267,35 @@ export async function requestMissingItems(form: FormData) {
   backWith(back, 'notice', `Asked ${person.first_name} for ${asked.length} thing${asked.length === 1 ? '' : 's'}.`);
 }
 
+/**
+ * Their application form was completed outside the hub (the old hub, or on paper): mark the "send the
+ * application form" step done so it stops being asked for, or undo that. Only when there's no form here.
+ */
+export async function setFormDoneElsewhere(form: FormData) {
+  const back = applicationPath(form);
+  const input = parseForm(z.object({ club: fields.slug, application_id: fields.uuid, done: z.enum(['yes', 'no']) }), form);
+  if (typeof input === 'string') backWith(back, 'error', input);
+
+  const { supabase, club } = await requireMember(input.club, ADMIN_ROLES);
+  const { data: existing } = await supabase.from('application_forms').select('id')
+    .eq('org_id', club.id).eq('application_id', input.application_id).maybeSingle();
+  if (existing) backWith(back, 'error', 'They already have an application form here.');
+
+  const { data, error } = await supabase
+    .from('application_tasks')
+    .update({ status: input.done === 'yes' ? 'not_applicable' : 'todo', result: 'pending' })
+    .eq('org_id', club.id)
+    .eq('application_id', input.application_id)
+    .eq('key', 'application_pack')
+    .select('id');
+  if (error) backWith(back, 'error', friendlyError(error));
+  if (!data?.length) backWith(back, 'error', 'Application not found.');
+  revalidatePath(back);
+  backWith(back, 'notice', input.done === 'yes'
+    ? 'Marked as done. They won’t be asked for an application form.'
+    : 'Undone. You can send them the application form.');
+}
+
 /** Email the training contact (again) to set this candidate up on the training portal. */
 export async function requestTraining(form: FormData) {
   const back = applicationPath(form);
