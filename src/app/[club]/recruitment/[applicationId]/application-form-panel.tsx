@@ -20,11 +20,37 @@ export function ApplicationFormPanel({
   hidden,
   form,
   applicantEmail,
+  doneElsewhere = false,
 }: {
   hidden: React.ReactNode;
   form: ApplicationFormRow | null;
   applicantEmail: string | null;
+  /** Their form was completed outside the hub (the old hub), so nothing is sent from here. */
+  doneElsewhere?: boolean;
 }) {
+  if (!form && doneElsewhere) {
+    return (
+      <Panel title="Application form" description="Completed before they moved to this hub.">
+        <div className="panel-body">
+          <p className="flash notice">
+            <Check size={18} aria-hidden="true" /> Their application form was completed on the old hub, so there is nothing to send.
+          </p>
+          {applicantEmail && (
+            <details className="inline-edit">
+              <summary>Send a new application form anyway</summary>
+              <form action={inviteApplicant}>
+                {hidden}
+                <p className="small muted spaced">This emails {applicantEmail} a sign-in link and a blank form to fill in again.</p>
+                <button className="button secondary small" type="submit">
+                  <Mail size={14} aria-hidden="true" /> Send application form
+                </button>
+              </form>
+            </details>
+          )}
+        </div>
+      </Panel>
+    );
+  }
   if (!form) {
     return (
       <Panel title="Application form" description="The applicant fills it in online.">
