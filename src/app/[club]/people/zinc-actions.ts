@@ -20,7 +20,7 @@ import {
   recordScreening,
   syncScreening,
 } from '@/lib/zinc';
-import { sendBlockedReason, type ScreeningRow } from '@/lib/zinc-labels';
+import { sendBlockedReason, zincIdentityClear, type ScreeningRow } from '@/lib/zinc-labels';
 
 const personPath = (form: FormData) => {
   const path = pathFrom(form, (club, id) => `/${club}/people/${id('person_id')}`);
@@ -346,4 +346,25 @@ export async function recordRightToWorkFromZinc(form: FormData) {
   if (!data?.length) backWith(back, 'error', 'The right to work check is already recorded as verified.');
   revalidatePath(back.replace(/\?.*$/, ''));
   backWith(back, 'notice', 'Right to work check recorded from Zinc.');
+}
+
+/** HR has read the Zinc report and confirms the identity documents Zinc verified. Never automatic. */
+export async function recordIdentityFromZinc(form: FormData) {
+  const { supabase, club, back, screening, input } = await loadScreening(form);
+  if (screening.status === 'cancelled' || !zincIdentityClear(screening.checks)) {
+    backWith(back, 'error', 'Zinc hasn’t returned a clear identity result for this request. Review the report and record the check yourself.');
+  }
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London' }).format(new Date());
+  const { data, error } = await supabase
+    .from('checks')
+    .update({ status: 'verified', checked_on: today, method: 'Identity verified through Zinc and reviewed by HR' })
+    .eq('person_id', input.person_id)
+    .eq('org_id', club.id)
+    .eq('type', 'identity')
+    .neq('status', 'verified')
+    .select('id');
+  if (error) backWith(back, 'error', friendlyError(error));
+  if (!data?.length) backWith(back, 'error', 'The identity check is already recorded as verified.');
+  revalidatePath(back.replace(/\?.*$/, ''));
+  backWith(back, 'notice', 'Identity check recorded from Zinc.');
 }

@@ -69,6 +69,16 @@ export function zincCheckName(type: string): string {
   return checkNames[type] ?? type.replace(/-check$/, '').replace(/-/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
 }
 
+// Zinc checks that confirm who someone is. A DBS check can only be issued after the applicant's identity documents
+// are verified, so a clear criminal record check counts too.
+const IDENTITY_CHECKS = ['identity-check', 'id-check', 'document-check', 'criminal-check'];
+
+/** Zinc has returned a clear identity result (and nothing identity-related needing attention). HR still records it. */
+export function zincIdentityClear(checks: { type: string; status: string }[]): boolean {
+  const id = checks.filter((c) => IDENTITY_CHECKS.includes(c.type));
+  return id.length > 0 && id.some((c) => c.status === 'clear') && !id.some((c) => zincCheckTone(c.status) === 'bad');
+}
+
 export function zincCheckTone(status: string): Tone {
   if (status === 'consider' || status === 'attention-needed' || status === 'action-required') return 'bad';
   if (['clear', 'all-clear', 'completed', 'reviewed'].includes(status)) return 'good';
