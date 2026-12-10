@@ -47,6 +47,45 @@ const longDay = (day: string) =>
 const shortDate = (day: string) =>
   new Date(`${day}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 
+/** The email itself: one place, so the test email is the same as the real one. */
+function staffChangeEmail(m: {
+  clubName: string; contactName: string | null; personName: string; siteName: string;
+  shiftDate: string; startsAt: string; endsAt: string; label: string; dbsNumber: string; dbsDate: string;
+}): { subject: string; html: string } {
+  const when = `${longDay(m.shiftDate)}, ${timeText(m.startsAt)} to ${timeText(m.endsAt)}`;
+  return {
+    subject: `Change of staff at ${m.siteName}: ${m.personName}`,
+    html: brandedEmail({
+      heading: 'Change of staff',
+      paragraphs: [
+        `${m.contactName ? `Hi ${m.contactName.split(' ')[0]}, ` : ''}${m.personName} from ${m.clubName} will be working at ${m.siteName} on ${when} (${m.label}).`,
+        'Their details for your single central record are below.',
+      ],
+      facts: [
+        ['Name', m.personName],
+        ['DBS certificate number', m.dbsNumber],
+        ['DBS issue date', shortDate(m.dbsDate)],
+        ['DBS check', `Verified by ${m.clubName}`],
+      ],
+      footnote: 'If you weren’t expecting this change, please contact the Onside office.',
+      footer: `Sent by ${m.clubName} through Onside Hub because the staffing for a session at your school changed.`,
+    }),
+  };
+}
+
+/**
+ * A test of the school email, sent to the person asking. Every detail is made up: it reads no shift,
+ * no member of staff and no DBS record, and nothing is recorded.
+ */
+export async function sendStaffChangeSample(club: { name: string }, to: string): Promise<boolean> {
+  const sample = staffChangeEmail({
+    clubName: club.name, contactName: null, personName: 'Alex Sample', siteName: 'Sample Primary School',
+    shiftDate: new Date().toISOString().slice(0, 10), startsAt: '15:15', endsAt: '16:30', label: 'Kids Club',
+    dbsNumber: '001234567890 (sample)', dbsDate: '2026-09-01',
+  });
+  return sendEmail({ to, subject: `Test: ${sample.subject}`, html: sample.html });
+}
+
 export async function sendStaffChangeNotice(
   supabase: SupabaseClient,
   club: { name: string },
@@ -61,24 +100,12 @@ export async function sendStaffChangeNotice(
   const dbs = data as { dbs_number: string; dbs_date: string } | null;
   if (!dbs?.dbs_number || !dbs.dbs_date) return { result: 'dbs-not-verified', notice };
 
-  const when = `${longDay(notice.shift_date)}, ${timeText(notice.starts_at)} to ${timeText(notice.ends_at)}`;
   const sent = await sendEmail({
     to: notice.contact_email,
-    subject: `Change of staff at ${notice.site_name}: ${notice.person_name}`,
-    html: brandedEmail({
-      heading: 'Change of staff',
-      paragraphs: [
-        `${notice.contact_name ? `Hi ${notice.contact_name.split(' ')[0]}, ` : ''}${notice.person_name} from ${club.name} will be working at ${notice.site_name} on ${when} (${notice.label}).`,
-        'Their details for your single central record are below.',
-      ],
-      facts: [
-        ['Name', notice.person_name],
-        ['DBS certificate number', dbs.dbs_number],
-        ['DBS issue date', shortDate(dbs.dbs_date)],
-        ['DBS check', `Verified by ${club.name}`],
-      ],
-      footnote: 'If you weren’t expecting this change, please contact the Onside office.',
-      footer: `Sent by ${club.name} through Onside Hub because the staffing for a session at your school changed.`,
+    ...staffChangeEmail({
+      clubName: club.name, contactName: notice.contact_name, personName: notice.person_name, siteName: notice.site_name,
+      shiftDate: notice.shift_date, startsAt: notice.starts_at, endsAt: notice.ends_at, label: notice.label,
+      dbsNumber: dbs.dbs_number, dbsDate: dbs.dbs_date,
     }),
   });
   if (!sent) return { result: 'failed', notice };

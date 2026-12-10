@@ -8,7 +8,7 @@ import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { HR_ROLES, requireOperations } from '@/lib/auth';
 import { backWith, fields, friendlyError, parseForm, pathFrom } from '@/lib/actions';
-import { sendStaffChangeNotice } from '@/lib/staff-change-notice';
+import { sendStaffChangeNotice, sendStaffChangeSample } from '@/lib/staff-change-notice';
 
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'use a time like 07:30');
 const week = (form: FormData) => {
@@ -232,7 +232,7 @@ export async function notifySchool(form: FormData) {
   const { supabase, club } = await requireOperations(input.club);
   const { result, notice } = await sendStaffChangeNotice(supabase, club, input.shift_id);
   if (result === 'sent' && notice) backWith(back, 'notice', `Emailed ${notice.site_name} about ${notice.person_name}.`);
-  backWith(back, 'error', result === 'no-contact' ? 'No school email is saved for this site. HR can add one on the Sites page.'
+  backWith(back, 'error', result === 'no-contact' ? 'No school email is saved for this site. HR can add one under Rota, Schools.'
     : result === 'dbs-not-verified' ? 'Their DBS isn’t verified on their record, so the school wasn’t emailed.'
     : result === 'no-shift' ? 'That shift has nobody on it now, so nothing was sent.'
     : 'The email couldn’t be sent. Please try again, or let the school know another way.');
@@ -264,6 +264,18 @@ export async function saveStaffContact(form: FormData) {
   if (error) backWith(back, 'error', friendlyError(error));
   revalidatePath(back);
   backWith(back, 'notice', input.staff_contact_email ? 'School staff change email saved.' : 'School staff change email removed.');
+}
+
+/** Rota schools: email the person asking a test of the school email, with made-up details only. */
+export async function sendStaffChangeTest(form: FormData) {
+  const back = schoolsPath(form);
+  const input = parseForm(z.object({ club: fields.slug }), form);
+  if (typeof input === 'string') backWith(back, 'error', input);
+  const { club, role, email } = await requireOperations(input.club);
+  if (!HR_ROLES.includes(role)) backWith(back, 'error', 'Only HR or the owner can send the test email.');
+  if (!email) backWith(back, 'error', 'There’s no email address on your sign-in to send it to.');
+  const sent = await sendStaffChangeSample(club, email);
+  backWith(back, sent ? 'notice' : 'error', sent ? 'Test email sent to you. The details in it are made up.' : 'The test email couldn’t be sent. Please try again.');
 }
 
 export async function linkName(form: FormData) {
