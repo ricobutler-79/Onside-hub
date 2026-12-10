@@ -34,7 +34,8 @@ import {
 import { saveZincReport } from '../../people/zinc-actions';
 import { ApplicationFormPanel, type ApplicationFormRow } from './application-form-panel';
 import { ApplicantFilesPanel } from './applicant-files-panel';
-import { deleteCandidate, requestTraining } from '../applicant-actions';
+import { deleteCandidate, requestMissingItems, requestTraining } from '../applicant-actions';
+import { loadMissingItems } from '@/lib/missing-items-data';
 import { sendStarterPolicies } from '../../people/agreement-actions';
 import { SubmitButton } from '@/components/submit-button';
 import { STARTER_POLICIES, findPolicy, policyState, type PolicyState } from '@/lib/starter-policies';
@@ -201,6 +202,9 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
   }
   const ours = todos.filter((t) => t.who === 'us');
   const theirs = todos.filter((t) => t.who === 'them');
+  const missing = application.outcome === 'active' && person.email
+    ? await loadMissingItems(supabase, club.id, application.id, person.id, hr)
+    : [];
   const hidden = (
     <>
       <input type="hidden" name="club" value={club.slug} />
@@ -289,6 +293,33 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
             </div>
           )}
         </section>
+      )}
+
+      {missing.length > 0 && (
+        <details className="inline-edit ask-missing">
+          <summary><Send size={14} aria-hidden="true" /> Ask {person.first_name} for {missing.length} missing item{missing.length === 1 ? '' : 's'}</summary>
+          <form className="form" action={requestMissingItems}>
+            {hidden}
+            <p className="small muted">One email to {person.email} with a sign-in button. Untick anything you don’t want to ask for.</p>
+            <ul className="ask-list">
+              {missing.map((m) => (
+                <li key={m.key}>
+                  <label className="checkbox">
+                    <input type="checkbox" name="item" value={m.key} defaultChecked />
+                    <span>{m.text}</span>
+                  </label>
+                </li>
+              ))}
+            </ul>
+            <label className="field">
+              <span>Note to add (optional)</span>
+              <textarea name="note" rows={2} maxLength={400} placeholder="e.g. We’d like you to start after half term." />
+            </label>
+            <div className="button-row">
+              <button className="button accent small" type="submit">Send request</button>
+            </div>
+          </form>
+        </details>
       )}
 
       <nav className="stepper" aria-label="Recruitment stages">
