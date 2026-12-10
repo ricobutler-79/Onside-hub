@@ -1184,6 +1184,16 @@ select public.clear_shift_pay(sh3) from ids;
 select tests.equals($$ select count(*) from public.payroll_lines where decision is null and period = '2026-11' $$, 1,
   'reopened period can be changed');
 
+-- An automatic 7pm confirmation is released when the rota is corrected; a hand-made one is not.
+reset role;
+select app.auto_confirm_payroll(true);
+set local role authenticated;
+select tests.login(:hr);
+update public.shifts set ends_at = '17:30' where id = (select sh3 from ids);
+select tests.equals($$ select count(*) from public.payroll_entries where shift_id = (select sh3 from ids) $$, 0,
+  'changing a shift releases its automatic pay confirmation');
+select tests.fails($$ update public.shifts set ends_at = '19:00' where id = (select sh1 from ids) $$, 'Clear it in payroll');
+
 select tests.login(:staff, 'aal1');
 select tests.equals($$ select count(*) from public.pay_rates $$, 0, 'staff can''t see pay rates');
 select tests.equals($$ select count(*) from public.payroll_entries $$, 0, 'or payroll decisions');
