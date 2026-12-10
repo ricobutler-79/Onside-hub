@@ -28,7 +28,7 @@ export const requireUser = cache(async () => {
 
     const codeAt = methodAt(data.claims, 'otp');
     if (!codeAt || codeAt < Date.now() / 1000 - CODE_DAYS * 86400) {
-      redirect(`/sign-in?notice=${encodeURIComponent('Please sign in again with a code sent to your email.')}`);
+      redirect(`/sign-in?as=staff&notice=${encodeURIComponent('Please sign in again with a code sent to your email.')}`);
     }
   }
 

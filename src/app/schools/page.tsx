@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { FileDown, FileText, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, FileDown, FileText, ShieldCheck } from 'lucide-react';
 import { Field, Flash, param, type PageProps } from '@/components/ui';
 import { createClient } from '@/lib/supabase/server';
 import { requestSchoolLink } from './actions';
@@ -43,6 +43,7 @@ export default async function SchoolsPage({ searchParams }: PageProps<object>) {
       </section>
       <main className="welcome-form">
         <div className="welcome-card">
+          <Link className="welcome-back" href="/sign-in"><ArrowLeft size={14} aria-hidden="true" /> Not a school? Choose again</Link>
           <h2>Sign in to your statements</h2>
           <p>Enter the email address Onside has for you. We’ll send you a secure link, so there’s no password to remember.</p>
           <Flash notice={param(query.notice)} error={param(query.error)} />

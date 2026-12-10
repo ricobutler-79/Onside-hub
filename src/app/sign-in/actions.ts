@@ -18,7 +18,7 @@ const signInSchema = z.object({
 
 export async function signIn(form: FormData) {
   const input = parseForm(signInSchema, form);
-  if (typeof input === 'string') backWith('/sign-in?with=password', 'error', input);
+  if (typeof input === 'string') backWith('/sign-in?as=hr', 'error', input);
 
   const supabase = await createClient();
   const { error } = await supabase.auth.signInWithPassword({
@@ -26,7 +26,7 @@ export async function signIn(form: FormData) {
     password: input.password,
   });
   // One message for every failure, so the form doesn't reveal which emails exist.
-  if (error) backWith('/sign-in?with=password', 'error', 'Email or password not recognised.');
+  if (error) backWith('/sign-in?as=hr', 'error', 'Email or password not recognised.');
 
   redirect(`/mfa/verify?next=${encodeURIComponent(safeNext(input.next))}`);
 }
@@ -37,7 +37,7 @@ export async function signIn(form: FormData) {
  */
 export async function requestCode(form: FormData) {
   const input = parseForm(z.object({ email: fields.email, next: z.string().optional() }), form);
-  if (typeof input === 'string') backWith('/sign-in', 'error', 'Enter a valid email address.');
+  if (typeof input === 'string') backWith('/sign-in?as=staff', 'error', 'Enter a valid email address.');
 
   const email = input.email.toLowerCase();
   // Team members with the staff role get a code; staff and candidates who use the Onside portal
@@ -64,7 +64,7 @@ export async function verifyCode(form: FormData) {
 
   const jar = await cookies();
   const email = jar.get(CODE_EMAIL_COOKIE)?.value;
-  if (!email) backWith('/sign-in', 'error', 'That took a little too long. Enter your email again for a new code.');
+  if (!email) backWith('/sign-in?as=staff', 'error', 'That took a little too long. Enter your email again for a new code.');
 
   const supabase = await createClient();
   const { error } = await supabase.auth.verifyOtp({ email, token: input.code, type: 'email' });

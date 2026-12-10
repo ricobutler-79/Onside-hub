@@ -37,8 +37,8 @@ export default async function SignInCodePage({ searchParams }: PageProps<object>
         </button>
       </form>
       <div className="links">
-        <Link href="/sign-in">Send a new code</Link>
-        <Link href="/sign-in?with=password">Use a password</Link>
+        <Link href="/sign-in?as=staff">Send a new code</Link>
+        <Link href="/sign-in?as=hr">Use a password</Link>
       </div>
     </Gate>
   );
