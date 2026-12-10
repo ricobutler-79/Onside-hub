@@ -200,17 +200,42 @@ export async function changeShift(form: FormData) {
       ends_at: time,
       label: z.string().min(1).max(80),
       note: z.string().max(500).optional(),
+      move: z.literal('yes').optional(),
     }),
     form,
   );
   if (typeof input === 'string') backWith(back, 'error', input);
   const { supabase } = await requireOperations(input.club);
   const { data: before } = await supabase.from('shifts').select('person_id').eq('id', input.shift_id).maybeSingle();
+
+  // "Move them here if they're already booked": free their clashing shift(s), then make the change.
+  if (input.move && input.intent === 'save' && input.person_id) {
+    const { data: moved, error: moveError } = await supabase.rpc('move_shift', {
+      p_shift: input.shift_id, p_scope: input.scope, p_person: input.person_id,
+      p_starts: input.starts_at, p_ends: input.ends_at, p_label: input.label, p_note: input.note ?? '',
+    });
+    if (moveError) backWith(back, 'error', friendlyError(moveError));
+    revalidatePath(back.replace(/\?.*$/, ''));
+    const row = (Array.isArray(moved) ? moved[0] : moved) as { changed?: number; freed?: number } | null;
+    const changed = Number(row?.changed ?? 0);
+    const freed = Number(row?.freed ?? 0);
+    const swappedIn = before?.person_id !== input.person_id;
+    backWith(swappedIn ? askToNotify(back, input.shift_id) : back, 'notice',
+      `${changed} session${changed === 1 ? '' : 's'} updated.${freed ? ` Their other ${freed === 1 ? 'shift' : `${freed} shifts`} at that time now need${freed === 1 ? 's' : ''} cover.` : ''}`);
+  }
+
   const { data, error } = await supabase.rpc('change_shift', {
     p_shift: input.shift_id, p_scope: input.scope, p_cancel: input.intent === 'remove',
     p_person: input.intent === 'open' ? null : input.person_id ?? null, p_starts: input.starts_at, p_ends: input.ends_at, p_label: input.label, p_note: input.note ?? '',
   });
-  if (error) backWith(back, 'error', friendlyError(error));
+  if (error) {
+    const text = friendlyError(error);
+    // Reopen the same shift, so the switch can be turned on straight away.
+    const again = `${back}${back.includes('?') ? '&' : '?'}edit=${input.shift_id}`;
+    backWith(/already has a shift at that time/i.test(text) ? again : back, 'error', /already has a shift at that time/i.test(text)
+      ? `${text}. To move them anyway, turn on “Move them here if they’re already booked”: their other shift will need cover.`
+      : text);
+  }
   revalidatePath(back.replace(/\?.*$/, ''));
   const count = Number(data ?? 0);
   const many = `${count} session${count === 1 ? '' : 's'}`;
