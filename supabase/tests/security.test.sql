@@ -359,6 +359,8 @@ set local role service_role;
 select set_config('request.jwt.claims', '{"role":"service_role"}', true);
 select tests.equals($$ select count(*) from public.zinc_credentials((select org_a from ids)) where api_key = 'zinc-api-key-0123456789' $$,
   1, 'the server can read the club''s Zinc key');
+select tests.equals($$ select count(*) from public.zinc_credentials((select org_a from ids)) where signing_secret = 'zinc-signing-0123456789' $$,
+  1, 'the server can read the club''s Zinc signing token when one was added');
 select public.apply_zinc_update(screening, 'AbCdEfGhIjKlMnOpQrStUvWxYz012345', 'completed', 'all-clear', 'clear',
   '[{"type":"criminal-check","status":"clear"}]', null, '001234567890', '2026-11-30', 'enhanced') from ids;
 select tests.fails($$ select public.apply_zinc_update(screening, 'ZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ', 'completed', null, null,

@@ -228,8 +228,9 @@ the `central_record` view; who verified a check comes from `app.checker_email()`
 Clubs send DBS, right-to-work and other checks through [Zinc](https://zincwork.com) (Partner API v2).
 
 1. **Connect (owner):** Team & access → *Zinc background checks*. Paste the Zinc API key (Zinc → company
-   settings → API keys) and the webhook signing token (Zinc supplies this: integrations@zincwork.com).
-   The key is tested against Zinc, then both are stored encrypted in Supabase Vault. Choose the package.
+   settings → API keys). The webhook signing token (Zinc supplies this: integrations@zincwork.com) is optional:
+   without it Zinc’s automatic updates are refused and HR press *Refresh*. The key is tested against Zinc,
+   then it (and the token, if given) is stored encrypted in Supabase Vault. Choose the package.
 2. **Send (HR):** on a person’s record, *Background checks* → confirm → Zinc emails the candidate. The DBS,
    barred-list and right-to-work checks move to *Requested*.
 3. **Updates:** Zinc calls `/api/zinc/webhook/<request id>`. The signature is checked with the club’s token,

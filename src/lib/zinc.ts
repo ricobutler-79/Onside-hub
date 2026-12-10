@@ -23,7 +23,8 @@ export class ZincError extends Error {
 
 export type ZincCredentials = {
   apiKey: string;
-  signingSecret: string;
+  /** Null until a webhook signing token is added: automatic updates are refused and HR press Refresh. */
+  signingSecret: string | null;
   packageId: string | null;
   packageName: string | null;
 };
@@ -32,7 +33,7 @@ export async function getZincCredentials(orgId: string): Promise<ZincCredentials
   const { data, error } = await createAdminClient().rpc('zinc_credentials', { p_org: orgId }).maybeSingle();
   if (error) throw new ZincError('Zinc settings are unavailable.');
   if (!data) return null;
-  const row = data as { api_key: string; signing_secret: string; package_id: string | null; package_name: string | null };
+  const row = data as { api_key: string; signing_secret: string | null; package_id: string | null; package_name: string | null };
   return { apiKey: row.api_key, signingSecret: row.signing_secret, packageId: row.package_id, packageName: row.package_name };
 }
 

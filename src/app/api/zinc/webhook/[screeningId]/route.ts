@@ -29,7 +29,9 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
   const credentials = await getZincCredentials(screening.org_id).catch(() => null);
   if (!credentials) return reply(404);
-  if (!verifyWebhookSignature(rawBody, request.headers.get('x-zinc-webhook-signature'), credentials.signingSecret)) {
+  // No signing token stored: nothing can be proved, so every message is refused and HR use Refresh.
+  if (!credentials.signingSecret
+    || !verifyWebhookSignature(rawBody, request.headers.get('x-zinc-webhook-signature'), credentials.signingSecret)) {
     return reply(401);
   }
 
