@@ -9,11 +9,12 @@ import { Field, Flash, Panel, Pill, param, type PageProps } from '@/components/u
 import { requireOperations } from '@/lib/auth';
 import { formatDate } from '@/lib/labels';
 import { matchRotaName } from '@/lib/rota-names';
+import { findClashes, type ClashShift } from '@/lib/rota-clashes';
 import { addWeeks, isMonday, mondayOf } from '@/lib/pulse/weeks';
 import { BANDS, bandLabel, durationText, minutesBetween, sessionBand, sessionDetail, shiftStream, timeText, type Band } from '@/lib/rota';
 import type { Shift, Site } from '@/lib/types';
 import { staffChangeNotice } from '@/lib/staff-change-notice';
-import { addShift, changeShift, confirmProvider, linkName, notifySchool } from './actions';
+import { addShift, changeShift, confirmProvider, linkName, notifySchool, resolveClash } from './actions';
 
 export const metadata = { title: 'Rota' };
 
@@ -102,7 +103,21 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
   const kindOf = (s: Shift): Kind => shiftStream(siteById.get(s.site_id)?.kind === 'wraparound', bandOf(s));
 
   // What is being looked at: all of it comes from the address, so links and Back work.
-  const tab = (['today', 'cover', 'link', 'add'] as const).find((t) => t === param(query.tab)) ?? 'rota';
+  const tab = (['today', 'cover', 'link', 'clashes', 'add'] as const).find((t) => t === param(query.tab)) ?? 'rota';
+  // Double-bookings from the imported rota (only worked out on the To link and Double-booked tabs).
+  let clashes: ReturnType<typeof findClashes> = [];
+  if (tab === 'link' || tab === 'clashes') {
+    const cols = 'id, shift_date, starts_at, ends_at, label, site_id, person_id, provider';
+    const { data: namedRows } = await supabase.from('shifts').select(cols).eq('org_id', club.id).eq('status', 'planned')
+      .is('person_id', null).not('provider', 'is', null).eq('provider_confirmed', false).gte('shift_date', today).limit(2000);
+    const named = (namedRows ?? []) as ClashShift[];
+    const dates = [...new Set(named.map((n) => n.shift_date))];
+    const { data: staffedRows } = dates.length
+      ? await supabase.from('shifts').select(cols).eq('org_id', club.id).eq('status', 'planned')
+          .not('person_id', 'is', null).in('shift_date', dates).limit(5000)
+      : { data: [] };
+    clashes = findClashes(named, (staffedRows ?? []) as ClashShift[], people);
+  }
   const view = VIEWS.find((v) => v.key === param(query.view))?.key ?? 'school';
   const kind = (['wraparound', 'schools'] as const).find((k) => k === param(query.kind));
   const siteParam = sites.some((s) => s.id === param(query.site)) ? param(query.site) : undefined;
@@ -253,6 +268,9 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
             </Link>
             <Link href={href({ tab: 'link' })} aria-current={tab === 'link' ? 'page' : undefined}>
               <Link2 size={15} aria-hidden="true" /> To link{unlinked.length > 0 && <span>{unlinked.length}</span>}
+            </Link>
+            <Link href={href({ tab: 'clashes' })} aria-current={tab === 'clashes' ? 'page' : undefined}>
+              <AlertTriangle size={15} aria-hidden="true" /> Double-booked{clashes.length > 0 && <span>{clashes.length}</span>}
             </Link>
             <Link href={href({ tab: 'add' })} aria-current={tab === 'add' ? 'page' : undefined}><Plus size={15} aria-hidden="true" /> Add</Link>
             <Link href={`/${club.slug}/rota/term`}><CopyPlus size={15} aria-hidden="true" /> New term</Link>
@@ -649,7 +667,16 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
 
       {tab === 'link' && (
         <Panel title={unlinked.length ? `${unlinked.length} name${unlinked.length === 1 ? '' : 's'} not linked to staff` : 'Names to link'}
-          description="Names from the rota that aren’t matched to a staff record. They show on the rota marked “Not matched”, and don’t reach payroll until linked.">
+          description="Names typed on the rota that aren’t matched to a staff record yet. Until linked they show as “Not matched” and don’t reach payroll.">
+          <ol className="rb-howto">
+            <li>Check who each name is: the hub suggests a match.</li>
+            <li>Press <strong>Link</strong>: every shift with that name goes to that person.</li>
+            <li>Any that would put them in two places at once go to <strong>Double-booked</strong> for you to choose.</li>
+            <li>Not staff (a company running a club)? Press <strong>Outside provider</strong>.</li>
+          </ol>
+          {clashes.length > 0 && (
+            <p className="small panel-body"><AlertTriangle size={14} aria-hidden="true" /> <Link href={href({ tab: 'clashes' })}>{clashes.length} double-booking{clashes.length === 1 ? '' : 's'}</Link> to sort out.</p>
+          )}
           {unlinked.length === 0 ? (
             <p className="empty">Every name on the rota is linked to a member of staff.</p>
           ) : (
@@ -663,18 +690,16 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
               <ul className="rb-link">
                 {unlinkedMatches.map(({ u, match }) => (
                   <li key={u.name}>
-                    <div>
-                      <strong>{u.name}</strong>
+                    <div className="rb-link-who">
+                      <strong>“{u.name}”</strong>
                       <small>
-                        {u.shifts} shift{u.shifts === 1 ? '' : 's'}{u.upcoming !== u.shifts ? ` (${u.upcoming} still to come)` : ''} · {u.sites} ·{' '}
-                        {u.first_day === u.last_day ? formatDate(u.first_day) : `${formatDate(u.first_day)} to ${formatDate(u.last_day)}`}
+                        {u.shifts} shift{u.shifts === 1 ? '' : 's'}{u.upcoming !== u.shifts ? ` (${u.upcoming} to come)` : ''} · {u.sites}
                       </small>
-                      {match.kind === 'none' && <Pill tone="warn">No staff profile</Pill>}
-                      {match.kind === 'several' && <Pill tone="info">Could be {match.people.map((p) => `${p.first_name} ${p.last_name}`).join(' or ')}</Pill>}
+                      {match.kind === 'none' && <span className="rb-guess is-none">No staff profile with this name</span>}
+                      {match.kind === 'several' && <span className="rb-guess is-maybe">Could be {match.people.map((p) => `${p.first_name} ${p.last_name}`).join(' or ')}</span>}
                       {(match.kind === 'exact' || match.kind === 'surname' || match.kind === 'first') && (
-                        <Pill tone="good">Looks like {match.person.first_name} {match.person.last_name}</Pill>
+                        <span className="rb-guess is-good">Looks like {match.person.first_name} {match.person.last_name}</span>
                       )}
-                      <Link href={href({ tab: undefined, view: 'week', week: mondayOf(new Date(`${u.upcoming ? today : u.last_day}T12:00:00Z`)), day: undefined, q: u.name, kind: undefined, site: undefined, band: undefined })}>See on the rota</Link>
                     </div>
                     <form action={linkName}>
                       <input type="hidden" name="club" value={club.slug} />
@@ -684,7 +709,10 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
                         {people.map((p) => <option key={p.id} value={p.id}>{p.first_name} {p.last_name}</option>)}
                       </select>
                       <button className="button accent small" type="submit">Link</button>
-                      <button className="button secondary small" type="submit" formAction={confirmProvider} formNoValidate>Outside provider</button>
+                      <span className="rb-link-more">
+                        <Link href={href({ tab: undefined, view: 'week', week: mondayOf(new Date(`${u.upcoming ? today : u.last_day}T12:00:00Z`)), day: undefined, q: u.name, kind: undefined, site: undefined, band: undefined })}>See on the rota</Link>
+                        <button className="rb-textbtn" type="submit" formAction={confirmProvider} formNoValidate>Not staff: outside provider</button>
+                      </span>
                     </form>
                   </li>
                 ))}
@@ -695,6 +723,52 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
             Only active staff are listed: add the person in People first if they’re missing. If linking would put someone on two shifts at once,
             those shifts are left as they are.
           </p>
+        </Panel>
+      )}
+
+      {tab === 'clashes' && (
+        <Panel title={clashes.length ? `${clashes.length} double-booking${clashes.length === 1 ? '' : 's'}` : 'Double-booked'}
+          description="Someone’s name is on a session at the same time as another shift they already have. Choose where they really are.">
+          {clashes.length === 0 ? (
+            <p className="empty">Nobody is booked in two places at once.</p>
+          ) : (
+            <ul className="rb-clashes">
+              {clashes.map((c) => {
+                const there = siteById.get(c.existing.site_id)?.name ?? 'the other site';
+                const here = siteById.get(c.named.site_id)?.name ?? 'this site';
+                return (
+                  <li key={c.named.id}>
+                    <header><strong>{c.person.first_name} {c.person.last_name}</strong><span>{longDay(c.named.shift_date)}</span></header>
+                    <form action={resolveClash}>
+                      <input type="hidden" name="club" value={club.slug} />
+                      <input type="hidden" name="named_id" value={c.named.id} />
+                      <input type="hidden" name="existing_id" value={c.existing.id} />
+                      <input type="hidden" name="person_id" value={c.person.id} />
+                      <div className="rb-clash-pair">
+                        <div>
+                          <small>On the rota</small>
+                          <strong>{there}</strong>
+                          <span>{timeText(c.existing.starts_at)}–{timeText(c.existing.ends_at)} · {c.existing.label}</span>
+                          <button className="button secondary small" type="submit" name="keep" value="there">They’re here</button>
+                        </div>
+                        <div>
+                          <small>Also typed as “{c.named.provider}”</small>
+                          <strong>{here}</strong>
+                          <span>{timeText(c.named.starts_at)}–{timeText(c.named.ends_at)} · {c.named.label}</span>
+                          <button className="button secondary small" type="submit" name="keep" value="here">They’re here</button>
+                        </div>
+                      </div>
+                      <fieldset className="rb-clash-other">
+                        <legend>The session they’re not at</legend>
+                        <label><input type="radio" name="other" value="cover" defaultChecked /> Needs cover</label>
+                        <label><input type="radio" name="other" value="delete" /> Delete it</label>
+                      </fieldset>
+                    </form>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
         </Panel>
       )}
 

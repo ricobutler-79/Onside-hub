@@ -44,11 +44,18 @@ export function Pill({ tone = 'neutral', children }: { tone?: Tone; children: Re
 /** Shows the ?notice= or ?error= message set by backWith() after a form submit. */
 export function Flash({ notice, error }: { notice?: string; error?: string }) {
   if (error) {
+    // A pop-up over the page, so a refusal (e.g. "already has a shift at that time") can't be missed.
+    // Closes with OK and no script: a form with method="dialog" closes its dialog natively.
     return (
-      <div className="flash error" role="alert">
-        <CircleAlert size={18} aria-hidden="true" />
-        <span>{error}</span>
-      </div>
+      <dialog open className="flash-pop" aria-labelledby="flash-pop-text">
+        <div className="flash-pop-card" role="alert">
+          <CircleAlert size={22} aria-hidden="true" />
+          <p id="flash-pop-text">{error}</p>
+          <form method="dialog">
+            <button className="button accent small" type="submit" autoFocus>OK</button>
+          </form>
+        </div>
+      </dialog>
     );
   }
   if (notice) {
