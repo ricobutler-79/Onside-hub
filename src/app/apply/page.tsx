@@ -47,7 +47,12 @@ export default async function ApplicantHomePage({ searchParams }: PageProps<obje
   ]);
   const files = (filesResult.data ?? []) as ApplicantFile[];
   // Candidates: their open application (also for people moved from the old hub with no form here) and the referees they gave.
-  const [{ data: appRows }, { data: refRows }] = await Promise.all([supabase.rpc('my_open_applications'), supabase.rpc('my_referees')]);
+  const [{ data: appRows }, { data: refRows }, { data: myChecks }] = await Promise.all([
+    supabase.rpc('my_open_applications'),
+    supabase.rpc('my_referees'),
+    // Their own checks (row level security lets them see only their own): vetted ones aren't asked for again.
+    supabase.from('checks').select('type').eq('status', 'verified'),
+  ]);
   const openApp = ((appRows ?? []) as OpenApp[])[0] ?? null;
   const myReferees = ((refRows ?? []) as MyReferee[]).filter((r) => r.application_id === openApp?.application_id);
   // Staff: their own details to check and confirm (none for applicants and school contacts).
@@ -92,6 +97,7 @@ export default async function ApplicantHomePage({ searchParams }: PageProps<obje
     formDoneElsewhere: forms.length === 0,
     files,
     refereeCount: myReferees.length,
+    verifiedChecks: ((myChecks ?? []) as { type: string }[]).map((c) => c.type),
     hasDeclaration: null,
     canDeclare: false,
     toSign,

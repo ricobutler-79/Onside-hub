@@ -31,3 +31,8 @@ test('referees are only chased once the form is in', () => {
 test('hidden facts (null) are never asked for', () => {
   assert.deepEqual(keys({ hasDeclaration: null, toSign: null, files: [{ kind: 'cv', review_status: 'accepted' }, { kind: 'identity', review_status: 'accepted' }, { kind: 'right_to_work', review_status: 'accepted' }] }), []);
 });
+
+test('documents for checks already verified (e.g. through Zinc) are not asked for', () => {
+  assert.deepEqual(keys({ formStatus: null, formDoneElsewhere: true, refereeCount: 0, toSign: 0, verifiedChecks: ['identity', 'right_to_work', 'dbs'] }),
+    ['file_cv', 'referees']);
+});
