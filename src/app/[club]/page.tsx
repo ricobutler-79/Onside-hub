@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { Activity, ArrowRight, CalendarRange, CircleCheck, PoundSterling, BookUser, CalendarDays, ClipboardList, FileSignature, School, Settings2, UsersRound, Wallet } from 'lucide-react';
+import { AreaTiles } from '@/components/area-tiles';
 import { HubShell } from '@/components/hub-shell';
 import { groupFromSlug, themeClass, type Theme } from '@/lib/themes';
 import { canRecruit, isHr, isOwner, requireMember } from '@/lib/auth';
@@ -297,24 +298,7 @@ export default async function ClubHomePage({ params, searchParams }: PageProps<{
             </h1>
           </div>
         </section>
-        <ul className="fixtures">
-          {tiles.map((area) => (
-            <li key={area.href}>
-              <Link href={area.href} className={`fixture ${themeClass(area.theme)}`}>
-                <span className="fixture-icon"><area.icon size={18} aria-hidden="true" /></span>
-                <span>
-                  <strong>{area.title}</strong>
-                  <small>{area.text}</small>
-                </span>
-                {area.badge > 0 ? (
-                  <span className="squad-badge">{area.badge}<span className="visually-hidden"> waiting</span></span>
-                ) : (
-                  <span className="fixture-go">Open <ArrowRight size={16} aria-hidden="true" /></span>
-                )}
-              </Link>
-            </li>
-          ))}
-        </ul>
+        <AreaTiles areas={tiles} />
       </HubShell>
     );
   }
@@ -380,41 +364,8 @@ export default async function ClubHomePage({ params, searchParams }: PageProps<{
           )}
 
           <section aria-labelledby="areas-title">
-            <h2 id="areas-title" className="home-heading">Go to</h2>
-            <div className="squad">
-              {groups.map((group) => {
-                const items = areas.filter((area) => area.group === group);
-                return (
-                  <section key={group} className={`squad-col ${themeClass(items[0]?.theme ?? 'brand')}`} aria-label={group}>
-                    <h2>
-                      <span>{group}</span>
-                      {waiting(items) > 0 && <em>{waiting(items)} waiting</em>}
-                    </h2>
-                    <ul>
-                      {items.map((area) => (
-                        <li key={area.href}>
-                          <Link href={area.href} className={`squad-link ${themeClass(area.theme)}`}>
-                            <area.icon size={16} aria-hidden="true" />
-                            <span>
-                              <strong>{area.title}</strong>
-                              <small>{area.text}</small>
-                            </span>
-                            {area.badge > 0 ? (
-                              <span className="squad-badge">
-                                {area.badge}
-                                <span className="visually-hidden"> waiting</span>
-                              </span>
-                            ) : (
-                              <ArrowRight className="squad-arrow" size={16} aria-hidden="true" />
-                            )}
-                          </Link>
-                        </li>
-                      ))}
-                    </ul>
-                  </section>
-                );
-              })}
-            </div>
+            <h2 id="areas-title" className="home-heading">Go to {waiting(areas) > 0 && <small>{waiting(areas)} waiting</small>}</h2>
+            <AreaTiles areas={areas} />
           </section>
         </div>
       )}

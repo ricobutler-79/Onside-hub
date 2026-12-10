@@ -1,0 +1,31 @@
+// The hub's areas as colour tiles: one per area, in its module colour, with its description and how
+// many things are waiting. Used on the home page and on each group's own page.
+import Link from 'next/link';
+import type { ComponentType } from 'react';
+import { themeClass, type Theme } from '@/lib/themes';
+
+export type AreaTile = {
+  href: string;
+  theme: Theme;
+  icon: ComponentType<{ size?: number; 'aria-hidden'?: boolean | 'true' | 'false' }>;
+  title: string;
+  text: string;
+  badge: number;
+};
+
+export function AreaTiles({ areas }: { areas: AreaTile[] }) {
+  return (
+    <ul className="tiles">
+      {areas.map((area) => (
+        <li key={area.href}>
+          <Link href={area.href} className={`tile ${themeClass(area.theme)}`}>
+            <span className="tile-icon"><area.icon size={18} aria-hidden="true" /></span>
+            <strong>{area.title}</strong>
+            <small>{area.text}</small>
+            {area.badge > 0 && <span className="tile-badge">{area.badge}<span className="visually-hidden"> waiting</span></span>}
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}

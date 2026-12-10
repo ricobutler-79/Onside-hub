@@ -2113,18 +2113,6 @@ button[aria-busy='true'] { opacity: 0.7; cursor: progress; }
 .league-row meter::-webkit-meter-optimum-value { background: var(--accent); border-radius: 0; }
 .league-row meter::-moz-meter-bar { background: var(--accent); border-radius: 0; }
 .league-clear { display: flex; align-items: center; gap: 8px; padding: 14px 4px; border-top: 2px solid var(--charcoal); border-bottom: 1px solid var(--rule); color: var(--good); font-weight: 500; }
-.squad { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px 20px; }
-.squad-col h2 { display: flex; align-items: center; gap: 10px; margin-bottom: 4px; border-bottom: 2px solid var(--accent); }
-.squad-col h2 span { padding: 3px 16px 2px 10px; background: var(--accent); color: var(--white); font-family: var(--display); font-weight: 600; font-size: 15px; clip-path: polygon(0 0, 100% 0, calc(100% - 10px) 100%, 0 100%); }
-.squad-col h2 em { color: var(--accent-deep); font-size: 12.5px; font-style: normal; font-weight: 600; }
-.squad-col ul { margin: 0; padding: 0; list-style: none; }
-.squad-link { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; gap: 9px; padding: 6px 4px; border-bottom: 1px solid var(--rule); color: var(--ink); text-decoration: none; }
-.squad-link:hover { background: var(--white); }
-.squad-link > svg:first-child { color: var(--accent); }
-.squad-link strong { display: block; font-size: 14px; }
-.squad-link small { display: block; color: var(--muted); font-size: 12.5px; line-height: 1.35; }
-.squad-link .squad-arrow { color: var(--muted); }
-.squad-badge { min-width: 26px; padding: 2px 8px; border-radius: 999px; background: var(--accent); color: var(--white); font-family: var(--display); font-weight: 600; font-size: 13px; text-align: center; }
 /* Laptop and wider: the date sits beside the figures in one band, with the centre circle on the join. */
 @media (min-width: 1000px) {
   .board:not(.is-group) { display: grid; grid-template-columns: 290px minmax(0, 1fr); padding: 0;
@@ -2135,7 +2123,6 @@ button[aria-busy='true'] { opacity: 0.7; cursor: progress; }
   .board:not(.is-group) .board-scores li { border-top: 0; border-left: 1px solid #ffffff24; border-right: 0; margin: 0; }
   .board:not(.is-group) .board-score { align-content: center; padding: 12px 18px 13px; }
   .board:not(.is-group)::after { right: auto; left: 250px; height: 44px; width: 9px; }
-  .squad { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 @media (max-width: 560px) {
   .board { padding: 12px 14px 0; }
@@ -2593,18 +2580,32 @@ path.rc-booked, rect.rc-booked { fill: #2a9d6f; }
 }
 
 /* 12a. A group's own page (Your team, Operations, Finance): the board in the group's colour,
-        then its areas as a fixture list. ------------------------------------------------------ */
+        then its areas as tiles. ------------------------------------------------------ */
 .board.is-group { padding-bottom: 14px; border-bottom: 4px solid var(--accent); }
 .board.is-group::after { background: color-mix(in srgb, var(--accent) 72%, var(--white)); }
 .board.is-group .board-head { padding-bottom: 0; }
-.fixtures { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 0 28px; margin: 0; padding: 0; list-style: none; border-top: 2px solid var(--charcoal); }
-.fixture { display: grid; grid-template-columns: 38px minmax(0, 1fr) auto; align-items: center; gap: 12px; height: 100%; padding: 9px 6px; border-bottom: 1px solid var(--rule); color: var(--ink); text-decoration: none; }
-.fixture:hover { background: var(--white); }
-.fixture-icon { display: grid; place-items: center; width: 38px; height: 38px; background: var(--accent); color: var(--white); clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%); }
-.fixture strong { display: block; font-family: var(--display); font-weight: 600; font-size: 17px; line-height: 1.15; }
-.fixture small { display: block; color: var(--muted); font-size: 13px; line-height: 1.4; }
-.fixture-go { display: inline-flex; align-items: center; gap: 6px; color: var(--accent-deep); font-size: 14px; font-weight: 600; }
-.fixture .squad-badge { font-size: 15px; }
+
+/* Area tiles: the hub's areas as module-coloured tiles (home page and each group's page). */
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
+.tile {
+  position: relative; display: flex; flex-direction: column; gap: 2px; height: 100%; min-height: 116px; padding: 13px 16px 14px; overflow: hidden;
+  border-radius: 14px; background: linear-gradient(155deg, var(--accent), var(--accent-deep)); color: var(--white); text-decoration: none;
+  box-shadow: 0 1px 2px #16233c26, 0 6px 14px -8px var(--accent-deep);
+}
+/* The Onside slant: one soft diagonal band across the right-hand side. */
+.tile::after { content: ''; position: absolute; top: 0; right: -18px; width: 64px; height: 100%; background: #ffffff12; transform: skewX(-18deg); pointer-events: none; }
+.board.is-group + .tiles { margin-top: 14px; }
+.tile:hover { filter: brightness(1.07); }
+.tile:focus-visible { outline: var(--focus); outline-offset: 3px; }
+@media (prefers-reduced-motion: no-preference) { .tile { transition: transform 0.15s, filter 0.15s; } .tile:hover { transform: translateY(-2px); } }
+.tile-icon { display: grid; place-items: center; width: 34px; height: 34px; margin-bottom: 8px; border: 1px solid #ffffff8c; border-radius: 10px; background: #ffffff24; }
+.tile strong { font-family: var(--display); font-weight: 600; font-size: 19px; line-height: 1.15; }
+.tile small { color: #fffffff2; font-size: 13px; line-height: 1.35; }
+.tile-badge {
+  position: absolute; top: 12px; right: 14px; z-index: 1; min-width: 26px; padding: 2px 9px; border-radius: 999px;
+  background: var(--white); color: var(--accent-deep); font-family: var(--display); font-weight: 600; font-size: 14px; text-align: center;
+}
+@media (max-width: 560px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } .tile { min-height: 108px; padding: 12px 13px; } .tile strong { font-size: 17px; } .tile small { font-size: 12.5px; } }
 
 /* 12d. Profit share statement as a profit and loss account ---------------------------------- */
 .pl { padding: 22px 24px 24px; }
