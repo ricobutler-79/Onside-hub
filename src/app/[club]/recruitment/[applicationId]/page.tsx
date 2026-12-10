@@ -56,7 +56,7 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
   const { supabase, club, role, email, finance, operations } = await requireMember(slug, ADMIN_ROLES);
   const hr = isHr(role);
 
-  const [appResult, tasksResult, refsResult, blockersResult, formResult] = await Promise.all([
+  const [appResult, tasksResult, refsResult, blockersResult, formResult, { data: orgRow }, { data: trainingRows }] = await Promise.all([
     supabase
       .from('applications')
       .select('*, people ( id, first_name, last_name, email ), vacancies ( title )')
@@ -71,6 +71,10 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
       .select('id, status, data, submitted_at, review_note, updated_at')
       .eq('application_id', applicationId)
       .maybeSingle(),
+    // Training portal set-up: who gets asked, and when they were last asked about this person.
+    supabase.from('organisations').select('training_contact_name, training_contact_email').eq('id', club.id).maybeSingle(),
+    supabase.from('training_requests').select('sent_at, sent_to').eq('org_id', club.id).eq('application_id', applicationId)
+      .order('sent_at', { ascending: false }).limit(1),
   ]);
 
   const application = appResult.data as ApplicationRow | null;
@@ -83,26 +87,26 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
   const formDoneElsewhere = !applicationForm
     && tasks.some((t) => t.key === 'application_pack' && (t.status === 'done' || t.status === 'not_applicable'));
 
-  // Files the applicant sent from their portal. Row level security hides ID and right-to-work
-  // files from recruiters.
-  const { data: fileRows } = await supabase
-    .from('documents')
-    .select('id, kind, file_name, uploaded_at, review_status, review_note')
-    .eq('org_id', club.id)
-    .eq('person_id', application.people.id)
-    .eq('from_applicant', true)
-    .order('uploaded_at', { ascending: false });
-  const applicantFiles = (fileRows ?? []) as ApplicantFile[];
-
-  // Training portal set-up: who gets asked, and when they were last asked about this person.
+  // Asked for together, now we know whose application it is.
+  // Files the applicant sent from their portal: row level security hides ID and right-to-work files from recruiters.
   // Starter policies: what is uploaded, and what this person has been sent. HR only (row level security agrees).
-  const [{ data: policyRows }, { data: sentRows }] = hr
-    ? await Promise.all([
-        supabase.from('document_templates').select('id, title, kind, version, is_active')
-          .eq('org_id', club.id).eq('is_active', true),
-        supabase.from('signature_requests').select('id, title, status').eq('org_id', club.id).eq('person_id', application.people.id),
-      ])
-    : [{ data: null }, { data: null }];
+  const [{ data: fileRows }, { data: policyRows }, { data: sentRows }] = await Promise.all([
+    supabase
+      .from('documents')
+      .select('id, kind, file_name, uploaded_at, review_status, review_note')
+      .eq('org_id', club.id)
+      .eq('person_id', application.people.id)
+      .eq('from_applicant', true)
+      .order('uploaded_at', { ascending: false }),
+    hr
+      ? supabase.from('document_templates').select('id, title, kind, version, is_active')
+          .eq('org_id', club.id).eq('is_active', true)
+      : Promise.resolve({ data: null }),
+    hr
+      ? supabase.from('signature_requests').select('id, title, status').eq('org_id', club.id).eq('person_id', application.people.id)
+      : Promise.resolve({ data: null }),
+  ]);
+  const applicantFiles = (fileRows ?? []) as ApplicantFile[];
   const allTemplates = (policyRows ?? []) as { id: string; title: string; kind: string; version: number; is_active: boolean }[];
   const policyTemplates = allTemplates.filter((t) => t.kind === 'policy');
   const policySent = (sentRows ?? []) as { id: string; title: string; status: string }[];
@@ -116,11 +120,6 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
   }));
   const policiesReady = policies.filter((p) => p.state === 'ready').length;
 
-  const [{ data: orgRow }, { data: trainingRows }] = await Promise.all([
-    supabase.from('organisations').select('training_contact_name, training_contact_email').eq('id', club.id).maybeSingle(),
-    supabase.from('training_requests').select('sent_at, sent_to').eq('org_id', club.id).eq('application_id', applicationId)
-      .order('sent_at', { ascending: false }).limit(1),
-  ]);
   const trainingContact = (orgRow?.training_contact_email as string | null)
     ? { name: ((orgRow?.training_contact_name as string | null) ?? 'the training contact'), email: orgRow?.training_contact_email as string }
     : null;

@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { LinkPending } from '@/components/link-pending';
 import { Activity, ChevronDown, Crown, KeyRound, Mail, PoundSterling, Search, Send, ShieldCheck, User, UserPlus } from 'lucide-react';
 import { HubShell } from '@/components/hub-shell';
 import { Field, Flash, PageHeading, Panel, Pill, param, type PageProps } from '@/components/ui';
@@ -120,7 +121,7 @@ export default async function TeamPage({ params, searchParams }: PageProps<{ clu
 
       <nav className="tabs" aria-label="Team and access sections">
         {TABS.map((t) => (
-          <Link key={t.key} className="tab" href={t.key === 'team' ? '?' : `?tab=${t.key}`} aria-current={t.key === tab ? 'page' : undefined}>
+          <Link key={t.key} className="tab" href={t.key === 'team' ? '?' : `?tab=${t.key}`} aria-current={t.key === tab ? 'page' : undefined}><LinkPending />
             {t.label}
             {t.key === 'team' && <span className="tab-count">{members.length}</span>}
           </Link>

@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { LinkPending } from '@/components/link-pending';
 import { Check, FileText } from 'lucide-react';
 import { DocumentText } from '@/components/document-text';
 import { HubShell } from '@/components/hub-shell';
@@ -80,7 +81,7 @@ export default async function DocumentsPage({ params, searchParams }: PageProps<
 
       <nav className="tabs" aria-label="Contracts and policies sections">
         {TABS.map((t) => (
-          <Link key={t.key} className="tab" href={t.key === 'templates' ? '?' : `?tab=${t.key}`} aria-current={t.key === tab ? 'page' : undefined}>
+          <Link key={t.key} className="tab" href={t.key === 'templates' ? '?' : `?tab=${t.key}`} aria-current={t.key === tab ? 'page' : undefined}><LinkPending />
             {t.key === 'write' && editing ? 'New version' : t.label}
             {t.key === 'templates' && <span className="tab-count">{latest.length}</span>}
           </Link>

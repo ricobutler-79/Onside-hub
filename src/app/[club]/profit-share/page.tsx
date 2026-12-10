@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { LinkPending } from '@/components/link-pending';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { HubShell } from '@/components/hub-shell';
 import { SchoolContacts } from '@/components/school-contacts';
@@ -70,14 +71,14 @@ export default async function ProfitSharePage({ params, searchParams }: PageProp
             </div>
           </div>
           <nav className="tabs" aria-label="Profit share sections">
-            <Link className="tab" href={`?month=${month}`} aria-current={tab === 'partners' ? 'page' : undefined}>
+            <Link className="tab" href={`?month=${month}`} aria-current={tab === 'partners' ? 'page' : undefined}><LinkPending />
               Partner schools <span className="tab-count">{partners.length}</span>
             </Link>
-            <Link className="tab" href={`?month=${month}&tab=contacts`} aria-current={tab === 'contacts' ? 'page' : undefined}>
+            <Link className="tab" href={`?month=${month}&tab=contacts`} aria-current={tab === 'contacts' ? 'page' : undefined}><LinkPending />
               School contacts <span className="tab-count">{contacts.length}</span>
             </Link>
             {others.length > 0 && (
-              <Link className="tab" href={`?month=${month}&tab=others`} aria-current={tab === 'others' ? 'page' : undefined}>
+              <Link className="tab" href={`?month=${month}&tab=others`} aria-current={tab === 'others' ? 'page' : undefined}><LinkPending />
                 Sites without an agreement <span className="tab-count">{others.length}</span>
               </Link>
             )}

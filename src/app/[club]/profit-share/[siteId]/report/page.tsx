@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { LinkPending } from '@/components/link-pending';
 import { notFound } from 'next/navigation';
 import { HubShell } from '@/components/hub-shell';
 import { PrintButton } from '@/components/print-button';
@@ -49,7 +50,7 @@ export default async function SiteReportPage({ params, searchParams }: PageProps
       {years.length > 1 && (
         <nav className="tabs no-print" aria-label="Choose a year">
           {years.map((y) => (
-            <Link key={y} className="tab" href={`${here}?year=${y}${preview ? '&preview=1' : ''}`} aria-current={y === yearStart ? 'page' : undefined}>{yearLabel(y)}</Link>
+            <Link key={y} className="tab" href={`${here}?year=${y}${preview ? '&preview=1' : ''}`} aria-current={y === yearStart ? 'page' : undefined}><LinkPending />{yearLabel(y)}</Link>
           ))}
         </nav>
       )}
