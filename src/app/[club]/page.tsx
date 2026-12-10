@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { Activity, ArrowRight, CalendarRange, CircleCheck, PoundSterling, BookUser, CalendarDays, ClipboardList, FileSignature, School, Settings2, UsersRound, Wallet } from 'lucide-react';
-import { AreaTiles } from '@/components/area-tiles';
+import { AreaGroups, AreaTiles } from '@/components/area-tiles';
 import { HubShell } from '@/components/hub-shell';
 import { groupFromSlug, themeClass, type Theme } from '@/lib/themes';
 import { canRecruit, isHr, isOwner, requireMember } from '@/lib/auth';
@@ -369,10 +369,7 @@ export default async function ClubHomePage({ params, searchParams }: PageProps<{
             </section>
           )}
 
-          <section aria-labelledby="areas-title">
-            <h2 id="areas-title" className="home-heading">Go to {waiting(areas) > 0 && <small>{waiting(areas)} waiting</small>}</h2>
-            <AreaTiles areas={areas} />
-          </section>
+          <AreaGroups areas={areas} />
         </div>
       )}
     </HubShell>

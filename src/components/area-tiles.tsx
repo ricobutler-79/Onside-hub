@@ -5,6 +5,8 @@ import type { ComponentType } from 'react';
 import { themeClass, type Theme } from '@/lib/themes';
 
 export type AreaTile = {
+  /** The group it belongs to (the same names as the toolbar tabs). */
+  group?: string;
   href: string;
   theme: Theme;
   icon: ComponentType<{ size?: number; 'aria-hidden'?: boolean | 'true' | 'false' }>;
@@ -29,5 +31,32 @@ export function AreaTiles({ areas }: { areas: AreaTile[] }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+/**
+ * The home page's areas, one block per group (Your team, Operations, Finance, Settings) under a heading in the group's
+ * colour, so the tiles read as parts of the same hub as the toolbar above them.
+ */
+export function AreaGroups({ areas }: { areas: AreaTile[] }) {
+  const groups = [...new Set(areas.map((area) => area.group ?? ''))];
+  return (
+    <div className="tile-groups">
+      {groups.map((group) => {
+        const items = areas.filter((area) => (area.group ?? '') === group);
+        const waiting = items.reduce((sum, area) => sum + area.badge, 0);
+        return (
+          <section key={group} className={`tile-group tg-${Math.min(items.length, 6)} ${themeClass(items[0].theme)}`} aria-label={group || 'Areas'}>
+            {group && (
+              <h2 className="home-heading">
+                <span>{group}</span>
+                {waiting > 0 && <small>{waiting} waiting</small>}
+              </h2>
+            )}
+            <AreaTiles areas={items} />
+          </section>
+        );
+      })}
+    </div>
   );
 }
