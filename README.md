@@ -237,7 +237,8 @@ Clubs send DBS, right-to-work and other checks through [Zinc](https://zincwork.c
    then the latest result is fetched from Zinc and saved (the message body itself is never trusted).
    HR can also press *Refresh*.
 4. **Review (HR):** open the report in Zinc or save the PDF to documents. When DBS certificate details come
-   back, *I’ve reviewed it – record DBS check* fills in the DBS check. Zinc never verifies a check by itself.
+   back, *I’ve reviewed it – record DBS check* fills in the DBS check. When right to work comes back clear,
+   *I’ve reviewed it – record right to work* does the same for that check. Zinc never verifies a check by itself.
 
 Vault is enabled by default on Supabase (hosted and local). Ask Zinc for a sandbox account for testing.
 Code: `src/lib/zinc.ts` (client), `src/app/api/zinc/webhook/`, `src/app/[club]/people/zinc-actions.ts`,

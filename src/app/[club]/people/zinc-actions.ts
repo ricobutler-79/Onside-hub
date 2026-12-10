@@ -315,3 +315,35 @@ export async function recordDbsFromZinc(form: FormData) {
   revalidatePath(back.replace(/\?.*$/, ''));
   backWith(back, 'notice', 'DBS check recorded from Zinc. Remember the children’s barred list check if it was part of the package.');
 }
+
+/**
+ * HR has reviewed Zinc's right to work result and records the check. Offered only when Zinc returned that
+ * check clear; like the DBS button it is a deliberate HR decision, never automatic, and the database
+ * (app.guard_check) still only lets an HR manager or owner verify.
+ */
+export async function recordRightToWorkFromZinc(form: FormData) {
+  const { supabase, club, back, screening, input } = await loadScreening(form);
+  const returned = screening.checks.filter((c) => c.type === 'right-to-work-check');
+  if (screening.status === 'cancelled' || returned.length !== 1 || returned[0]!.status !== 'clear') {
+    backWith(back, 'error', 'Zinc hasn’t returned a clear right to work check for this request. Review the report and record the check yourself.');
+  }
+
+  // The day HR reviewed and recorded it (UK date).
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London' }).format(new Date());
+  const { data, error } = await supabase
+    .from('checks')
+    .update({
+      status: 'verified',
+      checked_on: today,
+      method: 'Right to work returned clear through Zinc and reviewed by HR',
+    })
+    .eq('person_id', input.person_id)
+    .eq('org_id', club.id)
+    .eq('type', 'right_to_work')
+    .neq('status', 'verified')
+    .select('id');
+  if (error) backWith(back, 'error', friendlyError(error));
+  if (!data?.length) backWith(back, 'error', 'The right to work check is already recorded as verified.');
+  revalidatePath(back.replace(/\?.*$/, ''));
+  backWith(back, 'notice', 'Right to work check recorded from Zinc.');
+}
