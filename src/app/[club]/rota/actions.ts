@@ -6,7 +6,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
-import { requireOperations } from '@/lib/auth';
+import { HR_ROLES, requireOperations } from '@/lib/auth';
 import { backWith, fields, friendlyError, parseForm, pathFrom } from '@/lib/actions';
 import { sendStaffChangeNotice } from '@/lib/staff-change-notice';
 
@@ -34,6 +34,7 @@ const rotaPath = (form: FormData) => pathFrom(form, (club) => {
 /** After a swap, the rota asks whether to email the school: the address carries which shift. */
 const askToNotify = (back: string, shiftId: string) => `${back}${back.includes('?') ? '&' : '?'}notify=${shiftId}`;
 const sessionsPath = (form: FormData) => pathFrom(form, (club) => `/${club}/rota/sessions`);
+const schoolsPath = (form: FormData) => pathFrom(form, (club) => `/${club}/rota/schools`);
 
 // -------------------------------------------------------------- sessions --
 
@@ -241,6 +242,30 @@ export async function notifySchool(form: FormData) {
  * Match a name on the rota that isn't a staff record to a member of staff. The database puts
  * them on every shift with that name, leaving any that would double-book them as they are.
  */
+/** Rota schools: who at a site is emailed when the member of staff changes. HR and the owner only. */
+export async function saveStaffContact(form: FormData) {
+  const back = schoolsPath(form);
+  const input = parseForm(
+    z.object({
+      club: fields.slug,
+      site_id: fields.uuid,
+      staff_contact_name: z.string().max(120).optional(),
+      staff_contact_email: fields.email.optional(),
+    }),
+    form,
+  );
+  if (typeof input === 'string') backWith(back, 'error', input);
+  const { supabase, club, role } = await requireOperations(input.club);
+  // The database refuses anyone else too (app.guard_site_contact).
+  if (!HR_ROLES.includes(role)) backWith(back, 'error', 'Only HR or the owner can set who is emailed about staff changes.');
+  const { error } = await supabase.from('sites')
+    .update({ staff_contact_name: input.staff_contact_name ?? null, staff_contact_email: input.staff_contact_email?.toLowerCase() ?? null })
+    .eq('id', input.site_id).eq('org_id', club.id);
+  if (error) backWith(back, 'error', friendlyError(error));
+  revalidatePath(back);
+  backWith(back, 'notice', input.staff_contact_email ? 'School staff change email saved.' : 'School staff change email removed.');
+}
+
 export async function linkName(form: FormData) {
   const back = pathFrom(form, (club) => `/${club}/rota?tab=link`);
   const input = parseForm(z.object({ club: fields.slug, name: z.string().min(1).max(80), person_id: fields.uuid }), form);

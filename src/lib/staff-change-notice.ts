@@ -9,7 +9,7 @@ import { timeText } from '@/lib/rota';
  * Rota: tell the school when the member of staff on a session changes.
  *
  * After a swap the rota asks "Do you want to email the school?". Saying yes sends the site's own
- * contact (set by HR on the Sites page) the new person's name, DBS certificate number, DBS issue
+ * contact (set by HR under Rota, Schools) the new person's name, DBS certificate number, DBS issue
  * date and that the check is verified, in an Onside-branded email.
  *
  * The signed-in person's own session asks staff_change_notice(), which checks they manage the rota

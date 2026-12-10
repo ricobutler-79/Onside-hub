@@ -95,7 +95,8 @@ Read README.md (structure, conventions) and SECURITY.md (model, rules) before ch
   `src/lib/staff-invite.ts`: team members are sent to the hub's own sign-in, never a link. Keep the portal page phone-first
   (16px fields, no sticky bar over the form).
 - Rota "email the school": after a swap the rota asks, and only a yes sends (`notifySchool`, `src/lib/staff-change-notice.ts`).
-  The site's contact (`sites.staff_contact_*`) is set by HR or the owner only (`app.guard_site_contact()`). Rota managers never
+  The site's contact (`sites.staff_contact_*`) is set on the rota's Schools page (`rota/schools`, not Sites, so it isn't mixed up with
+  profit share's school contacts) by HR or the owner only (`app.guard_site_contact()`). Rota managers never
   read a DBS number: `staff_change_notice()` says only whether it is ready, the number comes from `staff_change_notice_details()`
   (server role only) straight into the email, and `record_staff_change_notice()` is the only writer of `staff_change_notices`.
   Never send unless the DBS check is verified with a number and date, and never show or log the number.

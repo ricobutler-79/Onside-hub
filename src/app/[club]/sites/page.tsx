@@ -8,7 +8,7 @@ import { saveSite } from './actions';
 
 export const metadata = { title: 'Sites' };
 
-function SiteFields({ site, canSetContact }: { site?: Site; canSetContact: boolean }) {
+function SiteFields({ site }: { site?: Site }) {
   return (
     <>
       <div className="form-row">
@@ -26,16 +26,6 @@ function SiteFields({ site, canSetContact }: { site?: Site; canSetContact: boole
       <Field label="If not, why?" hint="e.g. booking limits are lowered to stop sales, so they aren’t real capacities">
         <input name="alerts_note" defaultValue={site?.alerts_note ?? ''} maxLength={300} />
       </Field>
-      {canSetContact && (
-        <div className="form-row">
-          <Field label="School contact for staff changes" hint="Who is emailed when the member of staff changes on the rota">
-            <input name="staff_contact_name" defaultValue={site?.staff_contact_name ?? ''} maxLength={120} placeholder="e.g. School office" />
-          </Field>
-          <Field label="Their email">
-            <input name="staff_contact_email" type="email" defaultValue={site?.staff_contact_email ?? ''} maxLength={254} />
-          </Field>
-        </div>
-      )}
     </>
   );
 }
@@ -45,7 +35,6 @@ export default async function SitesPage({ params, searchParams }: PageProps<{ cl
   const query = await searchParams;
   const { supabase, club, role, email, finance, operations } = await requireMember(slug);
   const canEdit = finance || operations;
-  const canSetContact = role === 'owner' || role === 'hr_manager';
 
   const { data } = await supabase.from('sites').select('*').eq('org_id', club.id).order('name');
   const sites = (data ?? []) as Site[];
@@ -100,7 +89,6 @@ export default async function SitesPage({ params, searchParams }: PageProps<{ cl
                       <small>
                         {siteKindLabels[s.kind]}
                         {!s.capacity_alerts && ` · no full-session alerts${s.alerts_note ? ` (${s.alerts_note})` : ''}`}
-                        {s.staff_contact_email ? ` · staff changes to ${s.staff_contact_email}` : ' · no email for staff changes'}
                       </small>
                       {canEdit && (
                         <details className="inline-edit">
@@ -108,7 +96,7 @@ export default async function SitesPage({ params, searchParams }: PageProps<{ cl
                           <form className="form" action={saveSite}>
                             {hidden}
                             <input type="hidden" name="site_id" value={s.id} />
-                            <SiteFields site={s} canSetContact={canSetContact} />
+                            <SiteFields site={s} />
                             <label className="checkbox"><input type="checkbox" name="active" defaultChecked={s.is_active} /><span>Active</span></label>
                             <button className="button accent small" type="submit">Save</button>
                           </form>
@@ -125,7 +113,7 @@ export default async function SitesPage({ params, searchParams }: PageProps<{ cl
           <Panel title="Add a site">
             <form className="form panel-body" action={saveSite}>
               {hidden}
-              <SiteFields canSetContact={canSetContact} />
+              <SiteFields />
               <button className="button accent small" type="submit">Add site</button>
             </form>
           </Panel>
