@@ -1,20 +1,51 @@
 import Link from 'next/link';
-import { ArrowLeft, CalendarDays, ChevronRight, IdCard, KeyRound, School, ShieldCheck, Sun, UserRound } from 'lucide-react';
+import { ArrowLeft, BadgeCheck, CalendarDays, ChevronRight, IdCard, KeyRound, LockKeyhole, School, ShieldCheck, Sun, UserPlus, UserRound } from 'lucide-react';
 import { Field, Flash, param, type PageProps } from '@/components/ui';
 import { safeNext } from '@/lib/safe-next';
 import { requestCode, signIn } from './actions';
 
 export const metadata = { title: 'Welcome' };
 
-const inside = [
-  { icon: CalendarDays, title: 'Rota', text: 'Your shifts day by day, and what’s coming up.' },
-  { icon: IdCard, title: 'OnsideID', text: 'Your staff ID, ready to show at the school office.' },
-  { icon: Sun, title: 'Annual leave', text: 'Your holiday, time off and holiday pay.' },
-];
+/**
+ * The brand panel says who the page is for, so it changes with the door:
+ *  - no door yet: the whole hub, one line per audience, colour-keyed to the three doors;
+ *  - staff door: the employee portal;
+ *  - HR door: recruitment and compliance.
+ * Schools have their own page (/schools) with their own panel.
+ */
+const panels = {
+  chooser: {
+    kicker: 'The Onside Hub',
+    tagline: 'One place for our coaches, our office team and our partner schools.',
+    items: [
+      { icon: UserRound, theme: 't-rota', title: 'Coaches and club staff', text: 'Your rota, your OnsideID and your annual leave.' },
+      { icon: ShieldCheck, theme: 't-people', title: 'HR and recruitment', text: 'New starters, staff checks and compliance.' },
+      { icon: School, theme: 't-finance', title: 'Partner schools', text: 'Your monthly profit share statements.' },
+    ],
+  },
+  staff: {
+    kicker: 'Your employee portal',
+    tagline: 'Your rota, your OnsideID and your annual leave, all in one place.',
+    items: [
+      { icon: CalendarDays, theme: 't-rota', title: 'Rota', text: 'Your shifts day by day, and what’s coming up.' },
+      { icon: IdCard, theme: 't-rota', title: 'OnsideID', text: 'Your staff ID, ready to show at the school office.' },
+      { icon: Sun, theme: 't-rota', title: 'Annual leave', text: 'Your holiday, time off and holiday pay.' },
+    ],
+  },
+  hr: {
+    kicker: 'HR and recruitment',
+    tagline: 'Safer recruitment and staff compliance for every club.',
+    items: [
+      { icon: UserPlus, theme: 't-people', title: 'Recruitment', text: 'Applications, checks and contracts for new starters.' },
+      { icon: BadgeCheck, theme: 't-people', title: 'Staff passports', text: 'Every check and qualification at a glance.' },
+      { icon: LockKeyhole, theme: 't-people', title: 'Private records', text: 'Sensitive documents ask for your authenticator code.' },
+    ],
+  },
+};
 
 /**
  * The front door. It asks one question, "Who’s signing in?", and gives each answer its own way in:
- *  - On-site staff: an emailed one-time code or button, no password (?as=staff).
+ *  - Onside staff: an emailed one-time code or button, no password (?as=staff).
  *  - HR (owner, HR and recruiters): password, then the authenticator app (?as=hr).
  *  - School: the partner schools page, which emails a one-time link (/schools).
  * The choice only decides which form is shown. What anyone can see is decided after sign-in,
@@ -28,18 +59,19 @@ export default async function SignInPage({ searchParams }: PageProps<object>) {
   const door = asParam === 'staff' ? 'staff' : asParam === 'hr' || param(query.with) === 'password' ? 'hr' : null;
   const onward = next === '/' ? '' : `&next=${encodeURIComponent(next)}`;
   const chooser = next === '/' ? '/sign-in' : `/sign-in?next=${encodeURIComponent(next)}`;
+  const panel = panels[door ?? 'chooser'];
 
   return (
-    <div className="welcome is-team">
+    <div className={door === null ? 'welcome is-team is-chooser' : 'welcome is-team'}>
       <section className="welcome-brand">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/brand/onside-coaching-reverse.png" alt="Onside Coaching" width={2048} height={884} />
         <h1>Welcome to Onside<span className="stop">.</span></h1>
-        <p className="welcome-kicker">Your employee portal</p>
-        <p className="welcome-tagline">Your rota, your OnsideID and your annual leave, all in one place.</p>
+        <p className="welcome-kicker">{panel.kicker}</p>
+        <p className="welcome-tagline">{panel.tagline}</p>
         <ul className="welcome-steps">
-          {inside.map((item) => (
-            <li key={item.title}>
+          {panel.items.map((item) => (
+            <li key={item.title} className={item.theme}>
               <span className="welcome-icon"><item.icon size={20} aria-hidden="true" /></span>
               <span>
                 <strong>{item.title}</strong>
@@ -60,8 +92,8 @@ export default async function SignInPage({ searchParams }: PageProps<object>) {
                 <Link className="welcome-door t-rota" href={`/sign-in?as=staff${onward}`}>
                   <span className="welcome-door-icon"><UserRound size={20} aria-hidden="true" /></span>
                   <span>
-                    <strong>On-site staff</strong>
-                    <small>Coaches and club staff. Your rota, OnsideID and leave.</small>
+                    <strong>Onside staff</strong>
+                    <small>Coaches and club staff. We email you a sign-in code.</small>
                   </span>
                   <ChevronRight size={18} aria-hidden="true" />
                 </Link>
@@ -77,7 +109,7 @@ export default async function SignInPage({ searchParams }: PageProps<object>) {
                   <span className="welcome-door-icon"><School size={20} aria-hidden="true" /></span>
                   <span>
                     <strong>School</strong>
-                    <small>Partner schools. Your profit share statements.</small>
+                    <small>Partner schools. We email you a secure link.</small>
                   </span>
                   <ChevronRight size={18} aria-hidden="true" />
                 </Link>
@@ -110,7 +142,7 @@ export default async function SignInPage({ searchParams }: PageProps<object>) {
           )}
           {door === 'staff' && (
             <>
-              <Link className="welcome-back" href={chooser}><ArrowLeft size={14} aria-hidden="true" /> Not on-site staff? Choose again</Link>
+              <Link className="welcome-back" href={chooser}><ArrowLeft size={14} aria-hidden="true" /> Not Onside staff? Choose again</Link>
               <h2>Staff sign-in</h2>
               <p>Enter your email and we’ll send you a code or a sign-in button. There’s no password to remember.</p>
               <Flash notice={param(query.notice)} error={param(query.error)} />
