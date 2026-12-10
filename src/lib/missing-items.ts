@@ -29,10 +29,10 @@ export type MissingInput = {
 
 export const REFEREES_NEEDED = 2;
 
+// Only the CV is asked for. ID and right to work are never uploaded to us: every candidate does them
+// through Zinc, which handles the documents more securely than an upload to the hub.
 const FILES: { kind: string; name: string; check?: string }[] = [
   { kind: 'cv', name: 'CV' },
-  { kind: 'identity', name: 'photo ID (passport or driving licence)', check: 'identity' },
-  { kind: 'right_to_work', name: 'right to work evidence', check: 'right_to_work' },
 ];
 
 export function missingItems(input: MissingInput): MissingItem[] {

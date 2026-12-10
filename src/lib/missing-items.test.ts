@@ -5,15 +5,15 @@ import { missingItems, type MissingInput } from './missing-items.ts';
 const base: MissingInput = { formStatus: 'accepted', formDoneElsewhere: false, files: [], refereeCount: 2, hasDeclaration: true, canDeclare: true, toSign: 0 };
 const keys = (i: Partial<MissingInput>) => missingItems({ ...base, ...i }).map((x) => x.key);
 
-test('asks for each essential file not sent, and a clearer copy of a returned one', () => {
-  assert.deepEqual(keys({ files: [{ kind: 'cv', review_status: 'accepted' }, { kind: 'identity', review_status: 'returned' }] }),
-    ['file_identity', 'file_right_to_work']);
-  assert.match(missingItems({ ...base, files: [{ kind: 'identity', review_status: 'returned' }] }).find((x) => x.key === 'file_identity')?.text ?? '', /clearer/);
+test('asks for the CV if not sent, and a clearer copy if sent back; never ID or right to work', () => {
+  assert.deepEqual(keys({ files: [] }), ['file_cv']);
+  assert.match(missingItems({ ...base, files: [{ kind: 'cv', review_status: 'returned' }] }).find((x) => x.key === 'file_cv')?.text ?? '', /clearer/);
+  assert.deepEqual(keys({ files: [{ kind: 'cv', review_status: 'accepted' }] }), []);
 });
 
 test('old-hub candidates (no form here) can still be asked for files, referees and signing, not the declaration', () => {
   assert.deepEqual(keys({ formStatus: null, formDoneElsewhere: true, hasDeclaration: false, refereeCount: 0, toSign: 2 }),
-    ['file_cv', 'file_identity', 'file_right_to_work', 'referees', 'sign']);
+    ['file_cv', 'referees', 'sign']);
   assert.deepEqual(keys({ formStatus: null, formDoneElsewhere: false, refereeCount: 0, toSign: 0 }), []);
 });
 

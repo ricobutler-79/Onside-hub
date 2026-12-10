@@ -120,7 +120,7 @@ export default async function ApplicationFormPage({ params, searchParams }: Page
             <h2>{form.status === 'accepted' ? 'Your application has been accepted' : 'Thanks, we’ve got your application'}</h2>
             <p>{form.status === 'accepted'
               ? 'We’ll be in touch about the next step. Check your portal for anything to send or sign.'
-              : 'While we read it, check your CV, photo ID and right to work are sent. A clear phone photo is fine.'}</p>
+              : 'While we read it, check your CV is sent. Your ID and right to work are checked securely through Zinc later.'}</p>
           </div>
           <Link className="button danger" href="/apply#files">{form.status === 'accepted' ? 'Go to your portal' : 'Your documents'}</Link>
         </section>

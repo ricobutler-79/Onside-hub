@@ -16,9 +16,9 @@ test('the next move follows the journey in order', () => {
   assert.equal(nextMove(row({ invited_at: '2026-12-01', opened_at: '2026-12-02', form_status: 'draft' }))?.text, 'Finish the application form');
   assert.equal(nextMove(row({ invited_at: '2026-12-01', form_status: 'submitted' }))?.who, 'us');
   const accepted = { invited_at: '2026-12-01', form_status: 'accepted' as const };
-  assert.equal(nextMove(row(accepted))?.text, 'Send their CV, ID and right to work');
+  assert.equal(nextMove(row(accepted))?.text, 'Send their CV');
   assert.equal(nextMove(row({ ...accepted, files_waiting: 2, kinds_sent: ['cv', 'identity'] }))?.text, 'Check 2 files they sent');
-  assert.equal(nextMove(row({ ...accepted, files_returned: 1, kinds_sent: ['cv', 'identity'] }))?.text, 'Send a clearer copy of a file');
+  assert.equal(nextMove(row({ ...accepted, files_returned: 1, kinds_sent: [] }))?.text, 'Send a clearer copy of a file');
   const files = { ...accepted, kinds_sent: ['cv', 'identity', 'right_to_work'], files_accepted: 3 };
   assert.equal(nextMove(row({ ...files, to_sign: 1 }))?.text, 'Sign 1 document');
   assert.equal(nextMove(row(files))?.who, 'us');
@@ -31,7 +31,8 @@ test('steps light up as milestones are reached; qualifications are optional', ()
     journeySteps(row({ invited_at: 'x', opened_at: 'x', form_status: 'accepted', kinds_sent: ['cv', 'identity', 'right_to_work'], signed: 1, cleared_at: 'x' })),
     [true, true, true, true, true, true],
   );
-  assert.equal(journeySteps(row({ kinds_sent: ['cv', 'qualification'] }))[3], false);
+  assert.equal(journeySteps(row({ kinds_sent: ['qualification'] }))[3], false);
+  assert.equal(journeySteps(row({ kinds_sent: ['cv'] }))[3], true, 'ID and right to work go through Zinc, not uploads');
   assert.equal(journeySteps(row({ signed: 1, to_sign: 1 }))[4], false);
 });
 

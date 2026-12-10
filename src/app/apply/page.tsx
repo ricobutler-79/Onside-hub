@@ -85,8 +85,8 @@ export default async function ApplicantHomePage({ searchParams }: PageProps<obje
     const sent = files.filter((f) => f.kind === slot.kind);
     return { ...slot, sent, state: slotState(sent) };
   });
-  // With a Zinc check sent, Zinc collects ID and right to work itself: those boxes go (unless already sent).
-  const slots = allSlots.filter((slot) => !(openApp?.zinc_check && (slot.kind === 'identity' || slot.kind === 'right_to_work') && slot.sent.length === 0));
+  // ID and right to work are done through Zinc, never uploaded here: those boxes only show for files already sent.
+  const slots = allSlots.filter((slot) => !((slot.kind === 'identity' || slot.kind === 'right_to_work') && slot.sent.length === 0));
   const essential = slots.filter((slot) => slot.kind !== 'qualification');
   const filesDone = essential.every((slot) => slot.state === 'waiting' || slot.state === 'accepted');
   const filesBack = slots.filter((slot) => slot.state === 'returned').length;
@@ -122,7 +122,7 @@ export default async function ApplicantHomePage({ searchParams }: PageProps<obje
       : filesBack > 0
         ? { title: 'We need another copy', text: 'One of the files you sent wasn’t clear enough. See the note below and send it again.', href: '#files', label: 'See what’s needed' }
         : isCandidate && !filesDone
-          ? { title: 'Send us your documents', text: openApp?.zinc_check ? 'Your CV. Zinc will ask you for your ID and right to work separately.' : 'Your CV, photo ID and right to work. A clear phone photo is fine.', href: '#files', label: 'Add documents' }
+          ? { title: 'Send us your CV', text: 'Your CV. We’ll check your ID and right to work securely through Zinc later, so please don’t send them here.', href: '#files', label: 'Add your CV' }
           : showReferees && myReferees.length < refsNeeded
             ? { title: 'Add your referees', text: `We need ${refsNeeded} people who can tell us about you, ideally a recent employer, teacher or manager.`, href: '#referees', label: 'Add referees' }
           : isCandidate
