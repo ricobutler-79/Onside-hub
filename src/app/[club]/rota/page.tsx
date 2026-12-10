@@ -8,6 +8,7 @@ import { RotaFilters } from '@/components/rota-filters';
 import { Field, Flash, Panel, Pill, param, type PageProps } from '@/components/ui';
 import { requireOperations } from '@/lib/auth';
 import { formatDate } from '@/lib/labels';
+import { matchRotaName } from '@/lib/rota-names';
 import { addWeeks, isMonday, mondayOf } from '@/lib/pulse/weeks';
 import { BANDS, bandLabel, durationText, minutesBetween, sessionBand, sessionDetail, shiftStream, timeText, type Band } from '@/lib/rota';
 import type { Shift, Site } from '@/lib/types';
@@ -71,6 +72,9 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
   const allShifts = (shiftsResult.data ?? []) as Shift[];
   const sites = (sitesResult.data ?? []) as Pick<Site, 'id' | 'name' | 'kind'>[];
   const people = (peopleResult.data ?? []) as Person[];
+  // Each unmatched rota name against the staff list: who it looks like, or that nobody has that name yet.
+  const unlinkedMatches = unlinked.map((u) => ({ u, match: matchRotaName(u.name, people) }));
+  const noProfile = unlinkedMatches.filter((m) => m.match.kind === 'none').length;
   const coverAll = (coverResult.data ?? []) as Cover[];
   const cover = coverAll.filter((c) => c.shift_date >= today && c.shift_date < fortnight);
   const siteById = new Map(sites.map((s) => [s.id, s]));
@@ -595,30 +599,43 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
           {unlinked.length === 0 ? (
             <p className="empty">Every name on the rota is linked to a member of staff.</p>
           ) : (
-            <ul className="rb-link">
-              {unlinked.map((u) => (
-                <li key={u.name}>
-                  <div>
-                    <strong>{u.name}</strong>
-                    <small>
-                      {u.shifts} shift{u.shifts === 1 ? '' : 's'}{u.upcoming !== u.shifts ? ` (${u.upcoming} still to come)` : ''} · {u.sites} ·{' '}
-                      {u.first_day === u.last_day ? formatDate(u.first_day) : `${formatDate(u.first_day)} to ${formatDate(u.last_day)}`}
-                    </small>
-                    <Link href={href({ tab: undefined, view: 'week', week: mondayOf(new Date(`${u.upcoming ? today : u.last_day}T12:00:00Z`)), day: undefined, q: u.name, kind: undefined, site: undefined, band: undefined })}>See on the rota</Link>
-                  </div>
-                  <form action={linkName}>
-                    <input type="hidden" name="club" value={club.slug} />
-                    <input type="hidden" name="name" value={u.name} />
-                    <select name="person_id" defaultValue="" required aria-label={`Who is ${u.name}?`}>
-                      <option value="" disabled>Who is this?</option>
-                      {people.map((p) => <option key={p.id} value={p.id}>{p.first_name} {p.last_name}</option>)}
-                    </select>
-                    <button className="button accent small" type="submit">Link</button>
-                    <button className="button secondary small" type="submit" formAction={confirmProvider} formNoValidate>Outside provider</button>
-                  </form>
-                </li>
-              ))}
-            </ul>
+            <>
+              {noProfile > 0 && (
+                <p className="small panel-body">
+                  <b>{noProfile}</b> of these {noProfile === 1 ? 'name matches' : 'names match'} nobody on the staff list: add {noProfile === 1 ? 'the person' : 'them'} in People first,
+                  or mark {noProfile === 1 ? 'it' : 'them'} as an outside provider.
+                </p>
+              )}
+              <ul className="rb-link">
+                {unlinkedMatches.map(({ u, match }) => (
+                  <li key={u.name}>
+                    <div>
+                      <strong>{u.name}</strong>
+                      <small>
+                        {u.shifts} shift{u.shifts === 1 ? '' : 's'}{u.upcoming !== u.shifts ? ` (${u.upcoming} still to come)` : ''} · {u.sites} ·{' '}
+                        {u.first_day === u.last_day ? formatDate(u.first_day) : `${formatDate(u.first_day)} to ${formatDate(u.last_day)}`}
+                      </small>
+                      {match.kind === 'none' && <Pill tone="warn">No staff profile</Pill>}
+                      {match.kind === 'several' && <Pill tone="info">Could be {match.people.map((p) => `${p.first_name} ${p.last_name}`).join(' or ')}</Pill>}
+                      {(match.kind === 'exact' || match.kind === 'surname' || match.kind === 'first') && (
+                        <Pill tone="good">Looks like {match.person.first_name} {match.person.last_name}</Pill>
+                      )}
+                      <Link href={href({ tab: undefined, view: 'week', week: mondayOf(new Date(`${u.upcoming ? today : u.last_day}T12:00:00Z`)), day: undefined, q: u.name, kind: undefined, site: undefined, band: undefined })}>See on the rota</Link>
+                    </div>
+                    <form action={linkName}>
+                      <input type="hidden" name="club" value={club.slug} />
+                      <input type="hidden" name="name" value={u.name} />
+                      <select name="person_id" defaultValue={'person' in match ? match.person.id : ''} required aria-label={`Who is ${u.name}?`}>
+                        <option value="" disabled>Who is this?</option>
+                        {people.map((p) => <option key={p.id} value={p.id}>{p.first_name} {p.last_name}</option>)}
+                      </select>
+                      <button className="button accent small" type="submit">Link</button>
+                      <button className="button secondary small" type="submit" formAction={confirmProvider} formNoValidate>Outside provider</button>
+                    </form>
+                  </li>
+                ))}
+              </ul>
+            </>
           )}
           <p className="small muted panel-body">
             Only active staff are listed: add the person in People first if they’re missing. If linking would put someone on two shifts at once,
