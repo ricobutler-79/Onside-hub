@@ -11,6 +11,10 @@
     {
       "path": "/api/cron/zinc-sync",
       "schedule": "45 7 * * 1-5"
+    },
+    {
+      "path": "/api/cron/files-backup",
+      "schedule": "15 2 * * 0"
     }
   ]
 }
