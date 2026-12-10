@@ -16,7 +16,7 @@ import { removeMyReferee, saveMyReferee, uploadApplicantFile } from './actions';
 
 export const metadata = { title: 'Your applications' };
 
-type OpenApp = { application_id: string; club_name: string; references_needed: number };
+type OpenApp = { application_id: string; club_name: string; references_needed: number; zinc_check: boolean };
 type MyReferee = { id: string; application_id: string; referee_name: string; referee_email: string; referee_org: string | null; relationship: string | null; can_change: boolean };
 type Row = { id: string; role_title: string; club_name: string; status: FormStatus; updated_at: string };
 
@@ -81,10 +81,12 @@ export default async function ApplicantHomePage({ searchParams }: PageProps<obje
   const openForm = forms.find((f) => f.status === 'draft' || f.status === 'changes_requested');
   const firstToSign = documents.find((d) => d.status === 'awaiting_employee');
   // Files to send: one slot each for CV, photo ID, right to work and qualifications.
-  const slots = applicantFileSlots.map((slot) => {
+  const allSlots = applicantFileSlots.map((slot) => {
     const sent = files.filter((f) => f.kind === slot.kind);
     return { ...slot, sent, state: slotState(sent) };
   });
+  // With a Zinc check sent, Zinc collects ID and right to work itself: those boxes go (unless already sent).
+  const slots = allSlots.filter((slot) => !(openApp?.zinc_check && (slot.kind === 'identity' || slot.kind === 'right_to_work') && slot.sent.length === 0));
   const essential = slots.filter((slot) => slot.kind !== 'qualification');
   const filesDone = essential.every((slot) => slot.state === 'waiting' || slot.state === 'accepted');
   const filesBack = slots.filter((slot) => slot.state === 'returned').length;
@@ -98,6 +100,7 @@ export default async function ApplicantHomePage({ searchParams }: PageProps<obje
     files,
     refereeCount: myReferees.length,
     verifiedChecks: ((myChecks ?? []) as { type: string }[]).map((c) => c.type),
+    zincCheck: Boolean(openApp?.zinc_check),
     hasDeclaration: null,
     canDeclare: false,
     toSign,
@@ -119,7 +122,7 @@ export default async function ApplicantHomePage({ searchParams }: PageProps<obje
       : filesBack > 0
         ? { title: 'We need another copy', text: 'One of the files you sent wasn’t clear enough. See the note below and send it again.', href: '#files', label: 'See what’s needed' }
         : isCandidate && !filesDone
-          ? { title: 'Send us your documents', text: 'Your CV, photo ID and right to work. A clear phone photo is fine.', href: '#files', label: 'Add documents' }
+          ? { title: 'Send us your documents', text: openApp?.zinc_check ? 'Your CV. Zinc will ask you for your ID and right to work separately.' : 'Your CV, photo ID and right to work. A clear phone photo is fine.', href: '#files', label: 'Add documents' }
           : showReferees && myReferees.length < refsNeeded
             ? { title: 'Add your referees', text: `We need ${refsNeeded} people who can tell us about you, ideally a recent employer, teacher or manager.`, href: '#referees', label: 'Add referees' }
           : isCandidate

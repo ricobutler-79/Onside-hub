@@ -21,6 +21,8 @@ export type MissingInput = {
   canDeclare: boolean;
   /** Checks already verified (e.g. through Zinc): the matching documents aren't asked for again. */
   verifiedChecks?: string[];
+  /** A Zinc background check has been sent: Zinc collects ID and right to work, so we don't ask for them. */
+  zincCheck?: boolean;
   /** Documents waiting for their signature; null when the viewer can't see them. */
   toSign: number | null;
 };
@@ -46,6 +48,8 @@ export function missingItems(input: MissingInput): MissingItem[] {
     for (const f of FILES) {
       // Already vetted (for example through Zinc): no need to ask for the document.
       if (f.check && input.verifiedChecks?.includes(f.check)) continue;
+      // Zinc collects ID and right to work from the candidate itself.
+      if (f.check && input.zincCheck) continue;
       const state = slotState(input.files.filter((x) => x.kind === f.kind) as ApplicantFile[]);
       if (state === 'empty') items.push({ key: `file_${f.kind}`, text: `Upload your ${f.name}` });
       if (state === 'returned') items.push({ key: `file_${f.kind}`, text: `Upload a clearer copy of your ${f.name}` });

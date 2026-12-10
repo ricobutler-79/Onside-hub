@@ -36,3 +36,7 @@ test('documents for checks already verified (e.g. through Zinc) are not asked fo
   assert.deepEqual(keys({ formStatus: null, formDoneElsewhere: true, refereeCount: 0, toSign: 0, verifiedChecks: ['identity', 'right_to_work', 'dbs'] }),
     ['file_cv', 'referees']);
 });
+
+test('with a Zinc check sent, ID and right to work are left to Zinc', () => {
+  assert.deepEqual(keys({ refereeCount: 2, zincCheck: true }), ['file_cv']);
+});
