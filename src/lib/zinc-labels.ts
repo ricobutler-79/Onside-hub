@@ -74,3 +74,37 @@ export function zincCheckTone(status: string): Tone {
   if (['clear', 'all-clear', 'completed', 'reviewed'].includes(status)) return 'good';
   return 'info';
 }
+
+// Renewals. The package is "every 3 years", so a finished check can be renewed once it is within six months of that.
+export const RENEWAL_MONTHS = 36;
+export const RENEWAL_NOTICE_MONTHS = 6;
+
+type RenewalRow = Pick<ScreeningRow, 'status' | 'dbs_issued_on' | 'requested_at'>;
+
+function addMonths(date: Date, months: number): Date {
+  const result = new Date(date.getTime());
+  result.setUTCMonth(result.getUTCMonth() + months);
+  return result;
+}
+
+/** The newest check that wasn't cancelled (rows can come in any order). */
+export function latestLiveScreening<T extends RenewalRow>(rows: T[]): T | null {
+  const live = rows.filter((r) => r.status !== 'cancelled');
+  live.sort((a, b) => b.requested_at.localeCompare(a.requested_at));
+  return live[0] ?? null;
+}
+
+/** The day this check reaches its renewal point (the DBS issue date if Zinc gave one, else when it was sent). */
+export function renewalDueOn(row: RenewalRow): Date {
+  return addMonths(new Date(row.dbs_issued_on ?? row.requested_at), RENEWAL_MONTHS - RENEWAL_NOTICE_MONTHS);
+}
+
+/** Why a new Zinc check can't be sent for this person, or null if it can. */
+export function sendBlockedReason(rows: RenewalRow[], renewal: boolean, now: Date = new Date()): string | null {
+  const latest = latestLiveScreening(rows);
+  if (!latest) return renewal ? 'There is no earlier check to renew. Send a first check instead.' : null;
+  if (!renewal) return 'This person already has a Zinc background check, so another wasn’t sent.';
+  if (isOpenScreening(latest)) return 'A background check is still in progress, so a renewal wasn’t sent.';
+  if (renewalDueOn(latest) > now) return 'The last check isn’t due for renewal yet, so a renewal wasn’t sent.';
+  return null;
+}
