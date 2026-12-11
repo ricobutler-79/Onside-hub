@@ -78,88 +78,91 @@ export default async function StaffObservationPage({ params, searchParams }: Pag
             {hidden}
             <Panel title="Session">
               <div className="so-body">
-                <div className="so-grid">
+                <div className="sc-session-grid">
                   <Field label="Date"><input id="obs-date" type="date" name="observed_on" defaultValue={o.observed_on ?? o.planned_for ?? ''} /></Field>
                   <Field label="School or setting"><input id="obs-setting" name="setting" maxLength={120} defaultValue={o.setting ?? ''} autoComplete="off" /></Field>
                   <Field label="Observed by"><input id="obs-observer" name="observer" maxLength={120} defaultValue={o.observer ?? ''} autoComplete="off" /></Field>
+                  <Field label={groupOptions[context].label}>
+                    <select id="obs-group" name="year_group" defaultValue={o.year_group ?? ''}>
+                      <option value="">Choose</option>
+                      {groupOptions[context].options.map((option) => <option key={option} value={option}>{option}</option>)}
+                    </select>
+                  </Field>
+                  {context === 'schools' && (
+                    <Field label="Activity area">
+                      <select id="obs-activity" name="activity" defaultValue={o.activity ?? ''}>
+                        <option value="">Choose</option>
+                        {activityOptions.map((option) => <option key={option} value={option}>{option}</option>)}
+                      </select>
+                    </Field>
+                  )}
                 </div>
-                <fieldset className="so-fieldset">
-                  <legend>{groupOptions[context].label}</legend>
-                  <div className="so-picks">
-                    {groupOptions[context].options.map((option) => (
-                      <label className="so-pick is-solid" key={option}><input type="radio" name="year_group" value={option} defaultChecked={o.year_group === option} /><span>{option}</span></label>
-                    ))}
-                  </div>
-                </fieldset>
-                {context === 'schools' && (
-                  <fieldset className="so-fieldset">
-                    <legend>Activity area (national curriculum)</legend>
-                    <div className="so-picks">
-                      {activityOptions.map((option) => (
-                        <label className="so-pick is-solid" key={option}><input type="radio" name="activity" value={option} defaultChecked={o.activity === option} /><span>{option}</span></label>
-                      ))}
-                    </div>
-                  </fieldset>
-                )}
               </div>
             </Panel>
 
             <ul className="so-key" aria-label="How to score">
               {SCORES.map((score) => <li key={score}><i className={`is-${score}`} />{score} {scoreLabels[score]}</li>)}
-              <li><i className="is-ns" />Not seen: nothing has to be scored</li>
+              <li><i className="is-ns" />– Not seen (nothing has to be scored)</li>
             </ul>
 
-            {staffStandards[context].map((standard, i) => {
-              const rating = ratings[standard.key];
-              return (
-                <fieldset className="so-std" key={standard.key}>
-                  <legend className="visually-hidden">{standard.title}</legend>
-                  <div className="so-std-head">
-                    <div>
-                      <h3><span className="so-n">{i + 1}</span>{standard.title}</h3>
-                      <p>{standard.look}</p>
-                      <p className="so-tags">
-                        {standard.basis && <em className="so-tag">DfE {standard.basis}</em>}
-                        {self.strengths.includes(standard.key) && <em className="so-tag is-strength">Their strength</em>}
-                        {self.improve === standard.key && <em className="so-tag is-improve">They want to improve this</em>}
-                      </p>
-                    </div>
-                    <div className="so-score" role="group" aria-label={`Score for ${standard.title}`}>
-                      {SCORES.map((score) => (
-                        <label className={`so-dot is-${score}`} key={score} title={scoreLabels[score]}>
-                          <input type="radio" name={`score.${standard.key}`} value={score} defaultChecked={rating?.score === score} />
-                          <span>{score}</span>
+            <ol className="sc">
+              {staffStandards[context].map((standard, i) => {
+                const rating = ratings[standard.key];
+                const extra = (rating?.seen?.length ?? 0) + (rating?.note ? 1 : 0);
+                return (
+                  <li className="sc-row" key={standard.key}>
+                    <div className="sc-head">
+                      <span className="sc-n">{i + 1}</span>
+                      <span className="sc-text">
+                        <strong>
+                          {standard.title}
+                          {self.strengths.includes(standard.key) && <em className="so-tag is-strength">Their strength</em>}
+                          {self.improve === standard.key && <em className="so-tag is-improve">Wants to improve</em>}
+                        </strong>
+                        <small>{standard.look}{standard.basis ? ` · DfE ${standard.basis}` : ''}</small>
+                      </span>
+                      <span className="sc-seg is-big" role="group" aria-label={`Score for ${standard.title}`}>
+                        {SCORES.map((score) => (
+                          <label className={`is-${score}`} key={score} title={scoreLabels[score]}>
+                            <input type="radio" name={`score.${standard.key}`} value={score} defaultChecked={rating?.score === score} />
+                            <span>{score}</span>
+                          </label>
+                        ))}
+                        <label className="is-ns" title="Not seen">
+                          <input type="radio" name={`score.${standard.key}`} value="ns" defaultChecked={rating?.score === 'ns'} />
+                          <span>–</span>
                         </label>
-                      ))}
-                      <label className="so-dot is-ns">
-                        <input type="radio" name={`score.${standard.key}`} value="ns" defaultChecked={rating?.score === 'ns'} />
-                        <span>Not seen</span>
-                      </label>
+                      </span>
                     </div>
-                  </div>
-                  <div className="so-picks" role="group" aria-label={`Seen in ${standard.title}`}>
-                    {standard.seen.map((item) => (
-                      <label className="so-pick is-tick" key={item}>
-                        <input type="checkbox" name={`seen.${standard.key}`} value={item} defaultChecked={rating?.seen?.includes(item)} />
-                        <span>{item}</span>
-                      </label>
-                    ))}
-                  </div>
-                  <input className="so-note" id={`note-${standard.key}`} name={`note.${standard.key}`} maxLength={1000} defaultValue={rating?.note ?? ''}
-                    placeholder="Anything to add? (optional)" aria-label={`Notes: ${standard.title}`} autoComplete="off" />
-                </fieldset>
-              );
-            })}
+                    <details className="sc-more" open={extra > 0}>
+                      <summary>What you saw and notes{extra > 0 ? ` (${extra})` : ''}</summary>
+                      <div className="sc-more-body">
+                        <div className="sc-ticks" role="group" aria-label={`Seen in ${standard.title}`}>
+                          {standard.seen.map((item) => (
+                            <label className="so-pick is-tick" key={item}>
+                              <input type="checkbox" name={`seen.${standard.key}`} value={item} defaultChecked={rating?.seen?.includes(item)} />
+                              <span>{item}</span>
+                            </label>
+                          ))}
+                        </div>
+                        <input className="sc-note" id={`note-${standard.key}`} name={`note.${standard.key}`} maxLength={1000} defaultValue={rating?.note ?? ''}
+                          placeholder="Anything to add? (optional)" aria-label={`Notes: ${standard.title}`} autoComplete="off" />
+                      </div>
+                    </details>
+                  </li>
+                );
+              })}
+            </ol>
 
             <Panel title="Summary">
               <div className="so-body">
                 <fieldset className="so-fieldset">
                   <legend>Overall</legend>
-                  <div className="so-overall">
+                  <span className="sc-seg is-words" role="group" aria-label="Overall">
                     {(Object.keys(overallLabels) as Overall[]).map((value) => (
-                      <label className={`so-pick is-${value}`} key={value}><input type="radio" name="overall" value={value} defaultChecked={o.overall === value} /><span>{overallLabels[value]}</span></label>
+                      <label className={`is-${value}`} key={value}><input type="radio" name="overall" value={value} defaultChecked={o.overall === value} /><span>{overallLabels[value]}</span></label>
                     ))}
-                  </div>
+                  </span>
                 </fieldset>
                 <div className="so-grid is-two">
                   <Field label="What went well"><textarea id="obs-well" name="went_well" rows={3} maxLength={4000} defaultValue={o.went_well ?? ''} /></Field>
