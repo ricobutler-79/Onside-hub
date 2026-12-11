@@ -14,7 +14,7 @@ import { addWeeks, isMonday, mondayOf } from '@/lib/pulse/weeks';
 import { BANDS, bandLabel, durationText, minutesBetween, sessionBand, sessionDetail, shiftStream, timeText, type Band } from '@/lib/rota';
 import type { Shift, Site } from '@/lib/types';
 import { staffChangeNotice } from '@/lib/staff-change-notice';
-import { addShift, changeShift, confirmProvider, linkName, notifySchool, resolveClash } from './actions';
+import { addShift, changeShift, confirmProvider, linkName, notifySchool, resolveClash, saveContactAndNotify } from './actions';
 
 export const metadata = { title: 'Rota' };
 
@@ -70,6 +70,7 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
   ]);
   // After a swap: the shift the school could be told about (see notifySchool).
   const notifyId = param(query.notify);
+  const canSetContact = role === 'owner' || role === 'hr_manager';
   const toNotify = notifyId && /^[0-9a-f-]{36}$/i.test(notifyId) ? await staffChangeNotice(supabase, notifyId) : null;
   const unlinked = (unlinkedResult.data ?? []) as Unlinked[];
   // Shifts whose person has asked for leave that day and is waiting for a decision.
@@ -216,13 +217,13 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
             <h2 id="rota-notify-title">Do you want to email the school?</h2>
             {!toNotify.contact_email ? (
               <p>
-                No email address is saved for <strong>{toNotify.site_name}</strong> yet, so there’s nobody to send it to.
-                HR or the owner can add one under <Link href={`/${club.slug}/rota/schools`}>Rota, Schools</Link>.
+                <strong>{toNotify.person_name}</strong> is now on {toNotify.site_name}. No school email address is saved for
+                {' '}<strong>{toNotify.site_name}</strong> yet{canSetContact ? ': add it and the email goes straight away.' : '. HR or the owner can add one under Rota, Schools.'}
               </p>
             ) : !toNotify.dbs_ready ? (
               <p>
                 <strong>{toNotify.person_name}</strong>’s DBS isn’t verified with a number and date on their record,
-                so their details can’t be emailed to {toNotify.site_name}.
+                so their details can’t be emailed to {toNotify.site_name} yet.
               </p>
             ) : (
               <p>
@@ -231,6 +232,19 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
                 {timeText(toNotify.starts_at)}–{timeText(toNotify.ends_at)}, with their DBS number, issue date and that it’s verified.
                 {toNotify.last_sent_at && ' The school has already been emailed about them for this session.'}
               </p>
+            )}
+            {!toNotify.contact_email && canSetContact && (
+              <details className="rota-notify-add">
+                <summary className="button accent small">Yes, add the address and email</summary>
+                <form action={saveContactAndNotify}>
+                  {hidden}
+                  <input type="hidden" name="shift_id" value={toNotify.shift_id} />
+                  <input type="hidden" name="site_id" value={toNotify.site_id} />
+                  <input name="staff_contact_name" maxLength={120} placeholder="Name, e.g. School office" aria-label="Contact name" />
+                  <input name="staff_contact_email" type="email" required maxLength={254} placeholder="School email address" aria-label="School email address" />
+                  <button className="button accent small" type="submit">Save and email</button>
+                </form>
+              </details>
             )}
           </div>
           <div className="rota-notify-actions">
@@ -241,9 +255,10 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
                 <button className="button accent small" type="submit">Yes, email the school</button>
               </form>
             )}
-            <Link className="button secondary small" href={href()} scroll={false}>
-              {toNotify.contact_email && toNotify.dbs_ready ? 'No thanks' : 'OK'}
-            </Link>
+            {toNotify.contact_email && !toNotify.dbs_ready && canSetContact && (
+              <Link className="button accent small" href={`/${club.slug}/people/${toNotify.person_id}?tab=checks`}>Yes, check their DBS</Link>
+            )}
+            <Link className="button secondary small" href={href()} scroll={false}>No, don’t email</Link>
           </div>
         </section>
       )}
