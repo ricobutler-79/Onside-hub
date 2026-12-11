@@ -56,7 +56,7 @@ export async function saveApplication(form: FormData) {
     const { data: existing } = await supabase.rpc('my_referees');
     const already = ((existing ?? []) as { application_id: string }[]).some((r) => r.application_id === applicationId);
     if (!already) {
-      for (const r of answers.referees.filter((x) => x.name && x.email)) {
+      for (const r of (answers.referees ?? []).filter((x) => x.name && x.email)) {
         await supabase.rpc('save_my_referee', {
           p_application: applicationId,
           p_referee: null,

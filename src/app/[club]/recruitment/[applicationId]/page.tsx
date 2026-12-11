@@ -535,9 +535,10 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
               context: ObservationContext; observed_on: string; setting: string | null; observer: string | null;
               ratings: Record<string, Rating | undefined>; overall: Overall | null; notes: string | null; updated_at: string;
             } | null;
-            const context: ObservationContext = (param(query.obs) === 'wraparound' || param(query.obs) === 'schools'
-              ? param(query.obs) : obs?.context) as ObservationContext ?? 'schools';
-            const ratings = obs && obs.context === context ? obs.ratings : {};
+            const obsParam = param(query.obs);
+            const context: ObservationContext =
+              obsParam === 'wraparound' || obsParam === 'schools' ? obsParam : (obs?.context ?? 'schools');
+            const ratings: Record<string, Rating | undefined> = obs && obs.context === context ? obs.ratings : {};
             const tally = ragTally(ratings, context);
             return (
               <>
