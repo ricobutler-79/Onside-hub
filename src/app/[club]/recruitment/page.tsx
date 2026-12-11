@@ -1,13 +1,12 @@
 import Link from 'next/link';
 import { BellRing, Check, ChevronRight, Hourglass, Send, UserPlus } from 'lucide-react';
 import { HubShell } from '@/components/hub-shell';
-import { Field, Flash, PageHeading, Panel, Pill, param, type PageProps } from '@/components/ui';
+import { Flash, PageHeading, param, type PageProps } from '@/components/ui';
 import { ADMIN_ROLES, requireMember } from '@/lib/auth';
-import { formatDate, outcomeLabels, stageLabels, workAreaLabels } from '@/lib/labels';
+import { formatDate, outcomeLabels, stageLabels } from '@/lib/labels';
 import { isCoreStep } from '@/lib/core-steps';
-import type { Application, Outcome, Task, Vacancy } from '@/lib/types';
+import type { Application, Outcome, Task } from '@/lib/types';
 import { JOURNEY_STEPS, STUCK_DAYS, averageDays, canNudge, idleDays, isStuck, journeySteps, nextMove, type JourneyRow } from '@/lib/journey';
-import { createVacancy, setVacancyOpen } from './actions';
 import { nudgeApplicants } from './applicant-actions';
 
 export const metadata = { title: 'Recruitment' };
@@ -28,7 +27,7 @@ export default async function RecruitmentPage({ params, searchParams }: PageProp
   const requested = param(query.outcome) as Outcome | undefined;
   const outcome: Outcome = requested && OUTCOME_FILTERS.includes(requested) ? requested : 'active';
 
-  const [applicationsResult, vacanciesResult, journeyResult] = await Promise.all([
+  const [applicationsResult, journeyResult] = await Promise.all([
     supabase
       .from('applications')
       .select(
@@ -38,12 +37,10 @@ export default async function RecruitmentPage({ params, searchParams }: PageProp
       .eq('outcome', outcome)
       .order('created_at', { ascending: false })
       .limit(300),
-    supabase.from('vacancies').select('*').eq('org_id', club.id).order('is_open', { ascending: false }).order('title'),
     // Dates and counts for each applicant's journey (never the contents of a form or file).
     supabase.rpc('recruitment_journey', { p_org: club.id }),
   ]);
   const applications = (applicationsResult.data ?? []) as unknown as Row[];
-  const vacancies = (vacanciesResult.data ?? []) as Vacancy[];
 
   // The journey: where everyone is, whose move it is, who has gone quiet, and how long it takes.
   const now = Date.now();
@@ -186,60 +183,6 @@ export default async function RecruitmentPage({ params, searchParams }: PageProp
           )}
         </section>
 
-      <Panel title="Vacancies">
-        {vacancies.length > 0 && (
-          <table className="table">
-            <tbody>
-              {vacancies.map((v) => (
-                <tr key={v.id}>
-                  <td>
-                    {v.title}
-                    <small>{[workAreaLabels[v.work_area], v.setting].filter(Boolean).join(' · ')}</small>
-                  </td>
-                  <td>
-                    <Pill tone={v.is_open ? 'good' : 'neutral'}>{v.is_open ? 'Open' : 'Closed'}</Pill>
-                  </td>
-                  <td>
-                    <form action={setVacancyOpen}>
-                      <input type="hidden" name="club" value={club.slug} />
-                      <input type="hidden" name="vacancy_id" value={v.id} />
-                      <input type="hidden" name="is_open" value={v.is_open ? 'false' : 'true'} />
-                      <button className="button secondary small" type="submit">
-                        {v.is_open ? 'Close' : 'Reopen'}
-                      </button>
-                    </form>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-        <details className="inline-edit panel-body" open={vacancies.length === 0}>
-        <summary>Add a vacancy</summary>
-        <form className="form" action={createVacancy}>
-          <input type="hidden" name="club" value={club.slug} />
-          <div className="form-row">
-            <Field label="Job title">
-              <input name="title" maxLength={120} required />
-            </Field>
-            <Field label="Work area">
-              <select name="work_area" required defaultValue="">
-                <option value="" disabled>Choose…</option>
-                {Object.entries(workAreaLabels).map(([value, label]) => (
-                  <option key={value} value={value}>{label}</option>
-                ))}
-              </select>
-            </Field>
-          </div>
-          <Field label="Setting" hint="Optional: the school or club">
-            <input name="setting" maxLength={80} />
-          </Field>
-          <div className="button-row">
-            <button className="button accent small" type="submit">Add vacancy</button>
-          </div>
-        </form>
-        </details>
-      </Panel>
       </div>
     </HubShell>
   );
