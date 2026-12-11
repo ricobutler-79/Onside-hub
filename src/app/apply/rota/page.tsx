@@ -1,10 +1,11 @@
 import Link from 'next/link';
-import { CalendarDays, ChevronLeft, ChevronRight, Layers, MapPin, Moon, School, Shapes, Sparkles, Sun, Utensils, Coffee } from 'lucide-react';
+import { CalendarDays, ChevronLeft, ChevronRight, Layers } from 'lucide-react';
 import { ApplicantShell } from '@/components/applicant-shell';
 import { MyPayCard, type MyPay } from '@/components/my-pay';
+import { RotaCards, buildRotaDays } from '@/components/rota-cards';
 import { BackLink, param, type PageProps } from '@/components/ui';
 import { requireApplicant } from '@/lib/auth';
-import { BAND_LABEL, durationText, minutesBetween, sessionBand, timeText, type Band } from '@/lib/rota';
+import { durationText, timeText } from '@/lib/rota';
 import type { Shift } from '@/lib/types';
 
 export const metadata = { title: 'Your rota' };
@@ -22,9 +23,7 @@ const mondayOf = (date: string) => {
 };
 const fmt = (date: string, options: Intl.DateTimeFormatOptions) =>
   new Date(`${date}T12:00:00Z`).toLocaleDateString('en-GB', { ...options, timeZone: 'UTC' });
-const worked = (s: MyShift) => minutesBetween(s.starts_at, s.ends_at) - s.break_minutes;
-const BAND_ICON: Record<Band, typeof Sun> = { breakfast: Sun, school_am: School, lunch: Utensils, school_pm: School, after: Shapes, late: Moon };
-const SHORT_BAND: Record<Band, string> = { ...BAND_LABEL, after: 'After school', late: 'Late' };
+
 
 /**
  * A member of staff's rota as cards: one card per day to swipe through, or a week
@@ -57,18 +56,7 @@ export default async function MyRotaPage({ searchParams }: PageProps<object>) {
   const bank = new Map(((bankResult.data ?? []) as { day: string; label: string }[]).map((b) => [b.day, b.label]));
   const closures = (closureResult.data ?? []) as Span[];
   const school = (schoolResult.data ?? []) as Span[];
-  const within = (date: string, spans: Span[]) => spans.find((s) => s.starts_on <= date && s.ends_on >= date);
-
-  const days = Array.from({ length: view === 'week' ? 7 : 14 }, (_, i) => {
-    const date = addDays(from, i);
-    const own = shifts.filter((s) => s.shift_date === date);
-    const onLeave = Boolean(within(date, leave));
-    const closed = within(date, closures)?.label ?? bank.get(date);
-    const schoolHoliday = within(date, school)?.label;
-    const minutes = own.reduce((n, s) => n + worked(s), 0);
-    const kind = own.length ? 'work' : onLeave ? 'leave' : closed ? 'closed' : 'off';
-    return { date, own, onLeave, closed, schoolHoliday, minutes, kind, isToday: date === today };
-  });
+  const days = buildRotaDays({ from, count: view === 'week' ? 7 : 14, today, shifts, leave, closures, school, bank });
   const weekMinutes = days.reduce((n, d) => n + d.minutes, 0);
   const shiftCount = days.reduce((n, d) => n + d.own.length, 0);
   const tab = (key: 'days' | 'week') => (key === 'days' ? '?' : `?view=week&week=${weekStart}`);
@@ -92,70 +80,7 @@ export default async function MyRotaPage({ searchParams }: PageProps<object>) {
         <>
           <p className="rc-hint">Swipe through your next two weeks · {shiftCount} shift{shiftCount === 1 ? '' : 's'}{weekMinutes ? ` · ${durationText(weekMinutes)}` : ''}</p>
           <div className="rc-deck" role="list" aria-label="Your next 14 days">
-            {days.map((d, i) => {
-              const first = d.own[0];
-              const band = first ? sessionBand(first.label, first.starts_at) : null;
-              const TypeIcon = band ? BAND_ICON[band] : d.kind === 'leave' ? CalendarDays : Coffee;
-              const sites = [...new Set(d.own.map((s) => siteName.get(s.site_id) ?? 'Shift'))];
-              return (
-              <article key={d.date} role="listitem" className={`rc-card is-${d.kind}${d.isToday ? ' is-today' : ''}`}
-                aria-label={`${fmt(d.date, { weekday: 'long', day: 'numeric', month: 'long' })}: ${d.own.length ? `${d.own.length} shift${d.own.length === 1 ? '' : 's'}` : d.kind === 'leave' ? 'annual leave' : d.closed ?? 'day off'}`}>
-                <div className="rc-float">
-                <div className="rc-card-frame">
-                  <header className="rc-card-head">
-                    <span className="rc-name"><b>{fmt(d.date, { weekday: 'short' })}</b><small>{fmt(d.date, { day: 'numeric', month: 'short' })}</small></span>
-                    <span className="rc-stat"><small>Hours</small><b>{d.minutes ? durationText(d.minutes) : '0'}</b></span>
-                  </header>
-
-                  <div className="rc-art">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src="/brand/onside-coaching-reverse.png" alt="" width={2048} height={884} />
-                    <span className="rc-type"><TypeIcon size={13} aria-hidden="true" /> {band ? SHORT_BAND[band] : d.kind === 'leave' ? 'Leave' : d.kind === 'closed' ? 'Closed' : 'Rest day'}</span>
-                    {d.isToday && <span className="rc-today"><Sparkles size={12} aria-hidden="true" /> Today</span>}
-                    <span className="rc-big" aria-hidden="true">{fmt(d.date, { day: 'numeric' })}</span>
-                  </div>
-
-                  <div className="rc-plate">
-                    <strong>
-                      {d.own.length ? sites.join(' + ')
-                        : d.kind === 'leave' ? 'Annual leave'
-                          : d.kind === 'closed' ? d.closed
-                            : 'Day off'}
-                    </strong>
-                    <span>
-                      {d.own.length ? `${d.own.length} shift${d.own.length === 1 ? '' : 's'}`
-                        : d.kind === 'leave' ? 'Enjoy your time off'
-                          : d.kind === 'closed' ? 'Club closed'
-                            : 'Nothing booked'}
-                    </span>
-                  </div>
-
-                  <ul className="rc-moves">
-                    {d.own.map((s) => {
-                      const MoveIcon = BAND_ICON[sessionBand(s.label, s.starts_at)];
-                      return (
-                        <li key={s.id}>
-                          <span className="rc-move-icon"><MoveIcon size={15} aria-hidden="true" /></span>
-                          <span className="rc-move-text">
-                            <strong>{timeText(s.starts_at)}–{timeText(s.ends_at)}</strong>
-                            <small>{sites.length > 1 && <><MapPin size={11} aria-hidden="true" /> {siteName.get(s.site_id) ?? ''} · </>}{s.label}{s.break_minutes > 0 ? ` · ${s.break_minutes} min break` : ''}</small>
-                          </span>
-                          <span className="rc-move-len">{durationText(worked(s))}</span>
-                        </li>
-                      );
-                    })}
-                    {!d.own.length && <li className="rc-empty">{d.kind === 'off' ? 'Recharge. See you soon.' : '—'}</li>}
-                  </ul>
-
-                  <footer className="rc-card-foot">
-                    <span>{d.schoolHoliday ? `School holiday · ${d.schoolHoliday}` : 'Term time'}</span>
-                    <span className="rc-set">Onside · {String(i + 1).padStart(2, '0')}/{days.length}</span>
-                  </footer>
-                </div>
-                </div>
-              </article>
-              );
-            })}
+            <RotaCards days={days} siteName={siteName} />
           </div>
         </>
       ) : (
