@@ -95,7 +95,7 @@ export default async function MyRotaPage({ searchParams }: PageProps<object>) {
             ))}
           </nav>
           <p className="rc-hint">
-            {cardWeek === thisMonday ? 'Swipe through the rest of this week' : `Week of ${fmt(cardWeek, { day: 'numeric', month: 'long' })}`} · {shiftCount} shift{shiftCount === 1 ? '' : 's'}{weekMinutes ? ` · ${durationText(weekMinutes)}` : ''}
+            {cardWeek === thisMonday ? 'Rest of this week' : `Week of ${fmt(cardWeek, { day: 'numeric', month: 'short' })}`} · {shiftCount} shift{shiftCount === 1 ? '' : 's'}{weekMinutes ? ` · ${durationText(weekMinutes)}` : ''}
             {nextBreak ? ` · Term ends ${fmt(termEnd, { day: 'numeric', month: 'short' })}` : ''}
           </p>
           <div className="rc-deck" role="list" aria-label="Your rota, day by day">

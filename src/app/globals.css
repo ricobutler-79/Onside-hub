@@ -529,7 +529,7 @@ a.summary-tile:hover { box-shadow: 0 6px 18px #22262f14; }
    CSS only: scroll-snap for swiping, backdrop-filter for glass, a slow foil sheen that
    stops for anyone who prefers reduced motion. */
 .rc-stage {
-  position: relative; isolation: isolate; overflow: hidden; margin: 0 -16px; padding: 22px 16px 26px;
+  position: relative; isolation: isolate; overflow: hidden; margin: 0 -16px 28px; padding: 18px 16px calc(22px + env(safe-area-inset-bottom));
   container-type: inline-size; color: #f4f4f6; border-radius: 22px;
   background:
     radial-gradient(120% 70% at 85% -10%, #d21e3355 0%, transparent 55%),
@@ -563,23 +563,23 @@ a.summary-tile:hover { box-shadow: 0 6px 18px #22262f14; }
   color: #d9d9de; font-size: 14px; font-weight: 600; text-decoration: none; transition: background 0.2s, color 0.2s;
 }
 .rc-switch a[aria-current] { background: linear-gradient(135deg, #e3243a, #a8142a); color: #fff; box-shadow: 0 6px 18px #d21e3355; }
-.rc-weeks { display: flex; gap: 6px; margin: 12px -16px 0; padding: 2px 16px 4px; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity; }
+.rc-weeks { display: flex; gap: 6px; margin: 10px -16px 0; padding: 2px 16px 4px; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity; }
 .rc-weeks::-webkit-scrollbar { display: none; }
-.rc-weeks a { display: grid; flex: none; justify-items: center; gap: 1px; min-width: 70px; padding: 6px 10px; border-radius: 12px; scroll-snap-align: start;
+.rc-weeks a { display: grid; flex: none; justify-items: center; gap: 1px; min-width: 64px; padding: 4px 10px; border-radius: 11px; scroll-snap-align: start;
   background: #ffffff14; border: 1px solid #ffffff26; color: #e9e9ee; text-decoration: none; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
 .rc-weeks a small { color: #b9b9c0; font-size: 10.5px; white-space: nowrap; }
-.rc-weeks a strong { font-family: var(--display); font-weight: 600; font-size: 15px; white-space: nowrap; }
+.rc-weeks a strong { font-family: var(--display); font-weight: 600; font-size: 14px; white-space: nowrap; }
 .rc-weeks a[aria-current="page"] { background: linear-gradient(135deg, #ff3b54, #b5162a); border-color: #ffb3bd; box-shadow: 0 6px 16px #d21e3366; }
 .rc-weeks a[aria-current="page"] small { color: #ffe1e5; }
-.rc-hint { margin: 8px 2px 12px; color: #b9b9c0; font-size: 13px; }
+.rc-hint { margin: 8px 2px 4px; color: #b9b9c0; font-size: 13px; }
 .rc-hint a { color: #ff8f9c; }
 .rc-note { margin: 14px 2px 0; color: #9d9da5; font-size: 12px; }
 
 /* The deck: swipe sideways, each card snaps to the centre with the next one peeking in. */
 .rc-deck {
   --rc-w: min(72cqi, 320px);
-  display: grid; grid-auto-flow: column; grid-auto-columns: var(--rc-w); gap: 8px; list-style: none;
-  margin: 0 -16px; padding: 30px calc((100cqi + 32px - var(--rc-w)) / 2) 44px; overflow-x: auto; overscroll-behavior-x: contain;
+  display: grid; grid-auto-flow: column; grid-auto-columns: var(--rc-w); gap: 8px; align-items: start; list-style: none;
+  margin: 0 -16px; padding: 18px calc((100cqi + 32px - var(--rc-w)) / 2) 34px; overflow-x: auto; overscroll-behavior-x: contain;
   scroll-snap-type: x mandatory; scroll-padding: 0; scroll-behavior: smooth; scrollbar-width: none;
   -webkit-overflow-scrolling: touch; perspective: 1200px;
 }
@@ -601,7 +601,7 @@ a.summary-tile:hover { box-shadow: 0 6px 18px #22262f14; }
 }
 .rc-card-frame {
   position: relative; isolation: isolate; display: flex; flex: 1; flex-direction: column; gap: 10px;
-  min-height: 470px; overflow: hidden; padding: 12px 12px 10px; border-radius: 20px; color: #fff;
+  min-height: 300px; overflow: hidden; padding: 12px 12px 10px; border-radius: 20px; color: #fff;
   background:
     radial-gradient(130% 60% at 0% 0%, #ffffff30, transparent 55%),
     linear-gradient(165deg, #ffffff22, #ffffff08 45%, #ffffff14);
@@ -638,7 +638,7 @@ a.summary-tile:hover { box-shadow: 0 6px 18px #22262f14; }
 .rc-stat b { font-family: var(--display); font-weight: 600; font-size: 20px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 .rc-art {
-  position: relative; z-index: 1; flex: 0 0 auto; height: 150px; overflow: hidden; border-radius: 12px;
+  position: relative; z-index: 1; flex: 0 0 auto; height: 128px; overflow: hidden; border-radius: 12px;
   border: 2px solid #ffffff59; box-shadow: 0 6px 18px #0000008c, inset 0 0 30px #00000080;
   background:
     radial-gradient(90% 120% at 100% 0%, #ff4d63 0%, #d21e3399 30%, transparent 62%),
@@ -649,7 +649,7 @@ a.summary-tile:hover { box-shadow: 0 6px 18px #22262f14; }
 .rc-card.is-off .rc-art, .rc-card.is-closed .rc-art { background: radial-gradient(90% 120% at 100% 0%, #9a9aa4, #55555e55 35%, transparent 65%), repeating-linear-gradient(135deg, #ffffff08 0 2px, transparent 2px 10px), linear-gradient(150deg, #26262b, #111114); }
 .rc-card.is-leave .rc-art { background: radial-gradient(90% 120% at 100% 0%, #3fae7f, #2f6b5288 35%, transparent 65%), repeating-linear-gradient(135deg, #ffffff08 0 2px, transparent 2px 10px), linear-gradient(150deg, #1f2a25, #0f1412); }
 .rc-art img { position: absolute; right: 12px; bottom: 12px; width: auto; height: 30px; opacity: 0.95; filter: drop-shadow(0 2px 6px #000000a0); }
-.rc-big { position: absolute; left: 10px; bottom: -22px; font-family: var(--display); font-weight: 600; font-size: 120px; line-height: 1; color: #ffffff14; -webkit-text-stroke: 1px #ffffff40; }
+.rc-big { position: absolute; left: 10px; bottom: -20px; font-family: var(--display); font-weight: 600; font-size: 104px; line-height: 1; color: #ffffff14; -webkit-text-stroke: 1px #ffffff40; }
 .rc-type, .rc-today {
   position: absolute; top: 10px; display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px; border-radius: 999px;
   font-size: 11.5px; font-weight: 700; letter-spacing: 0.3px;
