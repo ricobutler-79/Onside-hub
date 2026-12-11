@@ -14,6 +14,7 @@ import { addWeeks, isMonday, mondayOf } from '@/lib/pulse/weeks';
 import { BANDS, bandLabel, durationText, minutesBetween, sessionBand, sessionDetail, shiftStream, timeText, type Band } from '@/lib/rota';
 import type { Shift, Site } from '@/lib/types';
 import { staffChangeNotice } from '@/lib/staff-change-notice';
+import { candidateLabels, coverCandidates, gapPosition } from '@/lib/rota-cover';
 import { addShift, changeShift, confirmProvider, linkName, notifySchool, resolveClash, saveContactAndNotify } from './actions';
 
 export const metadata = { title: 'Rota' };
@@ -156,6 +157,9 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
   const dayGaps = (d: string) => shifts.filter((s) => s.shift_date === d && needsCover(s)).length;
   const dayOpen = dayShifts.filter(needsCover).length;
   const editing = allShifts.find((s) => s.id === param(query.edit));
+  const editGap = editing ? needsCover(editing) : false;
+  const editGapAt = gapPosition(allShifts.filter(needsCover), editing?.id ?? '');
+  const candidates = editing ? coverCandidates(editing, allShifts, people, onLeave) : [];
   const draftCount = allShifts.filter((s) => s.is_draft).length;
   // Today's alerts, and the next day that has a gap, for the Today tab.
   const todayCover = cover.filter((c) => c.shift_date === today);
@@ -171,6 +175,16 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
     for (const [key, value] of Object.entries({ ...state, ...changes })) if (value) search.set(key, value);
     return `?${search}`;
   };
+  // Every cover alert opens the cover pop-up on the earliest gap it counts.
+  const coverHref = (list: Shift[]) => {
+    const g = gapPosition(list, '').first;
+    return g ? `${href({ tab: undefined, day: g.shift_date, edit: g.id })}#edit` : href();
+  };
+  const CoverAlert = ({ list, text, small }: { list: Shift[]; text: string; small?: boolean }) => (
+    <Link className="rb-alert is-link" href={coverHref(list)} scroll={false} title="Open the first one to cover">
+      <AlertTriangle size={small ? 12 : 13} aria-hidden="true" /> {text}
+    </Link>
+  );
   const keep = Object.fromEntries(Object.entries({ week, day, view: state.view, kind }).filter(([, v]) => v)) as Record<string, string>;
 
   const hidden = (
@@ -333,7 +347,7 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
       {tab === 'rota' && editing && (
         <div className="rb-modal" id="edit">
           <Link className="rb-modal-back" href={href()} scroll={false} aria-label="Close" />
-          <section role="dialog" aria-label="Change this shift">
+          <section role="dialog" aria-label={editGap ? 'Cover this shift' : 'Change this shift'} className={editGap ? 'is-gap' : undefined}>
             <header>
               <div>
                 <h2>{editing.person_id ? nameOf(editing.person_id) : editing.provider ?? 'Needs cover'}</h2>
@@ -342,6 +356,50 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
               </div>
               <Link className="rota-edit-close" href={href()} scroll={false} aria-label="Close"><X size={18} aria-hidden="true" /></Link>
             </header>
+            {editGap && editGapAt.index >= 0 && (
+              <nav className="cv-step" aria-label="Shifts to cover this week">
+                {editGapAt.prev
+                  ? <Link href={`${href({ day: editGapAt.prev.shift_date, edit: editGapAt.prev.id })}#edit`} scroll={false} aria-label="Previous one to cover"><ChevronLeft size={18} aria-hidden="true" /></Link>
+                  : <span aria-hidden="true"><ChevronLeft size={18} /></span>}
+                <strong><AlertTriangle size={14} aria-hidden="true" /> {editGapAt.index + 1} of {editGapAt.total} to cover this week</strong>
+                {editGapAt.next
+                  ? <Link href={`${href({ day: editGapAt.next.shift_date, edit: editGapAt.next.id })}#edit`} scroll={false} aria-label="Next one to cover"><ChevronRight size={18} aria-hidden="true" /></Link>
+                  : <span aria-hidden="true"><ChevronRight size={18} /></span>}
+              </nav>
+            )}
+            {candidates.length > 0 && (
+              <section className="cv-pick" aria-label={editGap ? 'Free to cover' : 'Free to swap in'}>
+                <h3>{editGap ? 'Free to cover · tap to put them on' : 'Free at this time · tap to swap in'}</h3>
+                {(['here', 'working', 'free'] as const).map((tag) => {
+                  const inTag = candidates.filter((c) => c.tag === tag).slice(0, tag === 'free' ? 8 : 6);
+                  if (!inTag.length) return null;
+                  return (
+                    <div key={tag} className={`cv-pick-group is-${tag}`}>
+                      <small>{candidateLabels[tag]}</small>
+                      <div>
+                        {inTag.map((c) => (
+                          <form key={c.person.id} action={changeShift}>
+                            {hidden}
+                            <input type="hidden" name="shift_id" value={editing.id} />
+                            <input type="hidden" name="person_id" value={c.person.id} />
+                            <input type="hidden" name="scope" value="one" />
+                            <input type="hidden" name="starts_at" value={timeText(editing.starts_at)} />
+                            <input type="hidden" name="ends_at" value={timeText(editing.ends_at)} />
+                            <input type="hidden" name="label" value={editing.label} />
+                            {editing.note && <input type="hidden" name="note" value={editing.note} />}
+                            <button type="submit" name="intent" value="save" className="cv-person">
+                              {c.person.first_name} {c.person.last_name.slice(0, 1)}.
+                              {c.tag !== 'free' && c.minutes > 0 && <small>{durationText(c.minutes)}</small>}
+                            </button>
+                          </form>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })}
+                <p>Just this session. For every week, or to change the times, use the form below.</p>
+              </section>
+            )}
             <form action={changeShift}>
               {hidden}
               <input type="hidden" name="shift_id" value={editing.id} />
@@ -408,7 +466,7 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
             <h2>{longDay(day)}</h2>
             {day === today && <span className="rb-today">Today</span>}
             <span>{dayShifts.length} shift{dayShifts.length === 1 ? '' : 's'}</span>
-            {dayOpen > 0 && <span className="rb-alert"><AlertTriangle size={13} aria-hidden="true" /> {dayOpen} need{dayOpen === 1 ? 's' : ''} cover</span>}
+            {dayOpen > 0 && <CoverAlert list={dayShifts.filter(needsCover)} text={`${dayOpen} need${dayOpen === 1 ? 's' : ''} cover`} />}
             <nav className="rb-dayjump" aria-label="Change day">
               {days.map((d) => (
                 <Link key={d} href={href({ day: d })} scroll={false} aria-current={d === day ? 'date' : undefined}
@@ -462,7 +520,7 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
                       </span>
                       <span className="rg-site-status">
                         {open > 0
-                          ? <span className="rb-alert"><AlertTriangle size={12} aria-hidden="true" /> {open} to cover</span>
+                          ? <CoverAlert small list={own.filter(needsCover)} text={`${open} to cover`} />
                           : <span className="rg-ok"><CircleCheck size={13} aria-hidden="true" /> Covered</span>}
                         {review > 0 && <Link className="rg-review" href={href({ tab: 'link' })}>{review} to match</Link>}
                       </span>
@@ -526,7 +584,7 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
                 <small>{peopleOn} staff, {own.length} shift{own.length === 1 ? '' : 's'}, {durationText(minutes)}</small>
               </span>
               {open > 0
-                ? <span className="rb-alert"><AlertTriangle size={12} aria-hidden="true" /> {open} to cover</span>
+                ? <CoverAlert small list={own.filter(needsCover)} text={`${open} to cover`} />
                 : <span className="tl-ok"><CircleCheck size={14} aria-hidden="true" /> Covered</span>}
               <ChevronDown className="rb-chevron" size={18} aria-hidden="true" />
             </summary>
@@ -579,7 +637,7 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
                 <small>{inSites.length} setting{inSites.length === 1 ? '' : 's'}, {inBand.length} shift{inBand.length === 1 ? '' : 's'}</small>
               </span>
               {open > 0
-                ? <span className="rb-alert"><AlertTriangle size={12} aria-hidden="true" /> {open} to cover</span>
+                ? <CoverAlert small list={inBand.filter(needsCover)} text={`${open} to cover`} />
                 : <span className="tl-ok"><CircleCheck size={14} aria-hidden="true" /> Covered</span>}
               <ChevronDown className="rb-chevron" size={18} aria-hidden="true" />
             </summary>
@@ -623,7 +681,7 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
           <header>
             <h2>{g.site.name}</h2>
             <span>{g.own.length} shifts</span>
-            {g.open > 0 && <span className="rota-open-count"><AlertTriangle size={13} aria-hidden="true" /> {g.open} need cover</span>}
+            {g.open > 0 && <Link className="rota-open-count" href={coverHref(g.own.filter(isOpen))} scroll={false}><AlertTriangle size={13} aria-hidden="true" /> {g.open} need cover</Link>}
           </header>
           <div className="table-scroll">
             <table className="rota-grid">
