@@ -1036,6 +1036,11 @@ summary.ws-line:hover, .ws-week[open] > summary { background: #f7f7f9; }
 .scr-sign span { padding-top: 26px; border-bottom: 1px solid var(--ink); color: var(--ink); font-size: 11px; }
 @page scr { size: A4 landscape; margin: 10mm; }
 @page dbs { size: A4 portrait; margin: 12mm; }
+.cr-missing { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 16px 10px; border-bottom: 1px solid var(--line); }
+.cr-missing > span { margin-right: 4px; color: var(--muted); font-size: 12.5px; font-weight: 700; }
+.cr-missing .chip { min-height: 30px; background: var(--neutral-bg); }
+.cr-missing .chip[aria-current] { background: var(--charcoal); color: var(--white); }
+.cr-missing .chip b { margin-left: 4px; padding: 0 6px; border-radius: 999px; background: var(--bad-bg); color: var(--bad); font-size: 11.5px; }
 .dbs-doc { page: dbs; max-width: 900px; margin: 18px auto 0; padding: 30px 34px; background: var(--white); border: 1px solid var(--line); border-radius: 12px; color: var(--ink); }
 .dbs-doc-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; padding-bottom: 14px; border-bottom: 3px solid var(--red); }
 .dbs-doc-head h1 { margin: 0 0 4px; font-family: var(--display); font-weight: 600; font-size: 26px; }
