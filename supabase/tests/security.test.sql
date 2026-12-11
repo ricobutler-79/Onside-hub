@@ -375,8 +375,11 @@ select tests.login(:owner);
 select tests.equals($$ select count(*) from public.team_members((select org_a from ids)) $$, 4, 'owner sees the team');
 select tests.equals($$ select count(*) from ids where public.add_existing_member(org_a, 'nobody@example.test', 'recruiter') $$,
   0, 'unknown emails are not added (an invitation is sent instead)');
+select tests.equals($$ select count(*) from public.team_not_signed_in((select org_a from ids)) t
+  where t not in (select user_id from public.team_members((select org_a from ids))) $$, 0, 'only this club''s team is listed as not signed in');
 select tests.login(:hr);
 select tests.fails($$ select * from public.team_members((select org_a from ids)) $$, 'Only the club owner');
+select tests.fails($$ select * from public.team_not_signed_in((select org_a from ids)) $$, 'Only the club owner');
 select tests.fails(format($$ select public.add_existing_member(org_a, 'owner@club-b.test', 'owner') from ids $$), 'Only the club owner');
 
 

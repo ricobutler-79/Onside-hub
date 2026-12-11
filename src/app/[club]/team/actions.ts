@@ -71,7 +71,35 @@ export async function inviteMember(form: FormData) {
 
   revalidatePath(back.replace(/\?.*$/, ''));
   if (accessError) backWith(back, 'error', `Invitation sent to ${input.email}, but the extra access couldn’t be set. Use the switches on the team list.`);
-  backWith(back, 'notice', `Invitation sent to ${input.email}${withAccess}.`);
+  backWith(back, 'notice', `Invitation sent to ${input.email}${withAccess}. The link works once and lasts an hour.`);
+}
+
+/** A fresh invitation for someone on the team who has never signed in (their first link ran out or went missing). */
+export async function resendInvite(form: FormData) {
+  const back = teamPath(form);
+  const input = parseForm(z.object({ club: fields.slug, user_id: fields.uuid }), form);
+  if (typeof input === 'string') backWith(back, 'error', input);
+
+  // Proves the caller is this club's owner before the privileged client is touched.
+  const { supabase, club } = await requireMember(input.club, OWNER);
+  // Only someone on this club's team who has never signed in: the database decides both.
+  const [{ data: waiting }, { data: team }] = await Promise.all([
+    supabase.rpc('team_not_signed_in', { p_org: club.id }),
+    supabase.rpc('team_members', { p_org: club.id }),
+  ]);
+  const member = ((team ?? []) as { user_id: string; email: string }[]).find((m) => m.user_id === input.user_id);
+  if (!member || !((waiting ?? []) as string[]).includes(input.user_id)) {
+    backWith(back, 'error', 'They have already signed in. They can use “Forgotten your password?” on the sign-in page.');
+  }
+
+  const { error } = await createAdminClient().auth.admin.inviteUserByEmail(member.email, { redirectTo: `${env.siteUrl}/auth/confirm` });
+  if (error) {
+    backWith(back, 'error', error.status === 429
+      ? 'An invitation was sent a moment ago. Wait a minute and try again.'
+      : 'The invitation could not be sent. Please try again.');
+  }
+  revalidatePath(back.replace(/\?.*$/, ''));
+  backWith(back, 'notice', `New invitation sent to ${member.email}. The link works once and lasts an hour.`);
 }
 
 export async function changeRole(form: FormData) {

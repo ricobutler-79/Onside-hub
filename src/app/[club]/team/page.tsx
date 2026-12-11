@@ -16,6 +16,7 @@ import {
   disconnectZinc,
   inviteMember,
   removeMember,
+  resendInvite,
   resetTwoStep,
   setAccess,
   setTrainingContact,
@@ -57,11 +58,14 @@ export default async function TeamPage({ params, searchParams }: PageProps<{ clu
   const { supabase, club, role, email, userId, finance, operations } = await requireMember(slug, ['owner']);
 
   // Both lookups at once rather than one after the other.
-  const [{ data }, { data: zincRow }, { data: orgRow }] = await Promise.all([
+  const [{ data }, { data: waitingRows }, { data: zincRow }, { data: orgRow }] = await Promise.all([
     supabase.rpc('team_members', { p_org: club.id }),
+    // Invited, never signed in: they get a "send a new invitation" button.
+    supabase.rpc('team_not_signed_in', { p_org: club.id }),
     supabase.from('zinc_connections').select('package_id, package_name, connected_at').eq('org_id', club.id).maybeSingle(),
     supabase.from('organisations').select('training_contact_name, training_contact_email').eq('id', club.id).maybeSingle(),
   ]);
+  const waiting = new Set((waitingRows ?? []) as string[]);
   const trainingContact = orgRow as { training_contact_name: string | null; training_contact_email: string | null } | null;
   // Most access first, then by email, so the people who can see the most are at the top.
   const order: Role[] = ['owner', 'hr_manager', 'recruiter', 'staff'];
@@ -150,6 +154,14 @@ export default async function TeamPage({ params, searchParams }: PageProps<{ clu
                         : <><Mail size={12} aria-hidden="true" /> Emailed sign-in code</>}
                       <span> · added {formatDate(m.added_at)}</span>
                     </small>
+                    {waiting.has(m.user_id) && m.user_id !== userId && (
+                      <form className="tm-invite" action={resendInvite}>
+                        {hidden}
+                        <input type="hidden" name="user_id" value={m.user_id} />
+                        <Pill tone="warn">Not signed in yet</Pill>
+                        <SubmitButton className="button secondary small" pendingText="Sending…"><Send size={13} aria-hidden="true" /> Send a new invitation</SubmitButton>
+                      </form>
+                    )}
                   </div>
                   <span className="tm-role"><RoleIcon size={14} aria-hidden="true" /> {roleLabels[m.role]}</span>
                   <div className="tm-access">
