@@ -79,6 +79,23 @@ HR: *People → Details check* (`/[club]/people/details-check`). Staff: the Onsi
 Code: `src/app/[club]/people/details-check/`, `src/app/apply/details/`, `src/lib/staff-invite.ts`,
 `src/lib/details-check.ts`, `supabase/migrations/*_staff_details_check.sql`.
 
+## Staff observations
+
+HR: a person's record → *Observations* (`/[club]/people/[personId]/observations`). Staff: the Onside portal (`/apply/observations`).
+
+1. **Plan (HR):** choose a PE lesson or a wraparound session. The member of staff is emailed and asked for a short
+   self-assessment: up to three strengths, the one thing they most want to get better at, and anything to look out for.
+2. **Observe (HR, on a tablet):** eight standards, each scored 1 to 4 or *Not seen* by tapping a circle, with tick buttons
+   for what was seen and an optional note. Nothing has to be scored. The PE standards follow the DfE Teachers' Standards and
+   the national curriculum for PE. Until it is shared, the member of staff sees none of it.
+3. **Share and reply:** sharing emails them, shows them the observation and locks the observer's side. They add what they
+   thought went well and what they'd like help with, and tick that they've read it and talked it through. Either side can save
+   it as a branded PDF.
+
+The pre-employment practical observation on an application is separate and stays private to HR.
+Code: `src/app/[club]/people/observation-actions.ts`, `src/app/[club]/people/[personId]/observations/`, `src/app/apply/observations/`,
+`src/lib/staff-observation.ts`, `src/lib/staff-observation-pdf.ts`, `supabase/migrations/*_staff_observations.sql`.
+
 ## Annual leave
 
 HR: *Annual leave* (`/[club]/leave`). Staff: the Onside portal (`/apply/leave`).

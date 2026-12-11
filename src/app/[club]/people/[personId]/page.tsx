@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { LinkPending } from '@/components/link-pending';
 import { notFound } from 'next/navigation';
-import { ArrowRight, Camera, FileText, KeyRound, Lock, LockOpen, Upload } from 'lucide-react';
+import { ArrowRight, Camera, ClipboardCheck, FileText, KeyRound, Lock, LockOpen, Upload } from 'lucide-react';
 import { HubShell } from '@/components/hub-shell';
 import { SubmitButton } from '@/components/submit-button';
 import { BackLink, Field, Flash, PageHeading, Panel, Pill, param, type PageProps } from '@/components/ui';
@@ -92,6 +92,10 @@ export default async function PersonPage({ params, searchParams }: PageProps<Par
   const templates = (templatesResult.data ?? []) as TemplateRow[];
   const chosenTemplate = templates.find((t) => t.id === param(query.send));
   const base = `/${club.slug}/people/${person.id}`;
+  // Staff observations (HR and the owner only; row level security returns nothing to anyone else).
+  const { count: observationCount } = hr && person.status === 'active'
+    ? await supabase.from('staff_observations').select('id', { count: 'exact', head: true }).eq('org_id', club.id).eq('person_id', person.id)
+    : { count: 0 };
   const tabKeys = ['overview', 'checks', 'training', 'documents', 'recruitment'] as const;
   const tab = tabKeys.find((key) => key === param(query.tab)) ?? 'overview';
   const details = detailsResult.data as PersonDetails | null;
@@ -272,6 +276,14 @@ export default async function PersonPage({ params, searchParams }: PageProps<Par
           <Lock size={15} aria-hidden="true" />
           <strong>Secure documents</strong>
           <span>{vaultDocs.length + vaultReferences.length} kept · ID, DBS, Zinc evidence, references</span>
+          <ArrowRight size={15} aria-hidden="true" />
+        </Link>
+      )}
+      {hr && person.status === 'active' && (
+        <Link className="vault-link" href={`${base}/observations`}>
+          <ClipboardCheck size={15} aria-hidden="true" />
+          <strong>Observations</strong>
+          <span>{observationCount ? `${observationCount} so far` : 'None yet'} · shared with {person.first_name} as a two-way exercise</span>
           <ArrowRight size={15} aria-hidden="true" />
         </Link>
       )}
