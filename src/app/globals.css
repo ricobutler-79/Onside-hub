@@ -530,7 +530,7 @@ a.summary-tile:hover { box-shadow: 0 6px 18px #22262f14; }
    stops for anyone who prefers reduced motion. */
 .rc-stage {
   position: relative; isolation: isolate; overflow: hidden; margin: 0 -16px; padding: 22px 16px 26px;
-  color: #f4f4f6; border-radius: 22px;
+  container-type: inline-size; color: #f4f4f6; border-radius: 22px;
   background:
     radial-gradient(120% 70% at 85% -10%, #d21e3355 0%, transparent 55%),
     radial-gradient(90% 60% at -10% 110%, #b5162944 0%, transparent 60%),
@@ -563,15 +563,24 @@ a.summary-tile:hover { box-shadow: 0 6px 18px #22262f14; }
   color: #d9d9de; font-size: 14px; font-weight: 600; text-decoration: none; transition: background 0.2s, color 0.2s;
 }
 .rc-switch a[aria-current] { background: linear-gradient(135deg, #e3243a, #a8142a); color: #fff; box-shadow: 0 6px 18px #d21e3355; }
+.rc-weeks { display: flex; gap: 6px; margin: 12px -16px 0; padding: 2px 16px 4px; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity; }
+.rc-weeks::-webkit-scrollbar { display: none; }
+.rc-weeks a { display: grid; flex: none; justify-items: center; gap: 1px; min-width: 70px; padding: 6px 10px; border-radius: 12px; scroll-snap-align: start;
+  background: #ffffff14; border: 1px solid #ffffff26; color: #e9e9ee; text-decoration: none; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+.rc-weeks a small { color: #b9b9c0; font-size: 10.5px; white-space: nowrap; }
+.rc-weeks a strong { font-family: var(--display); font-weight: 600; font-size: 15px; white-space: nowrap; }
+.rc-weeks a[aria-current="page"] { background: linear-gradient(135deg, #ff3b54, #b5162a); border-color: #ffb3bd; box-shadow: 0 6px 16px #d21e3366; }
+.rc-weeks a[aria-current="page"] small { color: #ffe1e5; }
 .rc-hint { margin: 8px 2px 12px; color: #b9b9c0; font-size: 13px; }
 .rc-hint a { color: #ff8f9c; }
 .rc-note { margin: 14px 2px 0; color: #9d9da5; font-size: 12px; }
 
 /* The deck: swipe sideways, each card snaps to the centre with the next one peeking in. */
 .rc-deck {
-  display: grid; grid-auto-flow: column; grid-auto-columns: min(80%, 330px); gap: 16px; list-style: none;
-  margin: 0 -16px; padding: 14px 16px 30px; overflow-x: auto; overscroll-behavior-x: contain;
-  scroll-snap-type: x mandatory; scroll-padding: 0 16px; scroll-behavior: smooth; scrollbar-width: none;
+  --rc-w: min(72cqi, 320px);
+  display: grid; grid-auto-flow: column; grid-auto-columns: var(--rc-w); gap: 8px; list-style: none;
+  margin: 0 -16px; padding: 30px calc((100cqi + 32px - var(--rc-w)) / 2) 44px; overflow-x: auto; overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory; scroll-padding: 0; scroll-behavior: smooth; scrollbar-width: none;
   -webkit-overflow-scrolling: touch; perspective: 1200px;
 }
 .rc-deck::-webkit-scrollbar { display: none; }
@@ -585,9 +594,9 @@ a.summary-tile:hover { box-shadow: 0 6px 18px #22262f14; }
 @supports (animation-timeline: view()) {
   .rc-card { animation: rc-focus linear both; animation-timeline: view(inline); }
   @keyframes rc-focus {
-    0% { transform: scale(0.88) rotateY(12deg); opacity: 0.6; }
-    35%, 65% { transform: none; opacity: 1; }
-    100% { transform: scale(0.88) rotateY(-12deg); opacity: 0.6; }
+    0% { transform: scale(0.84) rotateY(14deg); opacity: 0.5; filter: saturate(0.6) brightness(0.8); }
+    40%, 60% { transform: none; opacity: 1; filter: none; }
+    100% { transform: scale(0.84) rotateY(-14deg); opacity: 0.5; filter: saturate(0.6) brightness(0.8); }
   }
 }
 .rc-card-frame {
@@ -622,11 +631,11 @@ a.summary-tile:hover { box-shadow: 0 6px 18px #22262f14; }
 
 .rc-card-head { position: relative; z-index: 1; display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; padding: 4px 6px 0; }
 .rc-name { display: flex; align-items: baseline; gap: 7px; line-height: 1; }
-.rc-name b { font-family: var(--display); font-weight: 600; font-size: 28px; letter-spacing: 0.3px; }
-.rc-name small { color: #e3e3e8; font-size: 13px; }
+.rc-name b { font-family: var(--display); font-weight: 600; font-size: 26px; letter-spacing: 0.3px; }
+.rc-name small { color: #e3e3e8; font-size: 12.5px; white-space: nowrap; }
 .rc-stat { display: flex; align-items: baseline; gap: 5px; line-height: 1; }
 .rc-stat small { color: #ff8f9c; font-size: 10px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; }
-.rc-stat b { font-family: var(--display); font-weight: 600; font-size: 22px; font-variant-numeric: tabular-nums; }
+.rc-stat b { font-family: var(--display); font-weight: 600; font-size: 20px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 .rc-art {
   position: relative; z-index: 1; flex: 0 0 auto; height: 150px; overflow: hidden; border-radius: 12px;
@@ -663,9 +672,9 @@ a.summary-tile:hover { box-shadow: 0 6px 18px #22262f14; }
 }
 .rc-move-icon { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: radial-gradient(circle at 30% 30%, #ff6b7d, #b5162a); box-shadow: 0 2px 8px #d21e3366; }
 .rc-move-text { display: grid; min-width: 0; line-height: 1.15; }
-.rc-move-text strong { font-family: var(--display); font-weight: 600; font-size: 17px; font-variant-numeric: tabular-nums; }
+.rc-move-text strong { font-family: var(--display); font-weight: 600; font-size: 16px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .rc-move-text small { display: inline-flex; align-items: center; gap: 3px; color: #d5d5da; font-size: 12px; overflow-wrap: anywhere; }
-.rc-move-len { font-family: var(--display); font-weight: 600; font-size: 14px; color: #ffd1d7; font-variant-numeric: tabular-nums; }
+.rc-move-len { font-family: var(--display); font-weight: 600; font-size: 13px; white-space: nowrap; color: #ffd1d7; font-variant-numeric: tabular-nums; }
 .rc-moves .rc-empty { display: block; padding: 14px; color: #c9c9cf; font-style: italic; text-align: center; }
 .rc-card-foot {
   position: relative; z-index: 1; display: flex; justify-content: space-between; gap: 8px; padding: 0 4px;
