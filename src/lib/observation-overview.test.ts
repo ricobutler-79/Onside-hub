@@ -25,7 +25,7 @@ test('groups staff by what needs doing next', () => {
   assert.deepEqual(lines.map((l) => [l.person.id, l.state]), [
     ['e', 'ready'], ['b', 'waiting_self'], ['c', 'waiting_read'], ['d', 'never'], ['a', 'observed'],
   ]);
-  assert.equal(lines[0].latest?.observed_on, '2026-06-01');
+  assert.equal(lines[0]?.latest?.observed_on, '2026-06-01');
   assert.deepEqual(overviewCounts(lines), { progress: 3, never: 1, observed: 1 });
 });
 
