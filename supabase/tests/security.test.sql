@@ -229,6 +229,33 @@ set local role authenticated;
 
 select tests.login(:recr);
 select tests.fails($$ update public.referee_requests set status = 'verified' $$, 'Only an HR manager');
+select tests.equals($$ select count(*) from public.referee_requests where status = 'received' $$, 2,
+  'a reference missing the safeguarding answers waits for HR');
+
+-- A reference with nothing to look into verifies itself when the referee sends it; anything raised waits for HR.
+insert into public.referee_requests (org_id, application_id, referee_name, referee_email)
+  select org_a, application, 'Auto ' || n, 'auto' || n || '@example.test' from ids, generate_series(1, 3) n;
+create temp table auto_tokens as
+  select r.referee_name, public.issue_reference_link(r.id) as token from public.referee_requests r where r.referee_name like 'Auto %';
+grant select on auto_tokens to anon;
+reset role;
+set local role anon;
+select set_config('request.jwt.claims', '{"role":"anon"}', true);
+select tests.equals($$ select count(*) from auto_tokens where referee_name = 'Auto 1' and public.submit_reference(token,
+  '{"safeguarding_concerns":"no","disciplinary":"no","would_reemploy":"yes","skill_teamwork":"Good"}') $$, 1, 'a clean reference is accepted');
+select tests.equals($$ select count(*) from auto_tokens where referee_name = 'Auto 2' and public.submit_reference(token,
+  '{"safeguarding_concerns":"yes","disciplinary":"no","would_reemploy":"yes"}') $$, 1, 'a reference raising a concern is accepted');
+select tests.equals($$ select count(*) from auto_tokens where referee_name = 'Auto 3' and public.submit_reference(token,
+  '{"safeguarding_concerns":"no","disciplinary":"no","would_reemploy":"yes","skill_teamwork":"Poor"}') $$, 1, 'a reference with a poor rating is accepted');
+reset role;
+set local role authenticated;
+select tests.login(:recr);
+select tests.equals($$ select count(*) from public.referee_requests where referee_name = 'Auto 1' and status = 'verified'
+  and reviewed_by is null and reviewed_at is not null $$, 1, 'a clean reference verifies itself, with no reviewer');
+select tests.equals($$ select count(*) from public.referee_requests where referee_name in ('Auto 2', 'Auto 3') and status = 'received' $$, 2,
+  'a concern or a poor rating waits for HR');
+select tests.fails($$ update public.referee_requests set status = 'verified' where referee_name = 'Auto 2' $$, 'Only an HR manager');
+select tests.fails($$ select app.reference_clean('{}'::jsonb) $$, 'permission denied');
 
 -- ------------------------------------------- safeguarding and documents ----
 select tests.login(:hr);
@@ -480,7 +507,7 @@ select tests.fails($$ select public.save_my_referee(alex_app, null, 'X', 'x@x.te
 select tests.login(:recr);
 select tests.equals($$ select count(*) from public.referee_requests where referee_email = 'rita@ref.test' and from_applicant $$, 1,
   'HR sees a referee the applicant added');
-update public.referee_requests set status = 'sent' where referee_email = 'rita@ref.test';
+select count(public.issue_reference_link(id)) from public.referee_requests where referee_email = 'rita@ref.test';
 select tests.login(:applicant, 'aal1');
 select tests.fails($$ select public.remove_my_referee(id) from public.my_referees() where referee_email = 'rita@ref.test' $$,
   'already been contacted');

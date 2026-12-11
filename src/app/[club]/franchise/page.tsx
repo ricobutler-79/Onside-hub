@@ -81,7 +81,7 @@ export default async function FranchisePage({ params, searchParams }: PageProps<
   ].filter(Boolean).join(' · ');
 
   return (
-    <HubShell club={club} role={role} email={email} finance={finance} operations={operations} section="franchise">
+    <HubShell club={club} role={role} email={email} finance={finance} operations={operations} section="franchise" root>
       <PageHeading tone="neutral" eyebrow="Finance" title="Franchises">
         <Link className="button secondary" href={`${base}/import?${new URLSearchParams({ ...(month !== 'all' ? { month } : {}), ...(franchiseId ? { franchise: franchiseId } : {}), ...(settingId ? { setting: settingId } : {}) })}`}><Upload size={16} aria-hidden="true" /> Import</Link>
         <Link className="button secondary" href={`${base}/directory`}><Settings2 size={16} aria-hidden="true" /> Rates &amp; settings</Link>

@@ -49,7 +49,7 @@ export default async function ZincPage({ params, searchParams }: PageProps<{ clu
   const open = rows.filter((r) => r.provider_request_id && isOpenScreening(r)).length;
 
   return (
-    <HubShell club={club} role={role} email={email} finance={finance} operations={operations} section="zinc">
+    <HubShell club={club} role={role} email={email} finance={finance} operations={operations} section="zinc" root>
       <PageHeading
         tone="neutral"
         eyebrow="Compliance"

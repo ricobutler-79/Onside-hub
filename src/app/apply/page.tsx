@@ -101,8 +101,6 @@ export default async function ApplicantHomePage({ searchParams }: PageProps<obje
     refereeCount: myReferees.length,
     verifiedChecks: ((myChecks ?? []) as { type: string }[]).map((c) => c.type),
     zincCheck: Boolean(openApp?.zinc_check),
-    hasDeclaration: null,
-    canDeclare: false,
     toSign,
   }) : [];
   const neededHref = (key: string) => key === 'form' && openForm ? `/apply/${openForm.id}`

@@ -91,7 +91,7 @@ export default async function TeamPage({ params, searchParams }: PageProps<{ clu
   const withOperations = members.filter((m) => m.role === 'owner' || m.can_operations).length;
 
   return (
-    <HubShell club={club} role={role} email={email} finance={finance} operations={operations} section="team">
+    <HubShell club={club} role={role} email={email} finance={finance} operations={operations} section="team" root>
       <PageHeading
         tone="neutral"
         eyebrow="Settings"

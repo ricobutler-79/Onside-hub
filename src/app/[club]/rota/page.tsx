@@ -207,7 +207,7 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
     .filter((g) => g.own.length > 0);
 
   return (
-    <HubShell club={club} role={role} email={email} finance={finance} operations={operations} section="rota">
+    <HubShell club={club} role={role} email={email} finance={finance} operations={operations} section="rota" root>
       <Flash notice={param(query.notice)} error={param(query.error)} />
 
       {toNotify && (

@@ -37,13 +37,21 @@ export function hireStages(input: {
   checks: CheckLike[];
   blockers: string[];
   contractSigned: boolean;
+  /** Verified references against the number the club asks for. They verify themselves when the referee replies. */
+  references?: { verified: number; required: number };
 }): { stages: HireStage[]; current: HireStageKey | null } {
   const { tasks, checks, blockers } = input;
   const trainingMissing = (pattern: RegExp) => blockers.some((b) => /^Training:/i.test(b) && pattern.test(b));
   const lines: Record<HireStageKey, HireLine[]> = {
     application: [
       { key: 'application_received', label: 'Application reviewed', done: taskDone(tasks, 'application_received') },
-      { key: 'references_requested', label: 'References verified', done: taskDone(tasks, 'references_requested') },
+      {
+        key: 'references_requested',
+        label: 'References verified',
+        // Read from the references themselves; the old step still counts where it was ticked by hand.
+        done: taskDone(tasks, 'references_requested')
+          || Boolean(input.references && input.references.verified >= input.references.required),
+      },
     ],
     interview: [
       { key: 'interview_one', label: 'Interview', done: taskDone(tasks, 'interview_one') },

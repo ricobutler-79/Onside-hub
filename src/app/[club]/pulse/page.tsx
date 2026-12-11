@@ -94,7 +94,7 @@ export default async function PulsePage({ params, searchParams }: PageProps<{ cl
   const today = (i: number) => (i === todayIndex ? 'is-today' : undefined);
 
   return (
-    <HubShell club={club} role={role} email={email} finance={finance} operations={operations} section="pulse">
+    <HubShell club={club} role={role} email={email} finance={finance} operations={operations} section="pulse" root>
       <header className="pn-head">
         <div>
           <span className="pn-eyebrow">Pulse</span>

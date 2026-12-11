@@ -40,9 +40,6 @@ Applicants complete their own application form online at `/apply`.
    including that any **gap of 3 months or more is explained**.
 3. **Review (staff):** read the answers, then *Accept* (ticks “Review the completed application” and adds their
    referees as draft reference requests) or *Send back for changes* with a note the applicant sees.
-4. **Declaration (applicant):** after a passed shortlisting decision, the applicant confirms the safeguarding
-   commitments and says whether there’s anything to discuss in confidence. They never type details: HR follows
-   up privately. HR sees the answer on the application.
 
 Rules: applicants see only their own records and never the recruitment steps, references, checks detail or
 documents; staff can’t edit an applicant’s answers; team members are never sent emailed sign-in links (they keep

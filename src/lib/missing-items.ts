@@ -15,10 +15,6 @@ export type MissingInput = {
   files: Pick<ApplicantFile, 'kind' | 'review_status'>[];
   /** Referees we hold for this application. */
   refereeCount: number;
-  /** null when the viewer can't see declarations (recruiters): the item is then left out. */
-  hasDeclaration: boolean | null;
-  /** The database would let them make their declaration now (shortlisted, not yet reviewed). */
-  canDeclare: boolean;
   /** Checks already verified (e.g. through Zinc): the matching documents aren't asked for again. */
   verifiedChecks?: string[];
   /** A Zinc background check has been sent: Zinc collects ID and right to work, so we don't ask for them. */
@@ -59,11 +55,6 @@ export function missingItems(input: MissingInput): MissingItem[] {
       items.push({ key: 'referees', text: `Add ${short === 1 ? 'one more referee' : `${short} referees`}: name, email and how they know you` });
     }
   }
-  // The declaration form sits with their application form here.
-  if (hasForm && input.canDeclare && input.hasDeclaration === false) {
-    items.push({ key: 'declaration', text: 'Complete the safeguarding declaration' });
-  }
-
   if (input.toSign && input.toSign > 0) {
     items.push({ key: 'sign', text: `Sign the ${input.toSign === 1 ? 'document' : `${input.toSign} documents`} waiting for you` });
   }

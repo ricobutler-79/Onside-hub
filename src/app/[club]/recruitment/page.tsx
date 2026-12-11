@@ -59,7 +59,7 @@ export default async function RecruitmentPage({ params, searchParams }: PageProp
   const nameOf = new Map(applications.map((app) => [app.id, app.people ? `${app.people.first_name} ${app.people.last_name}` : 'Unknown']));
 
   return (
-    <HubShell club={club} role={role} email={email} finance={finance} operations={operations} section="recruitment">
+    <HubShell club={club} role={role} email={email} finance={finance} operations={operations} section="recruitment" root>
       <PageHeading
         eyebrow="Your team"
         title="Recruitment"
