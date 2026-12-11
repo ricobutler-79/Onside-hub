@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { LinkPending } from '@/components/link-pending';
 import { notFound } from 'next/navigation';
-import { ArrowRight, Camera, ClipboardCheck, FileText, KeyRound, Lock, LockOpen, Upload } from 'lucide-react';
+import { ArrowRight, Camera, ClipboardCheck, FileText, KeyRound, Lock, LockOpen, Upload, CalendarRange } from 'lucide-react';
 import { HubShell } from '@/components/hub-shell';
 import { SubmitButton } from '@/components/submit-button';
 import { BackLink, Field, Flash, PageHeading, Panel, Pill, param, type PageProps } from '@/components/ui';
@@ -276,6 +276,14 @@ export default async function PersonPage({ params, searchParams }: PageProps<Par
           <Lock size={15} aria-hidden="true" />
           <strong>Secure documents</strong>
           <span>{vaultDocs.length + vaultReferences.length} kept · ID, DBS, Zinc evidence, references</span>
+          <ArrowRight size={15} aria-hidden="true" />
+        </Link>
+      )}
+      {operations && person.status === 'active' && (
+        <Link className="vault-link" href={`${base}/rota`}>
+          <CalendarRange size={15} aria-hidden="true" />
+          <strong>Rota</strong>
+          <span>Their next two weeks, as the cards {person.first_name} sees</span>
           <ArrowRight size={15} aria-hidden="true" />
         </Link>
       )}
