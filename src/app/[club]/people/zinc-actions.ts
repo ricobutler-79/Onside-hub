@@ -264,6 +264,14 @@ export async function saveZincReport(form: FormData) {
   }
   if (pdf.byteLength > 10 * 1024 * 1024) backWith(back, 'error', 'The Zinc report is over 10 MB. Download it from Zinc instead.');
 
+  // Saved once: the same report is never stored again, and a request has one saved report.
+  const fingerprint = await sha256Hex(pdf);
+  const { data: already } = await supabase.from('documents').select('id, sha256, uploaded_at')
+    .eq('org_id', club.id).eq('person_id', input.person_id).eq('kind', 'screening_report');
+  const saved = ((already ?? []) as { id: string; sha256: string | null; uploaded_at: string }[])
+    .some((d) => d.sha256 === fingerprint || Date.parse(d.uploaded_at) >= Date.parse(screening.requested_at));
+  if (saved) backWith(back, 'notice', 'Zinc evidence is already saved in their documents.');
+
   const path = `${club.id}/${input.person_id}/${crypto.randomUUID()}`;
   const storage = supabase.storage.from('people-documents');
   const upload = await storage.upload(path, pdf, { contentType: 'application/pdf', upsert: false });
@@ -277,14 +285,14 @@ export async function saveZincReport(form: FormData) {
     file_name: `Zinc report ${new Date().toISOString().slice(0, 10)}.pdf`,
     mime_type: 'application/pdf',
     size_bytes: pdf.byteLength,
-    sha256: await sha256Hex(pdf),
+    sha256: fingerprint,
   });
   if (error) {
     await storage.remove([path]);
     backWith(back, 'error', friendlyError(error));
   }
   revalidatePath(back.replace(/\?.*$/, ''));
-  backWith(back, 'notice', 'Zinc report saved to documents.');
+  backWith(back, 'notice', 'Zinc evidence saved to their documents.');
 }
 
 /**

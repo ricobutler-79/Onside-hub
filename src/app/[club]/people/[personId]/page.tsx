@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { LinkPending } from '@/components/link-pending';
 import { notFound } from 'next/navigation';
-import { Camera, FileText, KeyRound, Lock, LockOpen, Upload } from 'lucide-react';
+import { ArrowRight, Camera, FileText, KeyRound, Lock, LockOpen, Upload } from 'lucide-react';
 import { HubShell } from '@/components/hub-shell';
 import { SubmitButton } from '@/components/submit-button';
 import { BackLink, Field, Flash, PageHeading, Panel, Pill, param, type PageProps } from '@/components/ui';
@@ -18,8 +18,9 @@ import {
   restrictedDocuments,
   stageLabels,
   workAreaLabels,
+  referenceStatusLabels,
 } from '@/lib/labels';
-import type { Application, Check, CheckStatus, DocumentRecord, PassportExemption, Person, PersonDetails, Qualification, Vacancy } from '@/lib/types';
+import type { Application, Check, CheckStatus, DocumentRecord, PassportExemption, Person, PersonDetails, Qualification, ReferenceStatus, Vacancy } from '@/lib/types';
 import {
   deleteDocument, deleteQualification, removeStaffPhoto, invitePerson, savePersonDetails, saveQualification, setPassportExemption, startApplication, updateCheck, updatePerson, uploadDocument, uploadStaffPhoto,
 } from '../actions';
@@ -72,6 +73,13 @@ export default async function PersonPage({ params, searchParams }: PageProps<Par
 
   const person = personResult.data as Person | null;
   if (!person) notFound();
+  // Returned references, for the vault. HR only: nobody else is shown the vault.
+  const applicationIds = ((applicationsResult.data ?? []) as { id: string }[]).map((a) => a.id);
+  const { data: referenceRows } = isHr(role) && applicationIds.length
+    ? await supabase.from('referee_requests').select('id, referee_name, referee_org, status, received_at')
+        .eq('org_id', club.id).in('application_id', applicationIds).not('response', 'is', null).order('received_at', { ascending: false })
+    : { data: null };
+  const vaultReferences = (referenceRows ?? []) as { id: string; referee_name: string; referee_org: string | null; status: ReferenceStatus; received_at: string | null }[];
   const checks = (checksResult.data ?? []) as Check[];
   const documents = (documentsResult.data ?? []) as DocumentRecord[];
   const applications = (applicationsResult.data ?? []) as unknown as (Application & { vacancies: { title: string } | null })[];
@@ -176,7 +184,7 @@ export default async function PersonPage({ params, searchParams }: PageProps<Par
     { key: 'overview', label: 'Overview' },
     { key: 'checks', label: 'Checks', count: checksOpen, alert: checks.some((c) => c.status === 'needs_action') },
     { key: 'training', label: 'Training', count: qualifications.length },
-    { key: 'documents', label: 'Documents', count: documents.length + signatures.length },
+    { key: 'documents', label: 'Documents', count: documents.length + signatures.length + vaultReferences.length },
     { key: 'recruitment', label: 'Recruitment', count: applications.length },
   ];
   const hiddenIds = (
@@ -258,6 +266,14 @@ export default async function PersonPage({ params, searchParams }: PageProps<Par
         />
       ) : (
         <StaffPassport items={passportItems} onsideId={onsideId} />
+      )}
+      {hr && (
+        <Link className="vault-link" href={`${base}?tab=documents`}>
+          <Lock size={15} aria-hidden="true" />
+          <strong>Secure documents</strong>
+          <span>{vaultDocs.length + vaultReferences.length} kept · ID, DBS, Zinc evidence, references</span>
+          <ArrowRight size={15} aria-hidden="true" />
+        </Link>
       )}
       {hr && (
         <details className="inline-edit passport-manage">
@@ -489,6 +505,7 @@ export default async function PersonPage({ params, searchParams }: PageProps<Par
               dbsAlreadyVerified={checks.some((c) => c.type === 'dbs' && c.status === 'verified')}
               rightToWorkAlreadyVerified={checks.some((c) => c.type === 'right_to_work' && c.status === 'verified')}
               identityAlreadyVerified={checks.some((c) => c.type === 'identity' && c.status === 'verified')}
+              savedReports={documents.filter((d) => d.kind === 'screening_report')}
             />
           )}
           </div>
@@ -560,8 +577,8 @@ export default async function PersonPage({ params, searchParams }: PageProps<Par
                     {vaultUntil ? <LockOpen size={20} aria-hidden="true" /> : <Lock size={20} aria-hidden="true" />}
                   </span>
                   <div>
-                    <h2>Vault</h2>
-                    <p>ID, right to work, DBS and background check reports. HR only; every opening is recorded.</p>
+                    <h2>Secure documents</h2>
+                    <p>ID, right to work, DBS, Zinc evidence and references. HR only, with your code; every opening is recorded.</p>
                   </div>
                 </div>
                 {vaultUntil ? (
@@ -574,11 +591,24 @@ export default async function PersonPage({ params, searchParams }: PageProps<Par
                   </a>
                 )}
               </div>
-              {vaultDocs.length === 0 ? (
-                <p className="empty">Nothing in the vault yet. Upload ID, right-to-work and DBS documents below.</p>
+              {vaultDocs.length + vaultReferences.length === 0 ? (
+                <p className="empty">Nothing here yet. Zinc evidence, references and uploaded ID, right-to-work and DBS documents are kept here.</p>
               ) : (
                 <table className="table">
                   <tbody>
+                    {vaultReferences.map((ref) => (
+                      <tr key={ref.id}>
+                        <td>
+                          <a href={`${base}/references/${ref.id}`}>
+                            {vaultUntil ? <FileText size={14} aria-hidden="true" /> : <Lock size={14} aria-hidden="true" />} Reference from {ref.referee_name}
+                          </a>
+                          <small>
+                            Reference{ref.referee_org ? ` · ${ref.referee_org}` : ''} · {referenceStatusLabels[ref.status]} · {formatDate(ref.received_at)} · {openedSummary(ref.id)}
+                          </small>
+                        </td>
+                        <td />
+                      </tr>
+                    ))}
                     {vaultDocs.map((doc) => (
                       <tr key={doc.id}>
                         <td>

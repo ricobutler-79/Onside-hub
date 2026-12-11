@@ -40,6 +40,7 @@ export function BackgroundChecks({
   dbsAlreadyVerified,
   rightToWorkAlreadyVerified,
   identityAlreadyVerified = false,
+  savedReports = [],
 }: {
   clubSlug: string;
   personId: string;
@@ -50,6 +51,8 @@ export function BackgroundChecks({
   dbsAlreadyVerified: boolean;
   rightToWorkAlreadyVerified: boolean;
   identityAlreadyVerified?: boolean;
+  /** Zinc reports already in this person's documents: a request with one shows "Saved", not the save button. */
+  savedReports?: { id: string; uploaded_at: string }[];
 }) {
   const hidden = (screeningId?: string) => (
     <>
@@ -139,12 +142,19 @@ export function BackgroundChecks({
                   </button>
                 </form>
               )}
-              {r.provider_request_id && !isOpenScreening(r) && r.status !== 'cancelled' && (
-                <form action={saveZincReport}>
-                  {hidden(r.id)}
-                  <button className="button secondary small" type="submit">Save report to documents</button>
-                </form>
-              )}
+              {r.provider_request_id && !isOpenScreening(r) && r.status !== 'cancelled' && (() => {
+                const saved = savedReports.find((d) => Date.parse(d.uploaded_at) >= Date.parse(r.requested_at));
+                return saved ? (
+                  <a className="button secondary small" href={`/${clubSlug}/people/${personId}/documents/${saved.id}`}>
+                    <ShieldCheck size={14} aria-hidden="true" /> Evidence saved – open
+                  </a>
+                ) : (
+                  <form action={saveZincReport}>
+                    {hidden(r.id)}
+                    <button className="button secondary small" type="submit">Save report to documents</button>
+                  </form>
+                );
+              })()}
               {r.report_url && (
                 <a className="zinc-link" href={r.report_url} target="_blank" rel="noopener noreferrer">
                   Open Zinc report <ExternalLink size={14} aria-hidden="true" />
