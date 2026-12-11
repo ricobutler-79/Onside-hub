@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { ArrowLeft, Grid2X2, LogOut, ShieldCheck, UsersRound, ClipboardList, BookUser, Settings2, FileSignature, CalendarDays, Wallet, Activity, CalendarRange, PoundSterling, School } from 'lucide-react';
+import { ArrowLeft, Grid2X2, LogOut, ShieldCheck, UsersRound, ClipboardList, BookUser, Settings2, FileSignature, CalendarDays, Wallet, Activity, CalendarRange, PoundSterling, School, ClipboardCheck } from 'lucide-react';
 import { signOut } from '@/app/sign-in/actions';
 import { canRecruit, isHr, isOwner } from '@/lib/auth';
 import { groupSlug, sectionGroup, sectionTheme, themeClass, type Group, type Section } from '@/lib/themes';
@@ -39,6 +39,7 @@ export function HubShell({
     { key: 'leave', href: `${base}/leave`, label: 'Annual leave', icon: CalendarDays, show: isHr(role) },
     { key: 'central-record', href: `${base}/central-record`, label: 'Central record', icon: BookUser, show: isHr(role) },
     { key: 'zinc', href: `${base}/zinc`, label: 'Zinc checks', icon: ShieldCheck, show: isHr(role) },
+    { key: 'observations', href: `${base}/observations`, label: 'Observations', icon: ClipboardCheck, show: isHr(role) },
     { key: 'pulse', href: `${base}/pulse`, label: 'Pulse', icon: Activity, show: operations },
     { key: 'rota', href: `${base}/rota`, label: 'Rota', icon: CalendarRange, show: operations },
     { key: 'payroll', href: `${base}/payroll`, label: 'Payroll', icon: PoundSterling, show: finance },

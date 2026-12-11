@@ -1657,12 +1657,88 @@ select tests.fails($$ select public.confirm_my_details(alex, '07000 000004', '20
 select tests.equals($$ select count(*) from public.detail_checks $$, 0, 'applicants can''t see anyone''s details check');
 select tests.login(:outsider);
 select tests.equals($$ select count(*) from public.detail_checks $$, 0, 'other clubs can''t see details checks');
+
+-- ---------------------------------------------------------------------------
+-- Staff observations (staff_observations, my_observations and its two save functions)
+-- ---------------------------------------------------------------------------
+-- Only HR plans one, and only for their own club.
+select tests.login(:recr);
+select tests.fails($$ insert into public.staff_observations (org_id, person_id, context) select org_a, sky, 'schools' from ids $$, 'row-level security');
+select tests.login(:outsider);
+select tests.fails($$ insert into public.staff_observations (org_id, person_id, context) select org_a, sky, 'schools' from ids $$, 'row-level security');
+select tests.login(:hr);
+insert into public.staff_observations (org_id, person_id, context, planned_for) select org_a, sky, 'schools', current_date from ids;
+alter table ids add column obs uuid;
+update ids set obs = (select id from public.staff_observations where person_id = (select sky from ids));
+select tests.equals($$ select count(*) from public.staff_observations where status = 'planned' and recorded_by = auth.uid() $$, 1, 'HR plans an observation');
+-- HR can't write the member of staff's side, the status or who shared it.
+select tests.fails($$ update public.staff_observations set self_note = 'written by HR' $$, 'permission denied');
+select tests.fails($$ update public.staff_observations set reply_well = 'written by HR', read_at = now() $$, 'permission denied');
+select tests.fails($$ update public.staff_observations set status = 'shared' $$, 'permission denied');
+select tests.fails($$ insert into public.staff_observations (org_id, person_id, context, status) select org_a, sky, 'schools', 'shared' from ids $$, 'permission denied');
+select tests.fails($$ select public.share_staff_observation(obs) from ids $$, 'date of the observation');
+update public.staff_observations set observed_on = current_date, observer = 'Hattie HR', overall = 'on_track', went_well = 'Calm voice',
+  ratings = '{"safety": {"score": 4, "seen": ["Headcounts"], "note": ""}, "prof": {"score": "ns", "seen": [], "note": ""}}'::jsonb;
+
+-- Nobody else reads the table: recruiters, other clubs, applicants, or the member of staff directly.
+select tests.login(:recr);
+select tests.equals($$ select count(*) from public.staff_observations $$, 0, 'recruiters cannot read staff observations');
+select tests.fails($$ select public.share_staff_observation(obs) from ids $$, 'Only an HR manager or owner');
+select tests.login(:outsider);
+select tests.equals($$ select count(*) from public.staff_observations $$, 0, 'another club cannot read staff observations');
+select tests.login(:applicant, 'aal1');
+select tests.equals($$ select count(*) from public.staff_observations $$, 0, 'applicants cannot read staff observations');
+select tests.equals($$ select count(*) from public.my_observations() $$, 0, 'my_observations is only ever your own');
+select tests.fails($$ select public.save_my_self_assessment(obs, array['voice'], 'plan', null) from ids $$, 'only fill in your own');
+select tests.fails($$ select public.save_my_observation_reply(obs, 'Mine', null, true, true) from ids $$, 'only reply to your own');
+
+-- The member of staff: self-assessment first, and nothing of the observer's side until it is shared.
+select tests.login(:sky, 'aal1');
+select tests.equals($$ select count(*) from public.staff_observations $$, 0, 'staff cannot read the table directly');
+select tests.equals($$ select count(*) from public.my_observations() where status = 'planned' and observed_on is null and observer is null
+  and ratings is null and overall is null and went_well is null $$, 1, 'the observer''s side is hidden until it is shared');
+select tests.fails($$ select public.save_my_self_assessment(obs, array['a', 'b', 'c', 'd'], null, null) from ids $$, 'up to three');
+select tests.fails($$ select public.save_my_self_assessment(obs, array['Not A Key!'], null, null) from ids $$, 'aren’t valid');
+select tests.fails($$ select public.save_my_observation_reply(obs, 'Too soon', null, true, false) from ids $$, 'hasn’t been shared');
+select tests.fails($$ select public.share_staff_observation(obs) from ids $$, 'Only an HR manager or owner');
+select public.save_my_self_assessment(obs, array['voice', 'active'], 'subject', ' I talk for too long ') from ids;
+select tests.equals($$ select count(*) from public.my_observations() where self_strengths = array['voice', 'active'] and self_improve = 'subject'
+  and self_note = 'I talk for too long' and self_at is not null $$, 1, 'staff save their own self-assessment');
+
+-- HR shares it: the member of staff now sees it, and the observer's side is locked.
+select tests.login(:hr);
+select tests.equals($$ select count(*) from public.staff_observations where self_improve = 'subject' $$, 1, 'HR sees the self-assessment');
+select public.share_staff_observation(obs) from ids;
+select tests.fails($$ select public.share_staff_observation(obs) from ids $$, 'already been shared');
+update public.staff_observations set went_well = 'Changed after sharing';
+select tests.equals($$ select count(*) from public.staff_observations where went_well = 'Calm voice' and status = 'shared' and shared_by = auth.uid() $$, 1,
+  'a shared observation can no longer be changed by HR');
+delete from public.staff_observations;
+select tests.equals($$ select count(*) from public.staff_observations $$, 1, 'a shared observation can''t be removed');
+
+select tests.login(:sky, 'aal1');
+select tests.equals($$ select count(*) from public.my_observations() where status = 'shared' and observer = 'Hattie HR' and overall = 'on_track'
+  and ratings -> 'safety' ->> 'score' = '4' $$, 1, 'staff see a shared observation');
+select tests.fails($$ select public.save_my_self_assessment(obs, array['voice'], null, null) from ids $$, 'self-assessment is closed');
+select public.save_my_observation_reply(obs, ' Kept my voice calm ', 'Shorter explanations', true, false) from ids;
+select tests.equals($$ select count(*) from public.my_observations() where reply_well = 'Kept my voice calm' and reply_help = 'Shorter explanations'
+  and read_at is not null and discussed_at is null $$, 1, 'staff reply to a shared observation');
+select public.save_my_observation_reply(obs, 'Kept my voice calm', null, false, true) from ids;
+select tests.equals($$ select count(*) from public.my_observations() where read_at is not null and discussed_at is not null and reply_help is null $$, 1,
+  'read and talked-through ticks stay once given');
+select tests.login(:hr);
+select tests.equals($$ select count(*) from public.staff_observations where reply_well = 'Kept my voice calm' and read_at is not null $$, 1, 'HR sees the reply');
+-- The pre-employment scorecard stays HR only, whatever happens here.
+select tests.login(:sky, 'aal1');
+select tests.equals($$ select count(*) from public.practical_observations $$, 0, 'staff still cannot read pre-employment observations');
 -- Someone who has left can no longer read or confirm.
 select tests.login(:hr);
 update public.people set status = 'left' where id = (select sky from ids);
 select tests.login(:sky, 'aal1');
 select tests.equals($$ select count(*) from public.my_details() $$, 0, 'leavers have no details to confirm');
 select tests.fails($$ select public.confirm_my_details(sky, '07000 000002', '2004-05-06', '2 New Road', 'Mum') from ids $$, 'only confirm your own');
+select tests.equals($$ select count(*) from public.my_observations() $$, 0, 'leavers no longer see their observations');
+select tests.fails($$ select public.save_my_observation_reply(obs, 'After leaving', null, true, true) from ids $$, 'only reply to your own');
 reset role;
 
 -- ---------------------------------------------------------------------------

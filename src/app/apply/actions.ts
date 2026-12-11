@@ -14,6 +14,7 @@ import { sendApplicantLink } from '@/lib/applicant-login';
 import { APPLICANT_FILE_KINDS } from '@/lib/applicant-files';
 import { cleanFileName, detectMimeType, MAX_UPLOAD_BYTES, sha256Hex } from '@/lib/files';
 import { createClient } from '@/lib/supabase/server';
+import { MAX_STRENGTHS, cleanSelfAssessment } from '@/lib/staff-observation';
 
 export async function requestApplicantLink(form: FormData) {
   const input = parseForm(z.object({ email: fields.email }), form);
@@ -295,4 +296,66 @@ export async function removeMyReferee(form: FormData) {
   if (error) backWith(back, 'error', error.code === '22023' ? error.message : friendlyError(error));
   revalidatePath('/apply');
   backWith(back, 'notice', 'Referee removed.');
+}
+
+// -------------------------------------------------------- observations --
+
+/** Staff: their self-assessment before an observation. The database checks it is their own and still open. */
+export async function saveMySelfAssessment(form: FormData) {
+  const id = String(form.get('observation_id') ?? '');
+  const back = /^[0-9a-f-]{36}$/i.test(id) ? `/apply/observations/${id}` : '/apply/observations';
+  const input = parseForm(z.object({
+    observation_id: fields.uuid,
+    context: z.enum(['schools', 'wraparound']),
+    improve: z.string().max(30).optional(),
+    note: z.string().max(1000).optional(),
+  }), form);
+  if (typeof input === 'string') backWith(back, 'error', input);
+
+  const picked = form.getAll('strengths').filter((value): value is string => typeof value === 'string');
+  const choices = cleanSelfAssessment(input.context, picked, input.improve);
+  if (choices.tooMany) backWith(back, 'error', `Please choose up to ${MAX_STRENGTHS} strengths.`);
+
+  const { supabase } = await requireApplicant();
+  const { error } = await supabase.rpc('save_my_self_assessment', {
+    p_observation: input.observation_id,
+    p_strengths: choices.strengths,
+    p_improve: choices.improve,
+    p_note: input.note ?? null,
+  });
+  if (error) backWith(back, 'error', friendlyError(error));
+
+  revalidatePath(back);
+  revalidatePath('/apply/observations');
+  revalidatePath('/apply');
+  backWith(back, 'notice', 'Thank you. Your observer will see this before they visit. You can change it until then.');
+}
+
+/** Staff: their reply to an observation that has been shared with them. */
+export async function saveMyObservationReply(form: FormData) {
+  const id = String(form.get('observation_id') ?? '');
+  const back = /^[0-9a-f-]{36}$/i.test(id) ? `/apply/observations/${id}` : '/apply/observations';
+  const input = parseForm(z.object({
+    observation_id: fields.uuid,
+    well: z.string().max(2000).optional(),
+    help: z.string().max(2000).optional(),
+    read: z.literal('on').optional(),
+    discussed: z.literal('on').optional(),
+  }), form);
+  if (typeof input === 'string') backWith(back, 'error', input);
+
+  const { supabase } = await requireApplicant();
+  const { error } = await supabase.rpc('save_my_observation_reply', {
+    p_observation: input.observation_id,
+    p_well: input.well ?? null,
+    p_help: input.help ?? null,
+    p_read: input.read === 'on',
+    p_discussed: input.discussed === 'on',
+  });
+  if (error) backWith(back, 'error', friendlyError(error));
+
+  revalidatePath(back);
+  revalidatePath('/apply/observations');
+  revalidatePath('/apply');
+  backWith(back, 'notice', 'Saved. Thank you for your reply.');
 }

@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { ArrowRight, BadgeCheck, Check, CircleCheck, Circle, Clock, FileUp, IdCard, RotateCcw, UserRound, UsersRound } from 'lucide-react';
+import { ArrowRight, BadgeCheck, Check, CircleCheck, Circle, ClipboardCheck, Clock, FileUp, IdCard, RotateCcw, UserRound, UsersRound } from 'lucide-react';
 import { ApplicantShell } from '@/components/applicant-shell';
 import { MyPayCard, type MyPay } from '@/components/my-pay';
 import { Flash, PageHeading, Panel, Pill, param, type PageProps } from '@/components/ui';
@@ -59,6 +59,10 @@ export default async function ApplicantHomePage({ searchParams }: PageProps<obje
   const { data: detailRows } = await supabase.rpc('my_details');
   const myDetails = (detailRows ?? []) as { first_name: string; confirmed_at: string | null }[];
   const detailsToCheck = myDetails.find((d) => !d.confirmed_at);
+  // Staff: their own observations (none for applicants and school contacts). One needing them comes first.
+  const { data: observationRows } = await supabase.rpc('my_observations');
+  const myObservations = (observationRows ?? []) as { id: string; status: string; self_at: string | null; read_at: string | null }[];
+  const observationToDo = myObservations.find((o) => (o.status === 'shared' ? !o.read_at : !o.self_at));
   const pay = ((payResult.data ?? []) as MyPay[])[0];
   const hasOnsideId = ((idResult.data ?? []) as unknown[]).length > 0;
   const upcomingShifts = shiftsResult.count ?? 0;
@@ -132,6 +136,7 @@ export default async function ApplicantHomePage({ searchParams }: PageProps<obje
       <PageHeading eyebrow="Onside portal" title={(statements.length || reviews.length) && !forms.length && !documents.length ? 'Your profit share statements' : 'Your applications and documents'}>
         {hasOnsideId && <Link className="button danger" href="/apply/id"><IdCard size={16} aria-hidden="true" /> Your Onside ID</Link>}
         {myDetails.length > 0 && !detailsToCheck && <Link className="button secondary" href="/apply/details"><UserRound size={16} aria-hidden="true" /> Your details</Link>}
+        {myObservations.length > 0 && <Link className="button secondary" href="/apply/observations"><ClipboardCheck size={16} aria-hidden="true" /> Your observations</Link>}
         {upcomingShifts > 0 && <Link className="button secondary" href="/apply/rota">Your shifts · {upcomingShifts} coming up</Link>}
         {leave && <Link className="button secondary" href="/apply/leave">Annual leave · {formatDays(leave.remaining_days)} left</Link>}
       </PageHeading>
@@ -144,6 +149,19 @@ export default async function ApplicantHomePage({ searchParams }: PageProps<obje
             <p>Two minutes on your phone: make sure your number, address and emergency contact are right.</p>
           </div>
           <Link className="button danger" href="/apply/details"><BadgeCheck size={18} aria-hidden="true" /> Check my details</Link>
+        </section>
+      )}
+      {observationToDo && (
+        <section className="sent-next dc-nudge">
+          <div>
+            <h2>{observationToDo.status === 'shared' ? 'Your observation is ready to read' : 'You have an observation coming up'}</h2>
+            <p>{observationToDo.status === 'shared'
+              ? 'See what your observer saw, add your own thoughts and tick that you’ve read it.'
+              : 'Two minutes on your phone: tell us your strengths and the one thing you’d most like to get better at.'}</p>
+          </div>
+          <Link className="button danger" href={`/apply/observations/${observationToDo.id}`}>
+            <ClipboardCheck size={18} aria-hidden="true" /> {observationToDo.status === 'shared' ? 'Read my observation' : 'Fill in my self-assessment'}
+          </Link>
         </section>
       )}
       {pay && <MyPayCard pay={pay} />}
@@ -316,7 +334,7 @@ export default async function ApplicantHomePage({ searchParams }: PageProps<obje
             statementHref={(id) => `/apply/statements/draft/${id}`} reportHref="/apply/statements/report?preview=1" />
         </>
       )}
-      {(forms.length > 0 || (!leave && documents.length === 0 && statements.length === 0 && reviews.length === 0 && myDetails.length === 0)) && (
+      {(forms.length > 0 || (!leave && documents.length === 0 && statements.length === 0 && reviews.length === 0 && myDetails.length === 0 && myObservations.length === 0)) && (
         <Panel title={forms.length ? 'Your applications' : 'Nothing here yet'}>
           {forms.length === 0 ? (
             <p className="empty">

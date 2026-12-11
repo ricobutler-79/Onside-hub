@@ -68,6 +68,13 @@ Read README.md (structure, conventions) and SECURITY.md (model, rules) before ch
   The safeguarding declaration is no longer asked for or shown (handled outside the hub); its table and rules stay, unused.
 - Practical observation scorecard (`practical_observations`, `src/lib/observation.ts`): HR and owner only (RLS `hr_orgs`);
   never shown to recruiters, the candidate or a school. Ratings are green/amber/red with notes; tracked, not blocking.
+- Staff observations (`staff_observations`, `src/lib/staff-observation.ts`): ongoing observations of current staff, shared with them
+  as a two-way exercise, and separate from the HR-only pre-employment scorecard above (which stays hidden after they join). HR and the
+  owner plan and fill them in (`people/[personId]/observations`); column grants keep HR off the member of staff's answers and the status.
+  Staff never read the table: `my_observations()` returns only their own and blanks the observer's side until `share_staff_observation()`
+  has run; they write only through `save_my_self_assessment()` (before sharing) and `save_my_observation_reply()` (after). Sharing locks
+  the observer's side. Scores are 1 to 4 or "not seen" and nothing has to be scored: never make a standard a blocker. The PDF is drawn
+  from the stored answers each time (`staff-observation-pdf.ts`). Keep the HR form tablet-friendly and the portal pages phone-first.
 - Training set-up email: accepting an application form emails the club's training contact
   (`organisations.training_contact_*`, owner-set) via `src/lib/training-request.ts`, with only the candidate's
   name, email and role; each send is recorded in `training_requests`. It must never block the accept.
