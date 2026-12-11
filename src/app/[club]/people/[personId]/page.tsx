@@ -756,14 +756,16 @@ export default async function PersonPage({ params, searchParams }: PageProps<Par
             )}
             <form className="form panel-body" action={startApplication}>
               {hiddenIds}
-              <Field label="Vacancy">
-                <select name="vacancy_id" defaultValue="">
-                  <option value="">General application</option>
-                  {vacancies.map((v) => (
-                    <option key={v.id} value={v.id}>{v.title}</option>
-                  ))}
-                </select>
-              </Field>
+              {vacancies.length > 0 && (
+                <Field label="Vacancy">
+                  <select name="vacancy_id" defaultValue="">
+                    <option value="">General application</option>
+                    {vacancies.map((v) => (
+                      <option key={v.id} value={v.id}>{v.title}</option>
+                    ))}
+                  </select>
+                </Field>
+              )}
               <button className="button accent small" type="submit">Start recruitment</button>
             </form>
           </Panel>
