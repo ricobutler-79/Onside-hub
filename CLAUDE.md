@@ -46,7 +46,7 @@ Read README.md (structure, conventions) and SECURITY.md (model, rules) before ch
   matching must stay the same as `src/lib/compliance.ts`. The training rule is for new starters only: it is not part
   of `app.is_cleared()`. Recruitment steps, references and declarations are tracked, not blocking.
 - Recruitment is shown as five stages (application, interview, vetting, training, contract): `src/lib/hire-stages.ts`. It is display only.
-  Vetting, training and the contract are read from the checks, certificates and signed documents; the other stored steps are no longer shown.
+  References, vetting, training and the contract are read from the references, checks, certificates and signed documents; the other stored steps are no longer shown.
 - Keep `labels.ts` `mandatoryChecks` / `restrictedDocuments` in sync with
   `app.mandatory_check()` / `app.restricted_document()`.
 - Applicant portal (`src/app/apply`): use `requireApplicant()`; applicants are aal1 users with no
@@ -61,6 +61,11 @@ Read README.md (structure, conventions) and SECURITY.md (model, rules) before ch
 - Applicant referees: candidates add, change and remove their own referees in the portal only through `save_my_referee()` /
   `remove_my_referee()` and read them through `my_referees()` (never the reference itself). Only draft referees can change;
   once HR sends a request it is locked. They still get no direct access to `referee_requests`.
+- References verify themselves: `submit_reference()` marks a returned reference verified straight away when `app.reference_clean()`
+  finds nothing to look into (no safeguarding concern, no disciplinary action, would employ again, no skill rated poor; a missing
+  answer is never clean). Anything else stays "received" for an HR manager or owner — the owner's decision. Keep `app.reference_clean()`
+  the same as `referenceFlags()` in `src/lib/reference-questions.ts`. Signed-in users can never use the automatic route.
+  The safeguarding declaration is no longer asked for or shown (handled outside the hub); its table and rules stay, unused.
 - Training set-up email: accepting an application form emails the club's training contact
   (`organisations.training_contact_*`, owner-set) via `src/lib/training-request.ts`, with only the candidate's
   name, email and role; each send is recorded in `training_requests`. It must never block the accept.

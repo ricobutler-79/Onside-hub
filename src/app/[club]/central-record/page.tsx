@@ -205,7 +205,7 @@ export default async function CentralRecordPage({ params, searchParams }: PagePr
   };
 
   return (
-    <HubShell club={club} role={role} email={email} finance={finance} operations={operations} section="central-record">
+    <HubShell club={club} role={role} email={email} finance={finance} operations={operations} section="central-record" root>
       <PageHeading
         tone="neutral"
         eyebrow="Compliance"

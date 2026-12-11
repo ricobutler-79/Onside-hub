@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { Grid2X2, LogOut, ShieldCheck, UsersRound, ClipboardList, BookUser, Settings2, FileSignature, CalendarDays, Wallet, Activity, CalendarRange, PoundSterling, School } from 'lucide-react';
+import { ArrowLeft, Grid2X2, LogOut, ShieldCheck, UsersRound, ClipboardList, BookUser, Settings2, FileSignature, CalendarDays, Wallet, Activity, CalendarRange, PoundSterling, School } from 'lucide-react';
 import { signOut } from '@/app/sign-in/actions';
 import { canRecruit, isHr, isOwner } from '@/lib/auth';
 import { groupSlug, sectionGroup, sectionTheme, themeClass, type Group, type Section } from '@/lib/themes';
@@ -16,6 +16,7 @@ export function HubShell({
   operations = false,
   section,
   group,
+  root = false,
   children,
 }: {
   club: Club;
@@ -26,6 +27,8 @@ export function HubShell({
   section: Section;
   /** On the home page: the group whose tiles are showing, so its tab is lit. */
   group?: Group;
+  /** A section's first page: shows a way back to its group's tiles (or home). Deeper pages bring their own back link. */
+  root?: boolean;
   children: React.ReactNode;
 }) {
   const base = `/${club.slug}`;
@@ -121,6 +124,12 @@ export function HubShell({
       )}
 
       <main id="content" className="main">
+        {(root || onTiles) && (
+          <Link className="back-link" href={!onTiles && currentGroup && pagesIn(currentGroup).length > 1 ? `${base}?group=${groupSlug[currentGroup]}` : base}>
+            <ArrowLeft size={16} aria-hidden="true" />
+            {!onTiles && currentGroup && pagesIn(currentGroup).length > 1 ? currentGroup : 'Home'}
+          </Link>
+        )}
         {children}
       </main>
 

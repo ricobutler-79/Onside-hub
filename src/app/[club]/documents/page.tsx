@@ -56,7 +56,7 @@ export default async function DocumentsPage({ params, searchParams }: PageProps<
   const notAdded = missingStarterDocuments(latest.map((t) => t.title));
 
   return (
-    <HubShell club={club} role={role} email={email} finance={finance} operations={operations} section="documents">
+    <HubShell club={club} role={role} email={email} finance={finance} operations={operations} section="documents" root>
       <PageHeading
         eyebrow="Your team"
         title="Contracts & policies"

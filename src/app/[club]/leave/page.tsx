@@ -68,7 +68,7 @@ export default async function LeavePage({ params, searchParams }: PageProps<{ cl
   const noAllowance = people.filter((p) => p.status === 'active' && !withAllowance.has(p.id)).length;
 
   return (
-    <HubShell club={club} role={role} email={email} finance={finance} operations={operations} section="leave">
+    <HubShell club={club} role={role} email={email} finance={finance} operations={operations} section="leave" root>
       <PageHeading
         eyebrow="Your team"
         title="Annual leave"

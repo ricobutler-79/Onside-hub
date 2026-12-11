@@ -67,7 +67,7 @@ export default async function PeoplePage({ params, searchParams }: PageProps<{ c
   );
 
   return (
-    <HubShell club={club} role={role} email={email} finance={finance} operations={operations} section="people">
+    <HubShell club={club} role={role} email={email} finance={finance} operations={operations} section="people" root>
       <PageHeading eyebrow="Your team" title="People" description="Staff and applicants, with their passport at a glance.">
         {isHr(role) && (
           <Link className="button secondary" href={`/${club.slug}/people/details-check`}>

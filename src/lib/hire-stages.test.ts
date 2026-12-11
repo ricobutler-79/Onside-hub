@@ -42,3 +42,12 @@ test('everything done leaves no current stage', () => {
   });
   assert.equal(current, null);
 });
+
+test('references count as done once enough are verified, with no step to tick', () => {
+  const stage = (verified: number) => hireStages({
+    tasks: [done('application_received')], checks: [], blockers: [], contractSigned: false, references: { verified, required: 2 },
+  }).stages[0]!;
+  assert.equal(stage(0).complete, false);
+  assert.equal(stage(1).done, 1);
+  assert.equal(stage(2).complete, true);
+});

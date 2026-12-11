@@ -335,7 +335,7 @@ export async function reviewReference(form: FormData) {
       application_id: fields.uuid,
       reference_id: fields.uuid,
       status: z.enum(['verified', 'concern']),
-      review_notes: z.string().min(5, 'add a short note about how you checked it').max(4000),
+      review_notes: z.string().max(4000).optional(),
     }),
     form,
   );
@@ -344,12 +344,12 @@ export async function reviewReference(form: FormData) {
   const { supabase, club } = await requireMember(input.club, HR_ROLES);
   const { error } = await supabase
     .from('referee_requests')
-    .update({ status: input.status, review_notes: input.review_notes })
+    .update({ status: input.status, review_notes: input.review_notes ?? null })
     .eq('id', input.reference_id)
     .eq('org_id', club.id);
   if (error) backWith(back, 'error', friendlyError(error));
   revalidatePath(back);
-  backWith(back, 'notice', 'Reference reviewed.');
+  backWith(back, 'notice', input.status === 'verified' ? 'Reference verified.' : 'Concern recorded.');
 }
 
 export async function removeReferee(form: FormData) {

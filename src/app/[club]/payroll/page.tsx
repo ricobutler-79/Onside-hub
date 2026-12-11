@@ -82,7 +82,7 @@ export default async function PayrollPage({ params, searchParams }: PageProps<{ 
   );
 
   return (
-    <HubShell club={club} role={role} email={email} finance={finance} operations={operations} section="payroll">
+    <HubShell club={club} role={role} email={email} finance={finance} operations={operations} section="payroll" root>
       <PageHeading eyebrow="Finance" title={`Payroll · ${formatMonth(period)}`}
         description={`Shifts worked ${formatDate(start)} to ${formatDate(end)}.`}>
         <Link className="button secondary" href={`?period=${movePeriod(period, -1)}`} aria-label="Previous pay period"><ChevronLeft size={16} aria-hidden="true" /></Link>

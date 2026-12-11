@@ -57,43 +57,6 @@ export async function saveApplication(form: FormData) {
   backWith(back, 'notice', submit ? 'Thank you — your application has been sent.' : 'Your answers are saved.');
 }
 
-export async function submitDeclaration(form: FormData) {
-  const input = parseForm(
-    z.object({
-      form_id: fields.uuid,
-      has_disclosure: z.enum(['yes', 'no']),
-      commitments: z.literal('on'),
-      duty_to_tell: z.literal('on'),
-    }),
-    form,
-  );
-  const back = `/apply/${z.uuid().safeParse(form.get('form_id')).success ? form.get('form_id') : ''}`;
-  if (typeof input === 'string') backWith(back, 'error', 'Please answer the question and tick both commitments.');
-
-  const { supabase } = await requireApplicant();
-  const { data: row } = await supabase
-    .from('application_forms')
-    .select('org_id, application_id')
-    .eq('id', input.form_id)
-    .maybeSingle();
-  if (!row) redirect('/apply');
-
-  const { error } = await supabase.from('safeguarding_declarations').upsert(
-    {
-      org_id: row.org_id,
-      application_id: row.application_id,
-      has_disclosure: input.has_disclosure === 'yes',
-      declared_on: new Date().toISOString().slice(0, 10),
-    },
-    { onConflict: 'application_id' },
-  );
-  if (error) backWith(back, 'error', friendlyError(error));
-  revalidatePath(back);
-  backWith(back, 'notice', input.has_disclosure === 'yes'
-    ? 'Thank you. Someone from HR will contact you privately.'
-    : 'Thank you — your declaration has been recorded.');
-}
-
 // ------------------------------------------------------------- e-signatures --
 
 export async function signDocument(form: FormData) {

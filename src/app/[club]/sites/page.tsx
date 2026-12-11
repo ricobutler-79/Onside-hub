@@ -45,7 +45,7 @@ export default async function SitesPage({ params, searchParams }: PageProps<{ cl
   const shown = kind ? sites.filter((s) => s.kind === kind) : sites;
 
   return (
-    <HubShell club={club} role={role} email={email} finance={finance} operations={operations} section="sites">
+    <HubShell club={club} role={role} email={email} finance={finance} operations={operations} section="sites" root>
       <PageHeading tone="neutral" eyebrow="Settings" title="Sites"
         description="The places your club runs. Pulse reports, school profit share and the rota are kept per site." />
       <Flash notice={param(query.notice)} error={param(query.error)} />

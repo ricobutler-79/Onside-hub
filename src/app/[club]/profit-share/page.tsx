@@ -42,7 +42,7 @@ export default async function ProfitSharePage({ params, searchParams }: PageProp
   const contactSites = sites.filter((s) => withAgreement.has(s.id) || contactsFor(s.id).length > 0);
 
   return (
-    <HubShell club={club} role={role} email={email} finance={finance} operations={operations} section="profit-share">
+    <HubShell club={club} role={role} email={email} finance={finance} operations={operations} section="profit-share" root>
       <PageHeading eyebrow="Finance" title={`Profit share · ${formatMonth(month)}`}
         description="Each partner school’s share of the month’s profit, worked out from the income and costs you enter.">
         <Link className="button secondary" href={`?month=${moveMonth(month, -1)}`} aria-label="Previous month"><ChevronLeft size={16} aria-hidden="true" /></Link>
