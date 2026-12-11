@@ -32,8 +32,9 @@ import {
 import { saveZincReport } from '../../people/zinc-actions';
 import { ApplicationFormPanel, type ApplicationFormRow } from './application-form-panel';
 import { ApplicantFilesPanel } from './applicant-files-panel';
-import { deleteCandidate, requestMissingItems, requestTraining } from '../applicant-actions';
+import { deleteCandidate, requestMissingItems, requestTraining, saveObservation } from '../applicant-actions';
 import { missingItems } from '@/lib/missing-items';
+import { observationContexts, overallLabels, ragLabels, ragTally, standards, type ObservationContext, type Overall, type Rating } from '@/lib/observation';
 import { sendStarterPolicies } from '../../people/agreement-actions';
 import { SubmitButton } from '@/components/submit-button';
 import { STARTER_POLICIES, findPolicy, policyState, type PolicyState } from '@/lib/starter-policies';
@@ -70,7 +71,7 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
   const { supabase, club, role, email, finance, operations } = await requireMember(slug, ADMIN_ROLES);
   const hr = isHr(role);
 
-  const [appResult, tasksResult, refsResult, blockersResult, formResult, { data: orgRow }, { data: trainingRows }, { data: nudgeRow }] = await Promise.all([
+  const [appResult, tasksResult, refsResult, blockersResult, formResult, { data: orgRow }, { data: trainingRows }, { data: nudgeRow }, { data: observationRow }] = await Promise.all([
     supabase
       .from('applications')
       .select('*, people ( id, first_name, last_name, email ), vacancies ( title )')
@@ -92,6 +93,11 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
     // The last request or reminder emailed to them, and what it asked for.
     supabase.from('applicant_nudges').select('sent_at, items').eq('application_id', applicationId)
       .order('sent_at', { ascending: false }).limit(1).maybeSingle(),
+    // The practical observation scorecard (row level security: HR and the owner only).
+    hr
+      ? supabase.from('practical_observations').select('context, observed_on, setting, observer, ratings, overall, notes, updated_at')
+          .eq('org_id', club.id).eq('application_id', applicationId).maybeSingle()
+      : Promise.resolve({ data: null }),
   ]);
 
   const application = appResult.data as ApplicationRow | null;
@@ -523,6 +529,85 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
               </details>
             ))}
           </Panel>
+
+          {hr && (() => {
+            const obs = observationRow as {
+              context: ObservationContext; observed_on: string; setting: string | null; observer: string | null;
+              ratings: Record<string, Rating | undefined>; overall: Overall | null; notes: string | null; updated_at: string;
+            } | null;
+            const context: ObservationContext = (param(query.obs) === 'wraparound' || param(query.obs) === 'schools'
+              ? param(query.obs) : obs?.context) as ObservationContext ?? 'schools';
+            const ratings = obs && obs.context === context ? obs.ratings : {};
+            const tally = ragTally(ratings, context);
+            return (
+              <>
+                <div id="observation" />
+                <Panel
+                  title="Practical observation"
+                  description="HR only. Watch them deliver a session, then rate each standard and note what you saw."
+                >
+                  {obs && (
+                    <p className={`obs-summary${obs.overall ? ` is-${obs.overall}` : ''}`}>
+                      {obs.overall ? <strong>{overallLabels[obs.overall]}</strong> : <strong>No overall view yet</strong>}
+                      <span>{observationContexts[obs.context]} · {formatDate(obs.observed_on)}{obs.observer ? ` · ${obs.observer}` : ''}</span>
+                      <span className="obs-dots"><i className="is-green">{tally.green}</i><i className="is-amber">{tally.amber}</i><i className="is-red">{tally.red}</i></span>
+                    </p>
+                  )}
+                  <form className="form obs-form" action={saveObservation}>
+                    {hidden}
+                    <div className="chips" role="group" aria-label="Type of session">
+                      {(Object.keys(observationContexts) as ObservationContext[]).map((c) => (
+                        <Link key={c} className="chip" href={`?obs=${c}#observation`} scroll={false} aria-current={c === context ? 'true' : undefined}>
+                          {observationContexts[c]}
+                        </Link>
+                      ))}
+                    </div>
+                    <input type="hidden" name="context" value={context} />
+                    <div className="form-row">
+                      <Field label="Date"><input type="date" name="observed_on" required defaultValue={obs?.observed_on ?? ''} /></Field>
+                      <Field label="School or setting"><input name="setting" maxLength={120} defaultValue={obs?.setting ?? ''} /></Field>
+                      <Field label="Observed by"><input name="observer" maxLength={120} defaultValue={obs?.observer ?? ''} /></Field>
+                    </div>
+                    <ol className="obs-list">
+                      {standards[context].map((st) => {
+                        const r = ratings[st.key];
+                        return (
+                          <li key={st.key}>
+                            <div className="obs-std">
+                              <strong>{st.title}</strong>
+                              <small>{st.look}</small>
+                            </div>
+                            <fieldset className="obs-rag">
+                              <legend className="visually-hidden">{st.title}</legend>
+                              {(['green', 'amber', 'red'] as const).map((rag) => (
+                                <label key={rag} className={`is-${rag}`} title={ragLabels[rag]}>
+                                  <input type="radio" name={`rag.${st.key}`} value={rag} defaultChecked={r?.rag === rag} />
+                                  <span>{rag === 'green' ? 'G' : rag === 'amber' ? 'A' : 'R'}</span>
+                                </label>
+                              ))}
+                            </fieldset>
+                            <input className="obs-note" name={`note.${st.key}`} maxLength={1000} defaultValue={r?.note ?? ''} placeholder="What did you see?" aria-label={`Notes: ${st.title}`} />
+                          </li>
+                        );
+                      })}
+                    </ol>
+                    <div className="form-row">
+                      <Field label="Overall">
+                        <select name="overall" defaultValue={obs?.overall ?? ''}>
+                          <option value="">Not decided yet</option>
+                          {(Object.keys(overallLabels) as Overall[]).map((o) => <option key={o} value={o}>{overallLabels[o]}</option>)}
+                        </select>
+                      </Field>
+                    </div>
+                    <Field label="Notes and next steps">
+                      <textarea name="notes" rows={3} maxLength={4000} defaultValue={obs?.notes ?? ''} />
+                    </Field>
+                    <div className="button-row"><button className="button accent small" type="submit">Save observation</button></div>
+                  </form>
+                </Panel>
+              </>
+            );
+          })()}
 
           <div id="references" />
           <Panel

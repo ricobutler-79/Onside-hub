@@ -9,7 +9,7 @@ import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { requireApplicant } from '@/lib/auth';
 import { backWith, fields, friendlyError, parseForm } from '@/lib/actions';
-import { parseApplicationForm, submitProblems } from '@/lib/application-form';
+import { parseApplicationForm, refereeKindLabels, submitProblems, type RefereeKind } from '@/lib/application-form';
 import { sendApplicantLink } from '@/lib/applicant-login';
 import { APPLICANT_FILE_KINDS } from '@/lib/applicant-files';
 import { cleanFileName, detectMimeType, MAX_UPLOAD_BYTES, sha256Hex } from '@/lib/files';
@@ -46,9 +46,29 @@ export async function saveApplication(form: FormData) {
     .from('application_forms')
     .update({ data: answers, ...(submit && problems.length === 0 ? { status: 'submitted' } : {}) })
     .eq('id', formId.data)
-    .select('id');
+    .select('id, application_id');
   if (error) backWith(back, 'error', friendlyError(error));
   if (!data?.length) backWith(back, 'error', 'This application can’t be changed now.');
+
+  // Sent: their referees go straight onto the application, ready for HR to contact (only if none are there yet).
+  if (submit && problems.length === 0) {
+    const applicationId = (data[0] as { application_id: string }).application_id;
+    const { data: existing } = await supabase.rpc('my_referees');
+    const already = ((existing ?? []) as { application_id: string }[]).some((r) => r.application_id === applicationId);
+    if (!already) {
+      for (const r of answers.referees.filter((x) => x.name && x.email)) {
+        await supabase.rpc('save_my_referee', {
+          p_application: applicationId,
+          p_referee: null,
+          p_name: r.name,
+          p_email: r.email,
+          p_org: r.organisation ?? '',
+          p_relationship: [r.kind && r.kind in refereeKindLabels ? refereeKindLabels[r.kind as RefereeKind] : null, r.relationship]
+            .filter(Boolean).join(' · ').slice(0, 120),
+        });
+      }
+    }
+  }
 
   revalidatePath(back);
   if (problems.length) {

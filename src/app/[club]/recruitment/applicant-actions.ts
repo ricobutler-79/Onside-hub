@@ -5,7 +5,8 @@
 
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
-import { ADMIN_ROLES, isHr, requireMember } from '@/lib/auth';
+import { ADMIN_ROLES, HR_ROLES, isHr, requireMember } from '@/lib/auth';
+import { standards } from '@/lib/observation';
 import { backWith, fields, friendlyError, parseForm, pathFrom } from '@/lib/actions';
 import { linkApplicantLogin, sendApplicantLink, sendApplicantReminder } from '@/lib/applicant-login';
 import { inviteToApply } from '@/lib/invite-applicant';
@@ -348,4 +349,46 @@ export async function deleteCandidate(form: FormData) {
 
   revalidatePath(`/${club.slug}/recruitment`);
   backWith(`/${club.slug}/recruitment`, 'notice', 'Candidate deleted, with their records and files.');
+}
+
+/**
+ * Save the practical observation scorecard (HR and the owner only): a green, amber or red rating and a
+ * note for each standard, an overall view and notes. One per application; saving again updates it.
+ */
+export async function saveObservation(form: FormData) {
+  const back = applicationPath(form);
+  const input = parseForm(z.object({
+    club: fields.slug,
+    application_id: fields.uuid,
+    context: z.enum(['schools', 'wraparound']),
+    observed_on: z.iso.date('Choose the date of the observation'),
+    setting: z.string().trim().max(120).optional(),
+    observer: z.string().trim().max(120).optional(),
+    overall: z.enum(['suitable', 'support', 'not_suitable']).optional(),
+    notes: z.string().trim().max(4000).optional(),
+  }), form);
+  if (typeof input === 'string') backWith(back, 'error', input);
+  const { supabase, club } = await requireMember(input.club, HR_ROLES);
+
+  const ratings: Record<string, { rag: string; note: string }> = {};
+  for (const s of standards[input.context]) {
+    const rag = String(form.get(`rag.${s.key}`) ?? '');
+    const note = String(form.get(`note.${s.key}`) ?? '').trim().slice(0, 1000);
+    if (rag === 'green' || rag === 'amber' || rag === 'red') ratings[s.key] = { rag, note };
+    else if (note) ratings[s.key] = { rag: '', note };
+  }
+
+  const row = {
+    org_id: club.id, application_id: input.application_id, context: input.context, observed_on: input.observed_on,
+    setting: input.setting || null, observer: input.observer || null, ratings,
+    overall: input.overall ?? null, notes: input.notes || null, updated_at: new Date().toISOString(),
+  };
+  const { data: existing } = await supabase.from('practical_observations').select('id')
+    .eq('org_id', club.id).eq('application_id', input.application_id).maybeSingle();
+  const { error } = existing
+    ? await supabase.from('practical_observations').update(row).eq('id', (existing as { id: string }).id)
+    : await supabase.from('practical_observations').insert(row);
+  if (error) backWith(back, 'error', friendlyError(error));
+  revalidatePath(applicationPath(form));
+  backWith(back, 'notice', 'Observation saved.');
 }
