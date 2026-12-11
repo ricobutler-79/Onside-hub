@@ -36,8 +36,16 @@ export default async function MyRotaPage({ searchParams }: PageProps<object>) {
   const view = param(query.view) === 'week' ? 'week' : 'days';
   const weekParam = param(query.week);
   const weekStart = mondayOf(weekParam && /^\d{4}-\d{2}-\d{2}$/.test(weekParam) ? weekParam : today);
-  const from = view === 'week' ? weekStart : today;
-  const to = addDays(from, view === 'week' ? 6 : 13);
+  // Cards: pick a week up to the end of term. This week starts today; later weeks run Monday to Sunday.
+  const thisMonday = mondayOf(today);
+  const { data: nextBreak } = await supabase.from('school_holidays').select('starts_on, label')
+    .gt('starts_on', today).order('starts_on').limit(1).maybeSingle();
+  const termEnd = nextBreak ? addDays((nextBreak as { starts_on: string }).starts_on, -1) : addDays(thisMonday, 7 * 8 - 1);
+  const pickWeeks: string[] = [];
+  for (let w = thisMonday; w <= termEnd && pickWeeks.length < 20; w = addDays(w, 7)) pickWeeks.push(w);
+  const cardWeek = pickWeeks.includes(weekStart) ? weekStart : thisMonday;
+  const from = view === 'week' ? weekStart : cardWeek === thisMonday ? today : cardWeek;
+  const to = addDays(from, 6);
 
   const [shiftsResult, sitesResult, leaveResult, bankResult, closureResult, schoolResult, payResult] = await Promise.all([
     supabase.from('shifts').select('id, site_id, shift_date, starts_at, ends_at, label, break_minutes')
@@ -56,7 +64,7 @@ export default async function MyRotaPage({ searchParams }: PageProps<object>) {
   const bank = new Map(((bankResult.data ?? []) as { day: string; label: string }[]).map((b) => [b.day, b.label]));
   const closures = (closureResult.data ?? []) as Span[];
   const school = (schoolResult.data ?? []) as Span[];
-  const days = buildRotaDays({ from, count: view === 'week' ? 7 : 14, today, shifts, leave, closures, school, bank });
+  const days = buildRotaDays({ from, count: 7, today, shifts, leave, closures, school, bank });
   const weekMinutes = days.reduce((n, d) => n + d.minutes, 0);
   const shiftCount = days.reduce((n, d) => n + d.own.length, 0);
   const tab = (key: 'days' | 'week') => (key === 'days' ? '?' : `?view=week&week=${weekStart}`);
@@ -78,8 +86,19 @@ export default async function MyRotaPage({ searchParams }: PageProps<object>) {
 
       {view === 'days' ? (
         <>
-          <p className="rc-hint">Swipe through your next two weeks · {shiftCount} shift{shiftCount === 1 ? '' : 's'}{weekMinutes ? ` · ${durationText(weekMinutes)}` : ''}</p>
-          <div className="rc-deck" role="list" aria-label="Your next 14 days">
+          <nav className="rc-weeks" aria-label="Choose a week">
+            {pickWeeks.map((w) => (
+              <Link key={w} href={w === thisMonday ? '?' : `?week=${w}`} aria-current={w === cardWeek ? 'page' : undefined}>
+                <small>{w === thisMonday ? 'This week' : w === addDays(thisMonday, 7) ? 'Next week' : 'Week of'}</small>
+                <strong>{fmt(w, { day: 'numeric', month: 'short' })}</strong>
+              </Link>
+            ))}
+          </nav>
+          <p className="rc-hint">
+            {cardWeek === thisMonday ? 'Swipe through the rest of this week' : `Week of ${fmt(cardWeek, { day: 'numeric', month: 'long' })}`} · {shiftCount} shift{shiftCount === 1 ? '' : 's'}{weekMinutes ? ` · ${durationText(weekMinutes)}` : ''}
+            {nextBreak ? ` · Term ends ${fmt(termEnd, { day: 'numeric', month: 'short' })}` : ''}
+          </p>
+          <div className="rc-deck" role="list" aria-label="Your rota, day by day">
             <RotaCards days={days} siteName={siteName} />
           </div>
         </>
