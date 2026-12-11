@@ -564,44 +564,46 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
                       ))}
                     </div>
                     <input type="hidden" name="context" value={context} />
-                    <div className="form-row">
+                    <div className="form-row sc-session">
                       <Field label="Date"><input type="date" name="observed_on" required defaultValue={obs?.observed_on ?? ''} /></Field>
                       <Field label="School or setting"><input name="setting" maxLength={120} defaultValue={obs?.setting ?? ''} /></Field>
                       <Field label="Observed by"><input name="observer" maxLength={120} defaultValue={obs?.observer ?? ''} /></Field>
                     </div>
-                    <ol className="obs-list">
-                      {standards[context].map((st) => {
+                    <ol className="sc">
+                      {standards[context].map((st, i) => {
                         const r = ratings[st.key];
                         return (
-                          <li key={st.key}>
-                            <div className="obs-std">
-                              <strong>{st.title}</strong>
-                              <small>{st.look}</small>
+                          <li key={st.key} className="sc-row">
+                            <div className="sc-head has-note">
+                              <span className="sc-n">{i + 1}</span>
+                              <span className="sc-text"><strong>{st.title}</strong><small>{st.look}</small></span>
+                              <span className="sc-seg" role="group" aria-label={`Rating for ${st.title}`}>
+                                {(['green', 'amber', 'red'] as const).map((rag) => (
+                                  <label key={rag} className={`is-${rag}`} title={ragLabels[rag]}>
+                                    <input type="radio" name={`rag.${st.key}`} value={rag} defaultChecked={r?.rag === rag} />
+                                    <span>{rag === 'green' ? 'G' : rag === 'amber' ? 'A' : 'R'}</span>
+                                  </label>
+                                ))}
+                              </span>
+                              <input className="sc-note" name={`note.${st.key}`} maxLength={1000} defaultValue={r?.note ?? ''} placeholder="Note" aria-label={`Notes: ${st.title}`} autoComplete="off" />
                             </div>
-                            <fieldset className="obs-rag">
-                              <legend className="visually-hidden">{st.title}</legend>
-                              {(['green', 'amber', 'red'] as const).map((rag) => (
-                                <label key={rag} className={`is-${rag}`} title={ragLabels[rag]}>
-                                  <input type="radio" name={`rag.${st.key}`} value={rag} defaultChecked={r?.rag === rag} />
-                                  <span>{rag === 'green' ? 'G' : rag === 'amber' ? 'A' : 'R'}</span>
-                                </label>
-                              ))}
-                            </fieldset>
-                            <input className="obs-note" name={`note.${st.key}`} maxLength={1000} defaultValue={r?.note ?? ''} placeholder="What did you see?" aria-label={`Notes: ${st.title}`} />
                           </li>
                         );
                       })}
                     </ol>
-                    <div className="form-row">
-                      <Field label="Overall">
-                        <select name="overall" defaultValue={obs?.overall ?? ''}>
-                          <option value="">Not decided yet</option>
-                          {(Object.keys(overallLabels) as Overall[]).map((o) => <option key={o} value={o}>{overallLabels[o]}</option>)}
-                        </select>
-                      </Field>
+                    <div className="sc-foot">
+                      <span className="sc-label">Overall</span>
+                      <span className="sc-seg is-words" role="group" aria-label="Overall">
+                        {(Object.keys(overallLabels) as Overall[]).map((o) => (
+                          <label key={o} className={`is-${o}`}>
+                            <input type="radio" name="overall" value={o} defaultChecked={obs?.overall === o} />
+                            <span>{overallLabels[o]}</span>
+                          </label>
+                        ))}
+                      </span>
                     </div>
                     <Field label="Notes and next steps">
-                      <textarea name="notes" rows={3} maxLength={4000} defaultValue={obs?.notes ?? ''} />
+                      <textarea name="notes" rows={2} maxLength={4000} defaultValue={obs?.notes ?? ''} />
                     </Field>
                     <div className="button-row"><button className="button accent small" type="submit">Save observation</button></div>
                   </form>
