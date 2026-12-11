@@ -266,6 +266,29 @@ export async function notifySchool(form: FormData) {
 }
 
 /**
+ * "Do you want to email the school?" — yes, when no address is saved yet: HR or the owner adds the
+ * school's address (saved for next time, as on Rota, Schools) and the email goes straight away.
+ */
+export async function saveContactAndNotify(form: FormData) {
+  const back = rotaPath(form);
+  const input = parseForm(z.object({
+    club: fields.slug, shift_id: fields.uuid, site_id: fields.uuid,
+    staff_contact_name: z.string().max(120).optional(), staff_contact_email: fields.email,
+  }), form);
+  if (typeof input === 'string') backWith(back, 'error', input);
+  const { supabase, club, role } = await requireOperations(input.club);
+  if (!HR_ROLES.includes(role)) backWith(back, 'error', 'Only HR or the owner can add a school’s email address.');
+  const { error } = await supabase.from('sites')
+    .update({ staff_contact_name: input.staff_contact_name ?? null, staff_contact_email: input.staff_contact_email.toLowerCase() })
+    .eq('id', input.site_id).eq('org_id', club.id);
+  if (error) backWith(back, 'error', friendlyError(error));
+  const { result, notice } = await sendStaffChangeNotice(supabase, club, input.shift_id);
+  if (result === 'sent' && notice) backWith(back, 'notice', `Saved the school’s address and emailed ${notice.site_name} about ${notice.person_name}.`);
+  backWith(back, 'error', result === 'dbs-not-verified' ? 'Address saved. Their DBS isn’t verified on their record, so the school wasn’t emailed.'
+    : 'Address saved, but the email couldn’t be sent. Please try again from the rota, or let the school know another way.');
+}
+
+/**
  * Match a name on the rota that isn't a staff record to a member of staff. The database puts
  * them on every shift with that name, leaving any that would double-book them as they are.
  */
