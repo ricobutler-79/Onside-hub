@@ -183,7 +183,7 @@ function Ranked({ rows, cls = 'rc-costs', format = MONEY, label = 'Costs by type
 
 function Chart({ title, sub, children }: { title: string; sub: string; children: React.ReactNode }) {
   return (
-    <figure className="rc-card">
+    <figure className="rpt-card">
       <figcaption><strong>{title}</strong><span>{sub}</span></figcaption>
       {children}
     </figure>
@@ -256,7 +256,7 @@ export function ProfitReport({ rows, costs, statementHref, preview = false, atte
       </div>
 
       <div className="rc-flow">
-        <figure className="rc-card">
+        <figure className="rpt-card">
           <figcaption><strong>{splitAdds ? 'Where the income went' : 'In short'}</strong><span>{splitAdds ? `Every pound taken so far in ${yearLabel(last.year_start)}` : `${yearLabel(last.year_start)} so far`}</span></figcaption>
           {splitAdds && <Split parts={split} />}
           <ul className="rc-short">
@@ -270,7 +270,7 @@ export function ProfitReport({ rows, costs, statementHref, preview = false, atte
             <Ranked rows={ranked} />
           </Chart>
         )}
-        <figure className="rc-card rc-notes">
+        <figure className="rpt-card rc-notes">
           <figcaption><strong>Notes</strong><span>To help read these figures</span></figcaption>
           <ul>
             {rows.filter((r) => (r.school_note ?? '').trim()).map((r) => (
@@ -285,7 +285,7 @@ export function ProfitReport({ rows, costs, statementHref, preview = false, atte
 
       {attendance && Number(attendance.week_count) > 0 && <AttendanceSection a={attendance} />}
 
-      <figure className="rc-card">
+      <figure className="rpt-card">
         <figcaption><strong>The figures</strong><span>Taken from each month’s statement</span></figcaption>
         <div className="table-scroll">
           <table className="table rc-table rc-figures">
@@ -347,7 +347,7 @@ function AttendanceSection({ a }: { a: Attendance }) {
             names={a.days.map((d) => ({ tick: (DAYS[d.dow - 1] ?? '').slice(0, 3), full: DAYS[d.dow - 1] ?? '' }))}
             series={[{ name: 'Places booked', cls: 'rc-booked', values: a.days.map((d) => Number(d.bookings)) }]} />
         </Chart>
-        <figure className={a.weeks.length > 1 ? 'rc-card rc-span' : 'rc-card'}>
+        <figure className={a.weeks.length > 1 ? 'rpt-card rc-span' : 'rpt-card'}>
           <figcaption><strong>Quietest sessions</strong><span>Lowest share of places filled, by club and day</span></figcaption>
           <table className="table rc-table rc-quiet">
             <thead><tr><th>Club and day</th><th>Booked</th><th>Filled</th></tr></thead>

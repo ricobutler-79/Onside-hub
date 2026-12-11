@@ -2495,10 +2495,10 @@ button[aria-busy='true'] { opacity: 0.7; cursor: progress; }
 .rc-row3, .rc-flow { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .rc-flow { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
 .rc-span { grid-column: 1 / -1; }
-.rc-card { display: grid; gap: 6px; align-content: start; margin: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--white); break-inside: avoid; }
-.rc-card figcaption { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; }
-.rc-card figcaption strong { font-family: var(--display); font-weight: 600; font-size: 15.5px; }
-.rc-card figcaption span { color: var(--muted); font-size: 12px; }
+.rpt-card { display: grid; gap: 6px; align-content: start; margin: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--white); break-inside: avoid; }
+.rpt-card figcaption { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; }
+.rpt-card figcaption strong { font-family: var(--display); font-weight: 600; font-size: 15.5px; }
+.rpt-card figcaption span { color: var(--muted); font-size: 12px; }
 .rc-svg { display: block; width: 100%; max-width: 560px; height: auto; }
 .rc-split { display: block; width: 100%; max-width: 560px; height: auto; }
 .rc-grid { stroke: var(--line); stroke-width: 1; }
