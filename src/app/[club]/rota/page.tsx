@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import {
-  AlertTriangle, BellRing, CalendarDays, CircleCheck, ChevronDown, ChevronLeft, ChevronRight, Clock, CopyPlus, Link2, Mail, Moon, Plus, School, Settings2,
+  AlertTriangle, BellRing, CalendarDays, CircleCheck, ChevronDown, ChevronLeft, ChevronRight, CopyPlus, Link2, Mail, Moon, Plus, School, Settings2,
   Shapes, SlidersHorizontal, Sun, UserMinus, Utensils, Wallet, X,
 } from 'lucide-react';
 import { HubShell } from '@/components/hub-shell';
@@ -801,21 +801,32 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
           {cover.length === 0 ? (
             <p className="empty">Everything is covered.</p>
           ) : (
-            <table className="table">
-              <tbody>
-                {cover.map((c) => (
-                  <tr key={c.id}>
-                    <td>
-                      <Link href={`?week=${mondayOf(new Date(`${c.shift_date}T12:00:00Z`))}&day=${c.shift_date}&edit=${c.id}#edit`}>
-                        <Clock size={14} aria-hidden="true" /> {longDay(c.shift_date)}
-                      </Link>
-                      <small>{timeText(c.starts_at)}–{timeText(c.ends_at)} · {c.label} · {c.site_name}</small>
-                    </td>
-                    <td><Pill tone={c.reason === 'open' ? 'bad' : 'warn'}>{c.reason === 'open' ? 'Needs cover' : 'On leave'}</Pill></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <div className="cv-days">
+              {[...new Set(cover.map((c) => c.shift_date))].map((d) => {
+                const list = cover.filter((c) => c.shift_date === d);
+                return (
+                  <section key={d} className={`cv-day${d === today ? ' is-today' : ''}`} aria-label={longDay(d)}>
+                    <header>
+                      <h3>{longDay(d)}</h3>
+                      {d === today && <span className="rb-today">Today</span>}
+                      <span className="cv-count">{list.length} to cover</span>
+                    </header>
+                    <ul>
+                      {list.map((c) => (
+                        <li key={c.id}>
+                          <Link href={`?week=${mondayOf(new Date(`${c.shift_date}T12:00:00Z`))}&day=${c.shift_date}&edit=${c.id}#edit`}>
+                            <span className="cv-time">{timeText(c.starts_at)}<small>{timeText(c.ends_at)}</small></span>
+                            <span className="cv-what"><strong>{c.site_name}</strong><small>{c.label}</small></span>
+                            <span className={`cv-tag ${c.reason === 'open' ? 'is-open' : 'is-leave'}`}>{c.reason === 'open' ? 'Needs cover' : 'On leave'}</span>
+                            <ChevronRight size={16} aria-hidden="true" />
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                );
+              })}
+            </div>
           )}
         </Panel>
       )}
