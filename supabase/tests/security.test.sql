@@ -297,6 +297,19 @@ select tests.equals($$ select count(*) from public.document_opens where kind = '
 select tests.fails($$ insert into public.document_opens (org_id, person_id, document_id, kind, opened_by)
   select org_a, person, gen_random_uuid(), 'identity', auth.uid() from ids $$, 'permission denied');
 select tests.fails($$ delete from public.document_opens $$, 'permission denied');
+-- References open from the vault too: HR, a recent code, and a line in the log.
+select public.log_reference_open(r.id) from public.referee_requests r where r.referee_name = 'Auto 1';
+select tests.equals($$ select count(*) from public.document_opens o join public.referee_requests r on r.id = o.document_id
+  where o.kind = 'reference' and o.opened_by = auth.uid() and o.person_id = (select person from ids) $$, 1, 'opening a reference is logged');
+select tests.fails($$ select public.log_reference_open(gen_random_uuid()) $$, 'Reference not found');
+select tests.login_stale(:hr);
+select tests.fails($$ select public.log_reference_open(r.id) from public.referee_requests r where r.referee_name = 'Auto 1' $$,
+  'authenticator code');
+select tests.login(:recr);
+select tests.fails($$ select public.log_reference_open(r.id) from public.referee_requests r where r.referee_name = 'Auto 1' $$,
+  'Reference not found');
+select tests.login(:outsider);
+select tests.fails($$ select public.log_reference_open(gen_random_uuid()) $$, 'Reference not found');
 select tests.login(:recr);
 select public.log_document_open(d.id) from public.documents d where d.kind = 'qualification';
 select tests.fails($$ select public.log_document_open(passport_doc) from ids $$, 'Document not found');

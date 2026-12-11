@@ -1253,6 +1253,11 @@ li.reg-row:hover { background: var(--canvas); }
 .vault { border-top: 4px solid var(--charcoal); }
 .vault.is-open { border-top-color: var(--good); }
 .vault-title { display: flex; align-items: center; gap: 12px; }
+.vault-link { display: flex; align-items: center; gap: 8px; min-height: 40px; margin: 0 0 12px; padding: 6px 12px; border: 1px solid var(--line); border-left: 4px solid var(--charcoal); border-radius: 10px; background: var(--white); color: var(--ink); font-size: 13.5px; text-decoration: none; }
+.vault-link:hover { border-color: var(--charcoal); }
+.vault-link strong { font-family: var(--display); font-weight: 600; font-size: 15px; }
+.vault-link span { min-width: 0; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vault-link svg:last-child { flex: none; margin-left: auto; color: var(--muted); }
 .vault-lock { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; background: var(--charcoal); color: var(--white); }
 .vault.is-open .vault-lock { background: var(--good-bg); color: var(--good); }
 .passport-photo { flex: none; width: 56px; height: 70px; object-fit: cover; border-radius: 8px; border: 2px solid #ffffffcc; }

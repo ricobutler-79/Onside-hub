@@ -118,6 +118,10 @@ Read README.md (structure, conventions) and SECURITY.md (model, rules) before ch
 - OnsideID: "cleared" is `app.is_cleared()` and must match `app.start_check()` (the three checks; not the start training). The school check
   (`src/app/check/[club]`) goes only through `check_staff_id()`; never show a school more than it returns.
   Staff photos are served through our own routes (`src/lib/photos.ts`), never by Supabase links (CSP).
+- Saved evidence lives in one place: the person's secure documents (the vault) on their profile. Zinc evidence is saved once
+  (`saveZincReport` refuses a second copy) and reference PDFs open only from there (`people/[personId]/references/[referenceId]`,
+  HR + recent code, `log_reference_open()` first). A reference PDF is drawn from the stored answers each time, never kept as a file.
+  Don't add download routes for either outside the vault.
 - The vault: restricted documents need a recent authenticator code (`app.recent_mfa()`, `VAULT_MINUTES` in
   `src/lib/auth.ts`; keep both at 10). Open documents only through the documents route, which calls
   `log_document_open()` first.

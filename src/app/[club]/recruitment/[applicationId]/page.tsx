@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { cookies } from 'next/headers';
 import { notFound } from 'next/navigation';
-import { ArrowRight, Check, CircleCheck, Download, Hourglass, ListChecks, Lock, Send, Trash2 } from 'lucide-react';
+import { ArrowRight, Check, CircleCheck, Hourglass, ListChecks, Lock, Send, Trash2 } from 'lucide-react';
 import { QuickButton } from '@/components/quick-button';
 import { HubShell } from '@/components/hub-shell';
 import { BackLink, Field, Flash, PageHeading, Panel, Pill, param, type PageProps } from '@/components/ui';
@@ -569,10 +569,13 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
                       </div>
                     )}
                     <div className="button-row">
-                      <a className="button secondary small" href={`/${club.slug}/recruitment/${application.id}/references/${ref.id}/download`}>
-                        <Download size={14} aria-hidden="true" /> Reference PDF
-                      </a>
+                      {hr && (
+                        <a className="button secondary small" href={`${personBase}/references/${ref.id}`}>
+                          <Lock size={13} aria-hidden="true" /> Reference PDF
+                        </a>
+                      )}
                       {ref.status === 'verified' && !ref.review_notes && <small className="muted">Verified when the referee sent it</small>}
+                      {hr && <small className="muted">Kept in their secure documents</small>}
                     </div>
                     <details className="inline-edit">
                       <summary>Read the answers</summary>
