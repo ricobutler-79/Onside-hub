@@ -267,7 +267,13 @@ insert into public.documents (org_id, person_id, kind, storage_path, file_name, 
 select tests.fails($$ insert into public.documents (org_id, person_id, kind, storage_path, file_name, mime_type, size_bytes, sha256)
   select org_a, person, 'other'::public.document_kind, 'elsewhere/file', 'x.pdf', 'application/pdf', 10, repeat('c', 64) from ids $$, 'check constraint');
 
+insert into public.practical_observations (org_id, application_id, context, observed_on, ratings, overall)
+  select org_a, application, 'schools', current_date, '{"safety": {"rag": "green", "note": "Good"}}'::jsonb, 'suitable' from ids;
+
 select tests.login(:recr);
+select tests.equals($$ select count(*) from public.practical_observations $$, 0, 'recruiters cannot read practical observations');
+select tests.fails($$ insert into public.practical_observations (org_id, application_id, context, observed_on)
+  select org_a, application, 'schools', current_date from ids $$, 'row-level security');
 select tests.equals($$ select count(*) from public.safeguarding_declarations $$, 0, 'recruiters cannot read declarations');
 select tests.equals($$ select count(*) from public.documents $$, 1, 'recruiters cannot see identity documents');
 insert into storage.objects (bucket_id, name) select 'people-documents', org_a || '/' || person || '/passport' from ids;
@@ -549,6 +555,7 @@ select tests.equals($$ select count(*) from ids where jsonb_array_length(public.
 
 select tests.login(:outsider);
 select tests.equals($$ select count(*) from public.application_forms $$, 0, 'another club cannot see application forms');
+select tests.equals($$ select count(*) from public.practical_observations $$, 0, 'another club cannot see practical observations');
 
 
 -- ------------------------------------------------- contracts & signatures ----

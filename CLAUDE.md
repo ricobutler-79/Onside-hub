@@ -66,6 +66,8 @@ Read README.md (structure, conventions) and SECURITY.md (model, rules) before ch
   answer is never clean). Anything else stays "received" for an HR manager or owner — the owner's decision. Keep `app.reference_clean()`
   the same as `referenceFlags()` in `src/lib/reference-questions.ts`. Signed-in users can never use the automatic route.
   The safeguarding declaration is no longer asked for or shown (handled outside the hub); its table and rules stay, unused.
+- Practical observation scorecard (`practical_observations`, `src/lib/observation.ts`): HR and owner only (RLS `hr_orgs`);
+  never shown to recruiters, the candidate or a school. Ratings are green/amber/red with notes; tracked, not blocking.
 - Training set-up email: accepting an application form emails the club's training contact
   (`organisations.training_contact_*`, owner-set) via `src/lib/training-request.ts`, with only the candidate's
   name, email and role; each send is recorded in `training_requests`. It must never block the accept.
