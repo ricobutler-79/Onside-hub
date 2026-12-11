@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import {
-  CalendarClock, Check, ChevronRight, Clock, FileCheck2, FileWarning, Minus, Search, X,
+  CalendarClock, Check, ChevronRight, Clock, FileCheck2, FileWarning, Minus, Search, ShieldCheck, X,
 } from 'lucide-react';
 import { HubShell } from '@/components/hub-shell';
 import { PageHeading, param, type PageProps } from '@/components/ui';
@@ -200,6 +200,10 @@ export default async function CentralRecordPage({ params, searchParams }: PagePr
         eyebrow="Compliance"
         title="Central record"
       >
+        <Link className="button secondary" href={`/${club.slug}/central-record/dbs-register`}>
+          <ShieldCheck size={16} aria-hidden="true" />
+          DBS register for schools
+        </Link>
         <Link className="button secondary" href={`/${club.slug}/central-record/report`}>
           <FileCheck2 size={16} aria-hidden="true" />
           Show to an agency
