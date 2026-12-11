@@ -165,6 +165,12 @@ export default async function CentralRecordPage({ params, searchParams }: PagePr
 
   const show = FILTERS.find((f) => f.key === param(query.show))?.key ?? '';
   const rawSearch = (param(query.q) ?? '').slice(0, 80).trim();
+  // "Missing" filter: people whose check of one type isn't done (not verified and not marked not required).
+  const isMissing = (c: RecordCheck) => c.status !== 'verified' && c.status !== 'not_required';
+  const checkTypes = all[0]?.checks ?? [];
+  const missingParam = param(query.missing);
+  const missing = checkTypes.find((c) => c.key === missingParam)?.key ?? '';
+  const missingCount = (key: string) => all.filter((e) => e.checks.some((c) => c.key === key && isMissing(c))).length;
   const search = rawSearch.toLowerCase();
   const matches = (e: Entry) =>
     show === '' ? true
@@ -173,11 +179,15 @@ export default async function CentralRecordPage({ params, searchParams }: PagePr
           : show === 'review' ? e.due
             : e.gaps.length > 0;
   const rows = all.filter((e) => matches(e)
+    && (!missing || e.checks.some((c) => c.key === missing && isMissing(c)))
     && (!search || `${e.row.first_name} ${e.row.last_name}`.toLowerCase().includes(search)));
 
   // Everyone view: people who need something first, then everyone who is ready.
   const attention = rows.filter((e) => !e.ready || e.due);
-  const groups = show === ''
+  const missingLabel = checkTypes.find((c) => c.key === missing)?.full;
+  const groups = missing
+    ? [{ key: `missing-${missing}`, title: `Missing: ${missingLabel ?? ''}`, rows }]
+    : show === ''
     ? [
         { key: 'attention', title: 'Needs attention', rows: attention },
         { key: 'ready', title: 'Ready to work', rows: rows.filter((e) => !attention.includes(e)) },
@@ -185,9 +195,10 @@ export default async function CentralRecordPage({ params, searchParams }: PagePr
     : [{ key: show, title: FILTERS.find((f) => f.key === show)?.label ?? '', rows }];
   const headings = all[0]?.checks ?? [];
 
-  const filterHref = (key: string) => {
+  const filterHref = (key: string, missingKey: string = missing) => {
     const next = new URLSearchParams();
     if (key) next.set('show', key);
+    if (missingKey) next.set('missing', missingKey);
     if (rawSearch) next.set('q', rawSearch);
     const qs = next.toString();
     return qs ? `?${qs}` : '?';
@@ -264,6 +275,7 @@ export default async function CentralRecordPage({ params, searchParams }: PagePr
             <label className="visually-hidden" htmlFor="q">Search by name</label>
             <input id="q" name="q" type="search" defaultValue={rawSearch} placeholder="Search by name" maxLength={80} />
             {show && <input type="hidden" name="show" value={show} />}
+            {missing && <input type="hidden" name="missing" value={missing} />}
           </form>
           <div className="chips" role="group" aria-label="Show">
             {FILTERS.map((f) => (
@@ -272,6 +284,18 @@ export default async function CentralRecordPage({ params, searchParams }: PagePr
               </Link>
             ))}
           </div>
+        </div>
+        <div className="cr-missing" role="group" aria-label="Missing">
+          <span>Missing</span>
+          <Link className="chip" href={filterHref(show, '')} aria-current={!missing ? 'true' : undefined}>Any</Link>
+          {checkTypes.map((c) => {
+            const n = missingCount(c.key);
+            return n > 0 ? (
+              <Link key={c.key} className="chip" href={filterHref(show, c.key)} aria-current={missing === c.key ? 'true' : undefined} title={c.full}>
+                {c.head} <b>{n}</b>
+              </Link>
+            ) : null;
+          })}
         </div>
 
         {rows.length === 0 ? (
