@@ -2673,6 +2673,29 @@ path.rc-booked, rect.rc-booked { fill: #2a9d6f; }
 .rb-more summary::-webkit-details-marker { display: none; }
 .rb-more[open] summary svg { transform: rotate(180deg); }
 .rb-more-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 0 12px 12px; }
+/* Cover pop-up: step through this week's gaps, and put a free member of staff on with one tap. */
+.rb-alert.is-link { text-decoration: none; cursor: pointer; }
+.rb-alert.is-link:hover { background: #a3121d; }
+a.rota-open-count { text-decoration: none; }
+.rb-modal > section.is-gap { border-top-color: var(--red); }
+.rb-modal > section.is-gap h2 { color: var(--red); }
+.cv-step { display: flex; align-items: center; gap: 6px; margin: -2px 0 10px; padding: 4px; border-radius: 10px; background: #fdecee; }
+.cv-step strong { display: inline-flex; flex: 1; align-items: center; justify-content: center; gap: 6px; color: var(--red); font-size: 13.5px; }
+.cv-step a, .cv-step > span { display: grid; place-items: center; width: 38px; height: 34px; border-radius: 8px; color: var(--red); }
+.cv-step a { background: var(--white); box-shadow: 0 1px 2px #0000001a; }
+.cv-step > span { opacity: .3; }
+.cv-pick { display: grid; gap: 8px; margin: 0 0 12px; padding: 10px 12px 12px; border: 1px solid var(--line); border-radius: 12px; background: #f7f7f8; }
+.cv-pick h3 { margin: 0; font-size: 13px; font-weight: 700; }
+.cv-pick > p { margin: 0; color: var(--muted); font-size: 12px; }
+.cv-pick-group { display: grid; gap: 4px; }
+.cv-pick-group > small { color: var(--muted); font-size: 11.5px; font-weight: 500; }
+.cv-pick-group > div { display: flex; flex-wrap: wrap; gap: 6px; }
+.cv-pick-group form { display: contents; }
+.cv-person { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 4px 12px; border: 1px solid #cbd0d8; border-radius: 999px; background: var(--white); color: var(--ink); font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; }
+.cv-person small { color: var(--muted); font-size: 11.5px; font-weight: 400; }
+.cv-person:hover, .cv-person:focus-visible { border-color: var(--good); background: var(--good-bg); color: var(--good); }
+.cv-pick-group.is-here .cv-person { border-color: #9fcbb0; }
+
 .rb-modal-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .rb-modal-actions .button:first-child { flex: 1 1 100%; }
 .rb-modal-actions .button { flex: 1 1 0; white-space: nowrap; }
