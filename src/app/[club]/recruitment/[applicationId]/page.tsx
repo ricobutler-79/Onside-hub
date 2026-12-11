@@ -107,7 +107,7 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
   // Asked for together, now we know whose application it is.
   // Files the applicant sent from their portal: row level security hides ID and right-to-work files from recruiters.
   // Starter policies: what is uploaded, and what this person has been sent. HR only (row level security agrees).
-  const [{ data: fileRows }, { data: policyRows }, { data: sentRows }, { data: checkRows }, { data: screeningRows }] = await Promise.all([
+  const [{ data: fileRows }, { data: policyRows }, { data: sentRows }, { data: checkRows }, { data: screeningRows }, { data: reportRows }] = await Promise.all([
     supabase
       .from('documents')
       .select('id, kind, file_name, uploaded_at, review_status, review_note')
@@ -124,8 +124,13 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
       : Promise.resolve({ data: null }),
     supabase.from('checks').select('type, status').eq('org_id', club.id).eq('person_id', application.people.id),
     // HR only: row level security returns nothing to recruiters.
-    supabase.from('screening_requests').select('id, provider_request_id, status, checks')
+    supabase.from('screening_requests').select('id, provider_request_id, status, checks, requested_at')
       .eq('org_id', club.id).eq('person_id', application.people.id).order('requested_at', { ascending: false }),
+    // Zinc evidence already saved to their documents. HR only.
+    hr
+      ? supabase.from('documents').select('id, uploaded_at').eq('org_id', club.id).eq('person_id', application.people.id)
+          .eq('kind', 'screening_report').order('uploaded_at', { ascending: false })
+      : Promise.resolve({ data: null }),
   ]);
   const applicantFiles = (fileRows ?? []) as ApplicantFile[];
   const allTemplates = (policyRows ?? []) as { id: string; title: string; kind: string; version: number; is_active: boolean }[];
@@ -162,9 +167,13 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
   const currentStage = hire.find((st) => st.key === current) ?? null;
   const taskOf = (key: string) => tasks.find((t) => t.key === key) ?? null;
   // The latest Zinc request that hasn't been cancelled, if HR has sent one.
-  type Screening = { id: string; provider_request_id: string | null; status: string | null; checks: { type: string; status: string }[] | null };
+  type Screening = { id: string; provider_request_id: string | null; status: string | null; checks: { type: string; status: string }[] | null; requested_at: string };
   const screening = ((screeningRows ?? []) as Screening[]).find((r) => r.status !== 'cancelled') ?? null;
   const zincFinished = Boolean(screening?.provider_request_id) && screening !== null && !isOpenScreening(screening);
+  // Saved since this request was sent: the line is then done, with no button to save it again.
+  const zincSaved = screening
+    ? ((reportRows ?? []) as { id: string; uploaded_at: string }[]).find((d) => Date.parse(d.uploaded_at) >= Date.parse(screening.requested_at)) ?? null
+    : null;
   const zincStatus = (type: string) => (screening?.checks ?? []).find((c) => c.type === type)?.status ?? null;
   const cleared = Boolean(application.start_approved_at);
   const person = application.people;
@@ -470,16 +479,18 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
                       })}
                       {hr && (
                         <StepLine
-                          done={zincFinished}
+                          done={Boolean(zincSaved)}
                           title="Zinc evidence"
-                          meta={<span>{!screening ? 'Not sent' : zincFinished ? 'Finished' : 'In progress'}</span>}
+                          meta={<span>{zincSaved ? `Saved ${formatDate(zincSaved.uploaded_at)}` : !screening ? 'Not sent' : zincFinished ? 'Ready to save' : 'In progress'}</span>}
                         >
-                          {screening && zincFinished ? (
+                          {zincSaved ? (
+                            <Link className="button secondary small" href={`${personBase}/documents/${zincSaved.id}`}><Lock size={13} aria-hidden="true" /> Open</Link>
+                          ) : screening && zincFinished ? (
                             <form action={saveZincReport}>
                               <input type="hidden" name="club" value={club.slug} />
                               <input type="hidden" name="person_id" value={person.id} />
                               <input type="hidden" name="screening_id" value={screening.id} />
-                              <SubmitButton className="button secondary small" pendingText="Saving…">Save Zinc evidence to profile</SubmitButton>
+                              <SubmitButton className="button secondary small" pendingText="Saving…">Save to profile</SubmitButton>
                             </form>
                           ) : (
                             <Link className="button secondary small" href={`${personBase}?tab=checks`}>{screening ? 'Open Zinc checks' : 'Send Zinc checks'}</Link>

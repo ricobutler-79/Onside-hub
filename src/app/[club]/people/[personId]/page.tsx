@@ -489,6 +489,7 @@ export default async function PersonPage({ params, searchParams }: PageProps<Par
               dbsAlreadyVerified={checks.some((c) => c.type === 'dbs' && c.status === 'verified')}
               rightToWorkAlreadyVerified={checks.some((c) => c.type === 'right_to_work' && c.status === 'verified')}
               identityAlreadyVerified={checks.some((c) => c.type === 'identity' && c.status === 'verified')}
+              savedReports={documents.filter((d) => d.kind === 'screening_report')}
             />
           )}
           </div>
