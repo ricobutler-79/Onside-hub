@@ -2,7 +2,8 @@ import Link from 'next/link';
 import { CalendarDays, ChevronLeft, ChevronRight, Layers } from 'lucide-react';
 import { ApplicantShell } from '@/components/applicant-shell';
 import { MyPayCard, type MyPay } from '@/components/my-pay';
-import { RotaCards, buildRotaDays } from '@/components/rota-cards';
+import { RotaCards, buildRotaDays, dayLabels } from '@/components/rota-cards';
+import { RotaDeck } from '@/components/rota-deck';
 import { BackLink, param, type PageProps } from '@/components/ui';
 import { requireApplicant } from '@/lib/auth';
 import { durationText, timeText } from '@/lib/rota';
@@ -98,9 +99,9 @@ export default async function MyRotaPage({ searchParams }: PageProps<object>) {
             {cardWeek === thisMonday ? 'Rest of this week' : `Week of ${fmt(cardWeek, { day: 'numeric', month: 'short' })}`} · {shiftCount} shift{shiftCount === 1 ? '' : 's'}{weekMinutes ? ` · ${durationText(weekMinutes)}` : ''}
             {nextBreak ? ` · Term ends ${fmt(termEnd, { day: 'numeric', month: 'short' })}` : ''}
           </p>
-          <div className="rc-deck" role="list" aria-label="Your rota, day by day">
+          <RotaDeck labels={dayLabels(days)} label="Your rota, day by day">
             <RotaCards days={days} siteName={siteName} />
-          </div>
+          </RotaDeck>
         </>
       ) : (
         <>

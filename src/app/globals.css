@@ -601,7 +601,7 @@ a.summary-tile:hover { box-shadow: 0 6px 18px #22262f14; }
 }
 .rc-card-frame {
   position: relative; isolation: isolate; display: flex; flex: 1; flex-direction: column; gap: 10px;
-  min-height: 300px; overflow: hidden; padding: 12px 12px 10px; border-radius: 20px; color: #fff;
+  min-height: min(400px, 58svh); overflow: hidden; padding: 12px 12px 10px; border-radius: 20px; color: #fff;
   background:
     radial-gradient(130% 60% at 0% 0%, #ffffff30, transparent 55%),
     linear-gradient(165deg, #ffffff22, #ffffff08 45%, #ffffff14);
@@ -682,6 +682,61 @@ a.summary-tile:hover { box-shadow: 0 6px 18px #22262f14; }
 }
 .rc-set { font-weight: 700; color: #ff8f9c; }
 
+
+/* Turning the card over, and the tilt that follows the pointer on a computer */
+.rc-card { cursor: pointer; outline: none; }
+.rc-card:focus-visible .rc-front, .rc-card:focus-visible .rc-back { outline: 3px solid #ffb3bd; outline-offset: 3px; }
+.rc-flip {
+  position: relative; display: flex; flex: 1; transform-style: preserve-3d;
+  transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+  transition: transform 0.7s cubic-bezier(0.2, 0.75, 0.2, 1.08);
+}
+.rc-flip.is-tilting { transition: transform 0.12s ease-out; }
+.rc-card.is-flipped .rc-flip { transform: rotateY(180deg); transition: transform 0.7s cubic-bezier(0.2, 0.75, 0.2, 1.08); }
+.rc-front, .rc-back { backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+.rc-back { position: absolute; inset: 0; transform: rotateY(180deg); gap: 10px; overflow-y: auto; }
+.rc-glare {
+  position: absolute; inset: 0; z-index: 4; pointer-events: none; opacity: 0; transition: opacity 0.25s;
+  background: radial-gradient(circle at var(--mx, 50%) var(--my, 0%), #ffffff3d, #ffffff0d 30%, transparent 55%);
+  mix-blend-mode: soft-light;
+}
+.rc-flip.is-tilting .rc-glare { opacity: 1; }
+.rc-card:active .rc-flip:not(.is-tilting) { transform: scale(0.98); }
+.rc-card.is-flipped:active .rc-flip { transform: rotateY(180deg) scale(0.98); }
+
+.rc-back-head { position: relative; z-index: 1; display: grid; gap: 1px; padding: 6px 6px 8px; border-bottom: 1px solid #ffffff26; }
+.rc-back-head small { color: #ff8f9c; font-size: 10.5px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; }
+.rc-back-head b { font-family: var(--display); font-weight: 600; font-size: 26px; line-height: 1.05; }
+.rc-back-head span { color: #d5d5da; font-size: 13px; }
+.rc-plan { position: relative; z-index: 1; display: grid; align-content: start; gap: 0; flex: 1; margin: 0; padding: 0; list-style: none; }
+.rc-plan li { display: grid; grid-template-columns: 58px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 10px 6px; }
+.rc-plan li + li { border-top: 1px dashed #ffffff26; }
+.rc-plan li > strong { display: grid; font-family: var(--display); font-weight: 600; font-size: 19px; line-height: 1; font-variant-numeric: tabular-nums; }
+.rc-plan li > strong small { margin-top: 3px; color: #b9b9c0; font-family: Roboto, sans-serif; font-size: 11px; font-weight: 400; }
+.rc-plan li > span { display: grid; min-width: 0; line-height: 1.2; }
+.rc-plan li > span b { font-size: 14.5px; overflow-wrap: anywhere; }
+.rc-plan li > span small { color: #c9c9cf; font-size: 12px; }
+.rc-plan li > em { color: #ffd1d7; font-family: var(--display); font-weight: 600; font-size: 14px; font-style: normal; white-space: nowrap; }
+.rc-plan .rc-plan-empty { display: block; padding: 22px 8px; color: #d5d5da; font-style: italic; text-align: center; }
+.rc-totals { position: relative; z-index: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.rc-totals span { display: grid; gap: 2px; padding: 8px 10px; border-radius: 12px; background: #00000040; border: 1px solid #ffffff1f; }
+.rc-totals small { color: #b9b9c0; font-size: 10.5px; font-weight: 700; letter-spacing: 0.8px; text-transform: uppercase; }
+.rc-totals b { font-family: var(--display); font-weight: 600; font-size: 20px; white-space: nowrap; }
+
+/* Day dots under the deck */
+.rc-dots { display: flex; justify-content: center; gap: 6px; margin: -18px 0 0; }
+.rc-dots button {
+  display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%;
+  background: transparent; color: #8f8f98; font: 600 11px Roboto, sans-serif; cursor: pointer;
+}
+.rc-dots button span { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #ffffff14; border: 1px solid #ffffff1f; transition: transform 0.2s, background 0.2s; }
+.rc-dots button[aria-current="true"] { color: #fff; }
+.rc-dots button[aria-current="true"] span { background: linear-gradient(135deg, #ff3b54, #b5162a); border-color: #ffb3bd; transform: scale(1.15); box-shadow: 0 4px 12px #d21e3366; }
+.rc-dots button:focus-visible span { outline: 2px solid #ffb3bd; outline-offset: 2px; }
+.rc-back .rc-card-foot { font-size: 9.5px; letter-spacing: 0.3px; }
+.rc-back .rc-card-foot span { white-space: nowrap; }
+.rc-tip { margin: 8px 0 0; color: #9d9da5; font-size: 11.5px; text-align: center; }
+
 /* Week planner */
 .rc-weeknav {
   display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 8px 0 10px; padding: 8px;
@@ -716,7 +771,7 @@ a.summary-tile:hover { box-shadow: 0 6px 18px #22262f14; }
   .rc-week { grid-template-columns: repeat(7, minmax(0, 1fr)); }
   .rc-week > li { grid-template-columns: 1fr; grid-template-rows: auto 1fr auto; align-items: start; min-height: 220px; }
 }
-@media (prefers-reduced-motion: reduce) { .rc-card-frame::after { animation: none; display: none; } .rc-float, .rc-card, .rc-stage::after { animation: none !important; } .rc-deck { scroll-behavior: auto; } }
+@media (prefers-reduced-motion: reduce) { .rc-card-frame::after { animation: none; display: none; } .rc-float, .rc-card, .rc-stage::after { animation: none !important; } .rc-flip, .rc-card.is-flipped .rc-flip { transition: none; } .rc-deck { scroll-behavior: auto; } }
 
 /* Profit share weekly sales, one month at a time: month strip, one focused paste box, a compact ledger. */
 .ws { display: grid; gap: 14px; margin-top: 8px; font-variant-numeric: tabular-nums; }
