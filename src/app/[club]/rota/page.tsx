@@ -15,6 +15,7 @@ import { BANDS, bandLabel, durationText, minutesBetween, sessionBand, sessionDet
 import type { Shift, Site } from '@/lib/types';
 import { staffChangeNotice } from '@/lib/staff-change-notice';
 import { candidateLabels, coverCandidates, gapPosition } from '@/lib/rota-cover';
+import { CoverChooser } from '@/components/cover-chooser';
 import { rotaStartDay } from '@/lib/rota-day';
 import { addShift, changeShift, confirmProvider, linkName, notifySchool, resolveClash, saveContactAndNotify } from './actions';
 
@@ -47,6 +48,8 @@ function byTime(list: Shift[]) {
   for (const s of list) rows.set(span(s), [...(rows.get(span(s)) ?? []), s]);
   return [...rows.entries()].sort(([a], [b]) => a.localeCompare(b));
 }
+
+const COVER_GROUPS = (['here', 'working', 'free'] as const).map((key) => ({ key, label: candidateLabels[key] }));
 
 export default async function RotaPage({ params, searchParams }: PageProps<{ club: string }>) {
   const { club: slug } = await params;
@@ -163,6 +166,17 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
   const editGap = editing ? needsCover(editing) : false;
   const editGapAt = gapPosition(allShifts.filter(needsCover), editing?.id ?? '');
   const candidates = editing ? coverCandidates(editing, allShifts, people, onLeave) : [];
+  const coverOptions = editing ? candidates.map((c) => {
+    const theirs = allShifts.filter((s) => s.person_id === c.person.id && s.shift_date === editing.shift_date);
+    return {
+      id: c.person.id,
+      name: `${c.person.first_name} ${c.person.last_name}`,
+      group: c.tag,
+      detail: theirs.length ? theirs.map((s) => `${siteById.get(s.site_id)?.name ?? ''} ${span(s)}`).join(', ') : 'Free all day',
+    };
+  }) : [];
+  const coverOthers = people.filter((p) => p.id !== editing?.person_id && !coverOptions.some((o) => o.id === p.id))
+    .map((p) => ({ id: p.id, name: `${p.first_name} ${p.last_name}` }));
   const draftCount = allShifts.filter((s) => s.is_draft).length;
   // Today's alerts, and the next day that has a gap, for the Today tab.
   const todayCover = cover.filter((c) => c.shift_date === today);
@@ -353,9 +367,11 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
           <section role="dialog" aria-label={editGap ? 'Cover this shift' : 'Change this shift'} className={editGap ? 'is-gap' : undefined}>
             <header>
               <div>
-                <h2>{editing.person_id ? nameOf(editing.person_id) : editing.provider ?? 'Needs cover'}</h2>
-                <p><strong>{siteById.get(editing.site_id)?.name ?? 'Site'}</strong> · {KIND_LABEL[kindOf(editing)]}</p>
-                <p>{utc(editing.shift_date, { weekday: 'short', day: 'numeric', month: 'short' })} · {span(editing)} · {editing.label}</p>
+                {editGap && <span className="cc-flag"><AlertTriangle size={13} aria-hidden="true" /> Needs cover</span>}
+                <h2>{editGap ? `${utc(editing.shift_date, { weekday: 'short', day: 'numeric', month: 'short' })} · ${span(editing)}` : editing.person_id ? nameOf(editing.person_id) : editing.provider ?? 'Needs cover'}</h2>
+                <p><strong>{siteById.get(editing.site_id)?.name ?? 'Site'}</strong> · {editing.label} · {KIND_LABEL[kindOf(editing)]}</p>
+                {!editGap && <p>{utc(editing.shift_date, { weekday: 'short', day: 'numeric', month: 'short' })} · {span(editing)}</p>}
+                {editGap && editing.person_id && <p>{nameOf(editing.person_id)} is on leave</p>}
               </div>
               <Link className="rota-edit-close" href={href()} scroll={false} aria-label="Close"><X size={18} aria-hidden="true" /></Link>
             </header>
@@ -370,42 +386,39 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
                   : <span aria-hidden="true"><ChevronRight size={18} /></span>}
               </nav>
             )}
-            {candidates.length > 0 && (
-              <section className="cv-pick" aria-label={editGap ? 'Free to cover' : 'Free to swap in'}>
-                <h3>{editGap ? 'Free to cover · tap to put them on' : 'Free at this time · tap to swap in'}</h3>
-                {(['here', 'working', 'free'] as const).map((tag) => {
-                  const inTag = candidates.filter((c) => c.tag === tag).slice(0, tag === 'free' ? 8 : 6);
-                  if (!inTag.length) return null;
-                  return (
-                    <div key={tag} className={`cv-pick-group is-${tag}`}>
-                      <small>{candidateLabels[tag]}</small>
-                      <div>
-                        {inTag.map((c) => (
-                          <form key={c.person.id} action={changeShift}>
-                            {hidden}
-                            <input type="hidden" name="shift_id" value={editing.id} />
-                            <input type="hidden" name="person_id" value={c.person.id} />
-                            <input type="hidden" name="scope" value="one" />
-                            <input type="hidden" name="starts_at" value={timeText(editing.starts_at)} />
-                            <input type="hidden" name="ends_at" value={timeText(editing.ends_at)} />
-                            <input type="hidden" name="label" value={editing.label} />
-                            {editing.note && <input type="hidden" name="note" value={editing.note} />}
-                            <button type="submit" name="intent" value="save" className="cv-person">
-                              {c.person.first_name} {c.person.last_name.slice(0, 1)}.
-                              {c.tag !== 'free' && c.minutes > 0 && <small>{durationText(c.minutes)}</small>}
-                            </button>
-                          </form>
-                        ))}
-                      </div>
-                    </div>
-                  );
-                })}
-                <p>Just this session. For every week, or to change the times, use the form below.</p>
-              </section>
-            )}
             <form action={changeShift}>
               {hidden}
               <input type="hidden" name="shift_id" value={editing.id} />
+              {editGap ? (
+                <CoverChooser options={coverOptions} others={coverOthers} groups={COVER_GROUPS}
+                  shift={`${utc(editing.shift_date, { weekday: 'short', day: 'numeric', month: 'short' })}, ${span(editing)} at ${siteById.get(editing.site_id)?.name ?? 'this school'}`}>
+                  <details className="rb-more cc-options">
+                    <summary>More options: every week, times, move from another shift <ChevronDown size={16} aria-hidden="true" /></summary>
+                    <div className="cc-options-body">
+                      <fieldset className="rota-scope">
+                        <legend>Apply to</legend>
+                        <label><input type="radio" name="scope" value="one" defaultChecked /> <span><strong>Just this session</strong><small>{longDay(editing.shift_date)}</small></span></label>
+                        <label><input type="radio" name="scope" value="future" /> <span><strong>All future sessions</strong><small>Every {utc(editing.shift_date, { weekday: 'long' })} from this one on</small></span></label>
+                      </fieldset>
+                      <label className="rb-switch">
+                        <input type="checkbox" name="move" value="yes" role="switch" />
+                        <span className="rb-switch-track" aria-hidden="true" />
+                        <span>
+                          <strong>Move them here if they’re already booked</strong>
+                          <small>Their other shift at the same time is left empty and shows as needing cover.</small>
+                        </span>
+                      </label>
+                      <div className="rb-more-fields">
+                        <Field label="Starts"><input name="starts_at" type="time" defaultValue={timeText(editing.starts_at)} required /></Field>
+                        <Field label="Ends"><input name="ends_at" type="time" defaultValue={timeText(editing.ends_at)} required /></Field>
+                        <Field label="Session"><input name="label" maxLength={80} defaultValue={editing.label} required /></Field>
+                        <Field label="Note (optional)"><input name="note" maxLength={500} defaultValue={editing.note ?? ''} /></Field>
+                      </div>
+                    </div>
+                  </details>
+                </CoverChooser>
+              ) : (
+                <>
               <Field label={editing.person_id ? 'Move or swap to' : editing.provider ? 'Give to a member of staff instead' : 'Who covers it'}>
                 <select name="person_id" defaultValue={editing.person_id ?? ''}>
                   <option value="">{editing.provider ? `${editing.provider} (${editing.provider_confirmed ? 'outside provider' : 'not matched to staff yet'})` : 'Needs cover (nobody yet)'}</option>
@@ -434,8 +447,10 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
                 <label><input type="radio" name="scope" value="one" defaultChecked /> <span><strong>Just this session</strong><small>{longDay(editing.shift_date)}</small></span></label>
                 <label><input type="radio" name="scope" value="future" /> <span><strong>All future sessions</strong><small>Every {utc(editing.shift_date, { weekday: 'long' })} from this one on</small></span></label>
               </fieldset>
+                </>
+              )}
               <div className="rb-modal-actions">
-                <button className="button accent" type="submit" name="intent" value="save">Save</button>
+                {!editGap && <button className="button accent" type="submit" name="intent" value="save">Save</button>}
                 {editing.person_id ? (
                   <>
                     <button className="button secondary" type="submit" name="intent" value="open"><UserMinus size={16} aria-hidden="true" /> Take off, needs cover</button>
