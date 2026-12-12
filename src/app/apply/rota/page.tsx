@@ -7,6 +7,7 @@ import { RotaDeck } from '@/components/rota-deck';
 import { BackLink, param, type PageProps } from '@/components/ui';
 import { requireApplicant } from '@/lib/auth';
 import { durationText, timeText } from '@/lib/rota';
+import { londonNow, rotaStartDay } from '@/lib/rota-day';
 import type { Shift } from '@/lib/types';
 
 export const metadata = { title: 'Your rota' };
@@ -17,7 +18,6 @@ type Span = { starts_on: string; ends_on: string; label?: string };
 const DAY = 86_400_000;
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 const addDays = (date: string, n: number) => iso(new Date(Date.parse(`${date}T12:00:00Z`) + n * DAY));
-const londonToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London' }).format(new Date());
 const mondayOf = (date: string) => {
   const day = new Date(`${date}T12:00:00Z`).getUTCDay(); // 0 = Sunday
   return addDays(date, -((day + 6) % 7));
@@ -33,7 +33,9 @@ const fmt = (date: string, options: Intl.DateTimeFormatOptions) =>
 export default async function MyRotaPage({ searchParams }: PageProps<object>) {
   const query = await searchParams;
   const { supabase, email } = await requireApplicant();
-  const today = londonToday();
+  // From 6pm the rota moves on to the next day (Friday evening and weekends show Monday).
+  const realToday = londonNow().date;
+  const today = rotaStartDay();
   const view = param(query.view) === 'week' ? 'week' : 'days';
   const weekParam = param(query.week);
   const weekStart = mondayOf(weekParam && /^\d{4}-\d{2}-\d{2}$/.test(weekParam) ? weekParam : today);
@@ -65,7 +67,7 @@ export default async function MyRotaPage({ searchParams }: PageProps<object>) {
   const bank = new Map(((bankResult.data ?? []) as { day: string; label: string }[]).map((b) => [b.day, b.label]));
   const closures = (closureResult.data ?? []) as Span[];
   const school = (schoolResult.data ?? []) as Span[];
-  const days = buildRotaDays({ from, count: 7, today, shifts, leave, closures, school, bank });
+  const days = buildRotaDays({ from, count: 7, today: realToday, shifts, leave, closures, school, bank });
   const weekMinutes = days.reduce((n, d) => n + d.minutes, 0);
   const shiftCount = days.reduce((n, d) => n + d.own.length, 0);
   const tab = (key: 'days' | 'week') => (key === 'days' ? '?' : `?view=week&week=${weekStart}`);
@@ -90,13 +92,13 @@ export default async function MyRotaPage({ searchParams }: PageProps<object>) {
           <nav className="rc-weeks" aria-label="Choose a week">
             {pickWeeks.map((w) => (
               <Link key={w} href={w === thisMonday ? '?' : `?week=${w}`} aria-current={w === cardWeek ? 'page' : undefined}>
-                <small>{w === thisMonday ? 'This week' : w === addDays(thisMonday, 7) ? 'Next week' : 'Week of'}</small>
+                <small>{w === mondayOf(realToday) ? 'This week' : w === addDays(mondayOf(realToday), 7) ? 'Next week' : 'Week of'}</small>
                 <strong>{fmt(w, { day: 'numeric', month: 'short' })}</strong>
               </Link>
             ))}
           </nav>
           <p className="rc-hint">
-            {cardWeek === thisMonday ? 'Rest of this week' : `Week of ${fmt(cardWeek, { day: 'numeric', month: 'short' })}`} · {shiftCount} shift{shiftCount === 1 ? '' : 's'}{weekMinutes ? ` · ${durationText(weekMinutes)}` : ''}
+            {cardWeek === thisMonday ? (today === realToday ? 'Rest of this week' : `From ${fmt(today, { weekday: 'long' })}`) : `Week of ${fmt(cardWeek, { day: 'numeric', month: 'short' })}`} · {shiftCount} shift{shiftCount === 1 ? '' : 's'}{weekMinutes ? ` · ${durationText(weekMinutes)}` : ''}
             {nextBreak ? ` · Term ends ${fmt(termEnd, { day: 'numeric', month: 'short' })}` : ''}
           </p>
           <RotaDeck labels={dayLabels(days)} label="Your rota, day by day">

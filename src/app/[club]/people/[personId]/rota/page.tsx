@@ -5,6 +5,7 @@ import { RotaDeck } from '@/components/rota-deck';
 import { BackLink } from '@/components/ui';
 import { requireOperations } from '@/lib/auth';
 import { durationText } from '@/lib/rota';
+import { londonNow, rotaStartDay } from '@/lib/rota-day';
 
 export const metadata = { title: 'Rota' };
 
@@ -19,7 +20,9 @@ export default async function PersonRotaPage({ params }: { params: Promise<{ clu
   const { supabase, club, role, email, finance, operations } = await requireOperations(slug);
   if (!/^[0-9a-f-]{36}$/i.test(personId)) notFound();
 
-  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London' }).format(new Date());
+  // Same as the staff member sees: from 6pm it starts on the next day; weekends start on Monday.
+  const realToday = londonNow().date;
+  const today = rotaStartDay();
   const to = new Date(Date.parse(`${today}T12:00:00Z`) + 13 * 86_400_000).toISOString().slice(0, 10);
 
   const [personResult, shiftsResult, sitesResult, leaveResult, bankResult, closureResult, schoolResult] = await Promise.all([
@@ -41,7 +44,7 @@ export default async function PersonRotaPage({ params }: { params: Promise<{ clu
 
   type Row = { id: string; site_id: string; shift_date: string; starts_at: string; ends_at: string; label: string; break_minutes: number };
   const days = buildRotaDays({
-    from: today, count: 14, today,
+    from: today, count: 14, today: realToday,
     shifts: (shiftsResult.data ?? []) as Row[],
     leave: (leaveResult.data ?? []) as Span[],
     closures: (closureResult.data ?? []) as Span[],
