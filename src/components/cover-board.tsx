@@ -9,9 +9,9 @@ export type CoverGap = {
 };
 
 /**
- * The cover board: every shift that needs cover this week, by school. Tap one and a sheet
- * shows who's free for it; nothing saves until Confirm, which says exactly who goes where.
- * The server action still checks everything and refuses double-bookings.
+ * The cover board: every shift that needs cover this week, by school, one compact row each with a
+ * staff drop-down. Choosing someone shows a Confirm button for that row; nothing saves until it is
+ * pressed. The server action still checks everything and refuses double-bookings.
  */
 export function CoverBoard({ action, hiddenFields, people, groups, gaps, focus, fullHrefs }: {
   action: (form: FormData) => Promise<void>;
@@ -22,118 +22,86 @@ export function CoverBoard({ action, hiddenFields, people, groups, gaps, focus, 
   focus: string;
   fullHrefs: Record<string, string>;
 }) {
-  const [open, setOpen] = useState<string | null>(null);
-  const [choice, setChoice] = useState('');
-  const [query, setQuery] = useState('');
-  const [more, setMore] = useState(false);
-
   const bySite = useMemo(() => {
     const map = new Map<string, CoverGap[]>();
     for (const g of gaps) map.set(g.site, [...(map.get(g.site) ?? []), g]);
     return [...map.entries()];
   }, [gaps]);
-
-  const gap = gaps.find((g) => g.id === open) ?? null;
-  const pick = (id: string) => { setOpen(id); setChoice(''); setQuery(''); setMore(false); };
-  const close = () => { setOpen(null); setChoice(''); };
-
-  const q = query.trim().toLowerCase();
-  const options = gap ? gap.options.filter(([id]) => !q || (people[id] ?? '').toLowerCase().includes(q)) : [];
-  const offered = new Set(gap?.options.map(([id]) => id));
-  const others = Object.entries(people).filter(([id]) => !offered.has(id)).sort((a, b) => a[1].localeCompare(b[1], 'en-GB'));
-  const chosenName = choice ? people[choice] : '';
-  const LIMIT = 5;
+  const everyone = useMemo(() => Object.entries(people).sort((a, b) => a[1].localeCompare(b[1], 'en-GB')), [people]);
 
   return (
     <div className="cb">
-      <p className="cb-intro"><strong>{gaps.length}</strong> shift{gaps.length === 1 ? '' : 's'} need cover this week. Tap one to see who’s free.</p>
+      <p className="cb-intro"><strong>{gaps.length}</strong> shift{gaps.length === 1 ? '' : 's'} need cover this week.</p>
       {bySite.map(([site, list]) => (
         <section key={site} className="cb-site" aria-label={site}>
           <h3>{site}<span>{list.length}</span></h3>
           <ul>
             {list.map((g) => (
-              <li key={g.id}>
-                <button type="button" className={`cb-gap${g.id === focus ? ' is-focus' : ''}`} onClick={() => pick(g.id)}>
-                  <span className="cb-when"><b>{g.dayLabel}</b><span>{g.span}</span></span>
-                  <span className="cb-what">{g.label}{g.leave && <small>{g.leave} on leave</small>}</span>
-                  <span className="cb-go">{g.options.length} free ›</span>
-                </button>
-              </li>
+              <CoverRow key={g.id} gap={g} focus={g.id === focus} action={action} hiddenFields={hiddenFields}
+                people={people} groups={groups} everyone={everyone} fullHref={fullHrefs[g.id] ?? '#'} />
             ))}
           </ul>
         </section>
       ))}
-
-      {gap && (
-        <div className="cb-sheet-wrap">
-          <button type="button" className="cb-sheet-back" aria-label="Close" onClick={close} />
-          <form className="cb-sheet" role="dialog" aria-label={`Cover ${gap.dayLabel} ${gap.span}`} action={action}>
-            {Object.entries(hiddenFields).map(([name, value]) => <input key={name} type="hidden" name={name} value={value} />)}
-            <input type="hidden" name="shift_id" value={gap.id} />
-            <input type="hidden" name="person_id" value={choice} />
-            <input type="hidden" name="scope" value="one" />
-            <input type="hidden" name="starts_at" value={gap.starts} />
-            <input type="hidden" name="ends_at" value={gap.ends} />
-            <input type="hidden" name="label" value={gap.label} />
-            {gap.note && <input type="hidden" name="note" value={gap.note} />}
-
-            <header className="cb-sheet-head">
-              <div>
-                <b>{gap.dayLabel} · {gap.span}</b>
-                <span>{gap.site} · {gap.label}{gap.leave ? ` · ${gap.leave} on leave` : ''}</span>
-              </div>
-              <button type="button" className="cb-x" aria-label="Close" onClick={close}>✕</button>
-            </header>
-
-            <input className="cb-search" type="search" placeholder="Search who’s free" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search who’s free" />
-
-            <div className="cb-pool">
-              {options.length === 0 && <p className="cb-none">{q ? 'Nobody free with that name.' : 'Nobody is free at this time.'}</p>}
-              {groups.map((g) => {
-                const inGroup = options.filter(([, group]) => group === g.key);
-                if (!inGroup.length) return null;
-                const shown = more || q ? inGroup : inGroup.slice(0, LIMIT);
-                return (
-                  <div key={g.key} className={`cc-group is-${g.key}`}>
-                    <small>{g.label}</small>
-                    {shown.map(([id, , detail]) => (
-                      <label key={id} className="cc-row">
-                        <input type="radio" name="cover_pick" value={id} checked={choice === id} onChange={() => setChoice(id)} />
-                        <span className="cc-name">{people[id]}</span>
-                        <span className="cc-detail">{detail}</span>
-                      </label>
-                    ))}
-                    {!more && !q && inGroup.length > LIMIT && (
-                      <button type="button" className="cc-more" onClick={() => setMore(true)}>+ {inGroup.length - LIMIT} more</button>
-                    )}
-                  </div>
-                );
-              })}
-              <label className="cc-other">
-                <span>Someone else</span>
-                <select value={offered.has(choice) ? '' : choice} onChange={(e) => setChoice(e.target.value)}>
-                  <option value="">Booked or not listed…</option>
-                  {others.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-                </select>
-              </label>
-              {choice && !offered.has(choice) && (
-                <label className="cb-move">
-                  <input type="checkbox" name="move" value="yes" />
-                  <span>If they’re booked at this time, move them here (their other shift will need cover)</span>
-                </label>
-              )}
-            </div>
-
-            <div className="cc-confirm">
-              <p aria-live="polite">{chosenName ? <>Put <strong>{chosenName}</strong> on {gap.dayLabel}, {gap.span} at {gap.site}</> : <>Choose who covers this shift</>}</p>
-              <button className="button accent" type="submit" name="intent" value="save" disabled={!choice}>
-                {chosenName ? `Confirm ${chosenName.split(' ')[0]}` : 'Choose someone'}
-              </button>
-              <a className="cb-full" href={fullHrefs[gap.id]}>More options for this shift (every week, times, delete)</a>
-            </div>
-          </form>
-        </div>
-      )}
     </div>
+  );
+}
+
+function CoverRow({ gap, focus, action, hiddenFields, people, groups, everyone, fullHref }: {
+  gap: CoverGap; focus: boolean; action: (form: FormData) => Promise<void>; hiddenFields: Record<string, string>;
+  people: Record<string, string>; groups: { key: string; label: string }[]; everyone: [string, string][]; fullHref: string;
+}) {
+  const [choice, setChoice] = useState('');
+  const free = new Set(gap.options.map(([id]) => id));
+  const booked = everyone.filter(([id]) => !free.has(id));
+  const isBooked = Boolean(choice) && !free.has(choice);
+  const name = choice ? people[choice] ?? '' : '';
+
+  return (
+    <li className={`cb-row${focus ? ' is-focus' : ''}${choice ? ' is-chosen' : ''}`}>
+      <form action={action}>
+        {Object.entries(hiddenFields).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
+        <input type="hidden" name="shift_id" value={gap.id} />
+        <input type="hidden" name="person_id" value={choice} />
+        <input type="hidden" name="scope" value="one" />
+        <input type="hidden" name="starts_at" value={gap.starts} />
+        <input type="hidden" name="ends_at" value={gap.ends} />
+        <input type="hidden" name="label" value={gap.label} />
+        {gap.note && <input type="hidden" name="note" value={gap.note} />}
+
+        <span className="cb-when"><b>{gap.dayLabel}</b><span>{gap.span}</span></span>
+        <span className="cb-what">{gap.label}{gap.leave && <small>{gap.leave} on leave</small>}</span>
+        <select className="cb-pick" value={choice} onChange={(e) => setChoice(e.target.value)} aria-label={`Who covers ${gap.dayLabel} ${gap.span} ${gap.label}`}>
+          <option value="">Choose staff…</option>
+          {groups.map((g) => {
+            const inGroup = gap.options.filter(([, group]) => group === g.key);
+            if (!inGroup.length) return null;
+            return (
+              <optgroup key={g.key} label={g.label}>
+                {inGroup.map(([id, , detail]) => (
+                  <option key={id} value={id}>{people[id]}{detail && detail !== 'Free all day' ? ` · ${detail}` : ''}</option>
+                ))}
+              </optgroup>
+            );
+          })}
+          {booked.length > 0 && (
+            <optgroup label="Booked at this time">
+              {booked.map(([id, n]) => <option key={id} value={id}>{n} (booked)</option>)}
+            </optgroup>
+          )}
+        </select>
+        <a className="cb-more" href={fullHref} title="More options for this shift" aria-label="More options for this shift">⋯</a>
+
+        {choice && (
+          <div className="cb-confirm">
+            {isBooked && (
+              <label className="cb-move"><input type="checkbox" name="move" value="yes" required /> Move {name.split(' ')[0]} from their other shift (it will need cover)</label>
+            )}
+            <button className="button accent small" type="submit" name="intent" value="save">Confirm {name.split(' ')[0]}</button>
+            <button className="button secondary small" type="button" onClick={() => setChoice('')}>Cancel</button>
+          </div>
+        )}
+      </form>
+    </li>
   );
 }
