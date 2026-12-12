@@ -56,11 +56,44 @@
   color-scheme: light;
 }
 
-.t-brand   { --accent: var(--red);     --accent-deep: #8f1424;             --accent-soft: #fcebef; }
-.t-people  { --accent: var(--people);  --accent-deep: var(--people-deep);  --accent-soft: var(--people-soft); }
-.t-pulse   { --accent: var(--pulse);   --accent-deep: var(--pulse-deep);   --accent-soft: var(--pulse-soft); }
-.t-rota    { --accent: var(--rota);    --accent-deep: var(--rota-deep);    --accent-soft: var(--rota-soft); }
-.t-finance { --accent: var(--finance); --accent-deep: var(--finance-deep); --accent-soft: var(--finance-soft); }
+.t-brand   { --accent: var(--red);     --accent-deep: #8f1424;             --accent-soft: #fcebef;            --mod: var(--red);     --mod-deep: #8f1424;            --mod-soft: #fcebef; }
+.t-people  { --accent: var(--people);  --accent-deep: var(--people-deep);  --accent-soft: var(--people-soft); --mod: var(--people); --mod-deep: var(--people-deep); --mod-soft: var(--people-soft); }
+.t-pulse   { --accent: var(--pulse);   --accent-deep: var(--pulse-deep);   --accent-soft: var(--pulse-soft); --mod: var(--pulse); --mod-deep: var(--pulse-deep); --mod-soft: var(--pulse-soft); }
+.t-rota    { --accent: var(--rota);    --accent-deep: var(--rota-deep);    --accent-soft: var(--rota-soft); --mod: var(--rota); --mod-deep: var(--rota-deep); --mod-soft: var(--rota-soft); }
+.t-finance { --accent: var(--finance); --accent-deep: var(--finance-deep); --accent-soft: var(--finance-soft); --mod: var(--finance); --mod-deep: var(--finance-deep); --mod-soft: var(--finance-soft); }
+
+/* Inside the hub: a calm working palette. The Onside frame (charcoal bar, red rule, logo, headings)
+   stays; actions and selection are blue, good and available are lime, attention is amber, and red
+   is kept for real problems. Each area keeps its own colour (--mod) only on the home tiles and the
+   menu dots. The Onside portal, OnsideID and the staff rota cards stay fully Onside. */
+.hub-work, .hub-work .t-brand, .hub-work .t-people, .hub-work .t-pulse, .hub-work .t-rota, .hub-work .t-finance {
+  --accent: #2457d6; --accent-deep: #173d9e; --accent-soft: #eaf1ff;
+  --info-bg: #eaf1ff; --info: #1f4fb8;
+  --good-bg: #eef8d6; --good: #3d5a00;
+  --lime: #c6f135; --lime-deep: #557300;
+  --attn-bg: #fff3dc; --attn: #8a5300;
+  --focus: 3px solid #2457d6;
+}
+.hub-work .section-link:not(.home)::after { background: var(--mod, var(--accent)); }
+.hub-work .section-link[aria-current]:not(.home) { background: var(--charcoal); border-color: var(--charcoal); }
+.hub-work .section-link[aria-current]:not(.home)::after { background: var(--mod, var(--white)); opacity: 1; }
+.hub-work .tile { background: linear-gradient(155deg, var(--mod, var(--accent)), var(--mod-deep, var(--accent-deep))); }
+.hub-work .tile.is-soft { background: var(--white); box-shadow: inset 0 4px 0 var(--mod, var(--accent)), 0 1px 2px #16233c14; }
+.hub-work .tile.is-soft .tile-icon { background: var(--mod-soft, var(--accent-soft)); color: var(--mod-deep, var(--accent-deep)); }
+.hub-work .tile.is-soft .tile-badge { background: var(--mod, var(--accent)); }
+.hub-work .tile-group .home-heading { --rule-stub: var(--mod, var(--accent)); }
+.hub-work .tile-group .home-heading > span:first-child { color: var(--mod-deep, var(--accent-deep)); }
+/* Shifts that need cover: blue, not red. Covered: lime. */
+.hub-work .rb-alert, .hub-work .rota-open-count, .hub-work .rota-chip.is-open, .hub-work .rb-tabs a span,
+.hub-work .rb-dayjump a span, .hub-work .tab-count.is-alert { background: var(--accent); }
+.hub-work .rb-alert.is-link:hover, .hub-work a.rota-chip.is-open:hover { background: var(--accent-deep); }
+.hub-work .rg-name.is-open { background: var(--accent-soft); border: 1.5px dashed var(--accent); color: var(--accent-deep); }
+.hub-work .rg-name.is-open:hover { background: #dce8ff; }
+.hub-work .rg-name.is-leave { background: var(--attn-bg); border-color: #e09a1f; color: var(--attn); }
+.hub-work .rg-name.is-leave small { color: var(--attn); }
+.hub-work .rg-ok { background: var(--good-bg); color: var(--good); }
+.hub-work .pill.good, .hub-work .pill.success { background: var(--good-bg); color: var(--good); }
+.hub-work .pill.warn { background: var(--attn-bg); color: var(--attn); }
 
 /* 2. Base ------------------------------------------------------------------ */
 *, *::before, *::after { box-sizing: border-box; }
