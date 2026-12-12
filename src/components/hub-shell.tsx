@@ -64,7 +64,7 @@ export function HubShell({
   const subLinks = visible.filter((link) => currentGroup && groupOf(link.key) === currentGroup);
 
   return (
-    <div className={`shell ${themeClass(shellTheme)}`}>
+    <div className={`shell hub-work ${themeClass(shellTheme)}`}>
       <a className="skip-link" href="#content">
         Skip to content
       </a>
