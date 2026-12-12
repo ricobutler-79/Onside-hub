@@ -2791,17 +2791,36 @@ a.rota-open-count { text-decoration: none; }
 .cv-step a, .cv-step > span { display: grid; place-items: center; width: 38px; height: 34px; border-radius: 8px; color: var(--red); }
 .cv-step a { background: var(--white); box-shadow: 0 1px 2px #0000001a; }
 .cv-step > span { opacity: .3; }
-.cv-pick { display: grid; gap: 8px; margin: 0 0 12px; padding: 10px 12px 12px; border: 1px solid var(--line); border-radius: 12px; background: #f7f7f8; }
-.cv-pick h3 { margin: 0; font-size: 13px; font-weight: 700; }
-.cv-pick > p { margin: 0; color: var(--muted); font-size: 12px; }
-.cv-pick-group { display: grid; gap: 4px; }
-.cv-pick-group > small { color: var(--muted); font-size: 11.5px; font-weight: 500; }
-.cv-pick-group > div { display: flex; flex-wrap: wrap; gap: 6px; }
-.cv-pick-group form { display: contents; }
-.cv-person { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 4px 12px; border: 1px solid #cbd0d8; border-radius: 999px; background: var(--white); color: var(--ink); font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; }
-.cv-person small { color: var(--muted); font-size: 11.5px; font-weight: 400; }
-.cv-person:hover, .cv-person:focus-visible { border-color: var(--good); background: var(--good-bg); color: var(--good); }
-.cv-pick-group.is-here .cv-person { border-color: #9fcbb0; }
+
+/* Cover chooser: who's free for a gap, then one clear confirm. Nothing saves until Confirm. */
+html:has(.rb-modal) { overflow: hidden; }
+body:has(.rb-modal) .section-bar, body:has(.rb-modal) .sub-bar { visibility: hidden; }
+.cc-flag { display: inline-flex; align-items: center; gap: 5px; margin-bottom: 4px; padding: 2px 9px; border-radius: 999px; background: #fdecee; color: var(--red); font-size: 12px; font-weight: 700; }
+.rb-modal > section.is-gap h2 { color: var(--ink); font-size: 21px; }
+.cc { display: grid; gap: 10px; }
+.cc-list { display: grid; gap: 8px; margin: 0; padding: 0; border: 0; }
+.cc-list legend { margin-bottom: 4px; padding: 0; font-size: 13.5px; font-weight: 700; }
+.cc-none { margin: 0; color: var(--muted); font-size: 13px; }
+.cc-group { display: grid; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--white); }
+.cc-group > small { padding: 5px 10px; background: #f6f7f9; color: var(--muted); font-size: 11.5px; font-weight: 600; border-bottom: 1px solid var(--line); }
+.cc-group.is-here > small { background: var(--good-bg); color: var(--good); }
+.cc-row { display: grid; grid-template-columns: 20px minmax(0, auto) minmax(0, 1fr); align-items: center; gap: 8px; min-height: 40px; padding: 4px 10px; cursor: pointer; }
+.cc-row + .cc-row { border-top: 1px solid var(--line); }
+.cc-row input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
+.cc-name { font-size: 14.5px; font-weight: 600; white-space: nowrap; }
+.cc-detail { min-width: 0; overflow: hidden; color: var(--muted); font-size: 12px; text-align: right; text-overflow: ellipsis; white-space: nowrap; }
+.cc-row:has(input:checked) { background: var(--accent-bg, #f6e8ef); box-shadow: inset 3px 0 0 var(--accent); }
+.cc-more { justify-self: start; padding: 2px 0; border: 0; background: none; color: var(--accent); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.cc-options summary { font-size: 13px; font-weight: 600; color: var(--muted); }
+.cc-options-body { display: grid; gap: 10px; padding: 0 12px 12px; }
+.cc-options .rb-more-fields { padding: 0; }
+.cc-other { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 10px; font-size: 13px; font-weight: 600; }
+.cc-other select { min-height: 38px; font-size: 14px; }
+.cc-confirm { position: sticky; bottom: -14px; z-index: 2; display: grid; gap: 8px; margin: 2px -16px 0; padding: 10px 16px 12px; border-top: 1px solid var(--line); background: #fffffff2; box-shadow: 0 -8px 16px #ffffffcc; }
+.cc-confirm p { margin: 0; font-size: 13.5px; }
+.cc-confirm .button { width: 100%; justify-content: center; }
+.cc-confirm .button:disabled { opacity: 0.45; cursor: not-allowed; }
+@media (max-width: 720px) { .cc-other select, .cc-row { font-size: 16px; } }
 
 .rb-modal-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .rb-modal-actions .button:first-child { flex: 1 1 100%; }
