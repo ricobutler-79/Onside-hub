@@ -16,6 +16,7 @@ import type { Shift, Site } from '@/lib/types';
 import { staffChangeNotice } from '@/lib/staff-change-notice';
 import { candidateLabels, coverCandidates, gapPosition } from '@/lib/rota-cover';
 import { CoverChooser } from '@/components/cover-chooser';
+import { CoverBoard, type CoverGap } from '@/components/cover-board';
 import { rotaStartDay } from '@/lib/rota-day';
 import { addShift, changeShift, confirmProvider, linkName, notifySchool, resolveClash, saveContactAndNotify } from './actions';
 
@@ -177,6 +178,27 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
   }) : [];
   const coverOthers = people.filter((p) => p.id !== editing?.person_id && !coverOptions.some((o) => o.id === p.id))
     .map((p) => ({ id: p.id, name: `${p.first_name} ${p.last_name}` }));
+  // The cover board: every gap this week, by school, each with who's free for it.
+  const showBoard = Boolean(editing && editGap && param(query.full) !== '1');
+  const detailFor = (personId: string, date: string) => {
+    const theirs = allShifts.filter((s) => s.person_id === personId && s.shift_date === date);
+    return theirs.length ? theirs.map((s) => `${siteById.get(s.site_id)?.name ?? ''} ${span(s)}`).join(', ') : 'Free all day';
+  };
+  const boardGaps: CoverGap[] = showBoard
+    ? gapPosition(allShifts.filter(needsCover), '').sorted.map((g) => ({
+        id: g.id,
+        dayLabel: utc(g.shift_date, { weekday: 'short', day: 'numeric', month: 'short' }),
+        span: span(g),
+        label: g.label,
+        site: siteById.get(g.site_id)?.name ?? 'Site',
+        leave: g.person_id ? nameOf(g.person_id) : undefined,
+        starts: timeText(g.starts_at),
+        ends: timeText(g.ends_at),
+        note: g.note ?? undefined,
+        options: coverCandidates(g, allShifts, people, onLeave).map((c) => [c.person.id, c.tag, detailFor(c.person.id, g.shift_date)] as [string, string, string]),
+      }))
+    : [];
+  const boardPeople = Object.fromEntries(people.map((p) => [p.id, `${p.first_name} ${p.last_name}`]));
   const draftCount = allShifts.filter((s) => s.is_draft).length;
   // Today's alerts, and the next day that has a gap, for the Today tab.
   const todayCover = cover.filter((c) => c.shift_date === today);
@@ -364,6 +386,20 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
       {tab === 'rota' && editing && (
         <div className="rb-modal" id="edit">
           <Link className="rb-modal-back" href={href()} scroll={false} aria-label="Close" />
+          {showBoard ? (
+          <section role="dialog" aria-label="Shifts that need cover" className="is-gap is-board">
+            <header>
+              <div>
+                <span className="cc-flag"><AlertTriangle size={13} aria-hidden="true" /> Needs cover</span>
+                <h2>This week, by school</h2>
+              </div>
+              <Link className="rota-edit-close" href={href()} scroll={false} aria-label="Close"><X size={18} aria-hidden="true" /></Link>
+            </header>
+            <CoverBoard action={changeShift} people={boardPeople} groups={COVER_GROUPS} gaps={boardGaps} focus={editing.id}
+              hiddenFields={Object.fromEntries(Object.entries({ club: club.slug, ...keep, site: siteParam, band }).filter(([, v]) => v)) as Record<string, string>}
+              fullHrefs={Object.fromEntries(boardGaps.map((g) => [g.id, `${href({ day: allShifts.find((s) => s.id === g.id)?.shift_date, edit: g.id, full: '1' })}#edit`]))} />
+          </section>
+          ) : (
           <section role="dialog" aria-label={editGap ? 'Cover this shift' : 'Change this shift'} className={editGap ? 'is-gap' : undefined}>
             <header>
               <div>
@@ -474,6 +510,7 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
               )}
             </form>
           </section>
+          )}
         </div>
       )}
 

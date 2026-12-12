@@ -52,6 +52,7 @@ export function gapPosition<T extends { id: string; shift_date: string; starts_a
   const index = sorted.findIndex((g) => g.id === id);
   return {
     total: sorted.length,
+    sorted,
     index,
     prev: index > 0 ? sorted[index - 1] ?? null : null,
     next: index >= 0 && index < sorted.length - 1 ? sorted[index + 1] ?? null : null,
