@@ -15,6 +15,7 @@ import { BANDS, bandLabel, durationText, minutesBetween, sessionBand, sessionDet
 import type { Shift, Site } from '@/lib/types';
 import { staffChangeNotice } from '@/lib/staff-change-notice';
 import { candidateLabels, coverCandidates, gapPosition } from '@/lib/rota-cover';
+import { rotaStartDay } from '@/lib/rota-day';
 import { addShift, changeShift, confirmProvider, linkName, notifySchool, resolveClash, saveContactAndNotify } from './actions';
 
 export const metadata = { title: 'Rota' };
@@ -52,7 +53,9 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
   const query = await searchParams;
   const { supabase, club, role, email, finance, operations } = await requireOperations(slug);
   const requested = param(query.week);
-  const week = isMonday(requested) ? requested : mondayOf(new Date());
+  // From 6pm the rota opens on the next day; Friday evening and weekends open on Monday.
+  const startDay = rotaStartDay();
+  const week = isMonday(requested) ? requested : mondayOf(new Date(`${startDay}T12:00:00Z`));
   const weekEnd = addWeeks(week, 1);
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London' }).format(new Date());
   const fortnight = addWeeks(today, 2);
@@ -141,7 +144,7 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
     return d.toISOString().slice(0, 10);
   }).filter((d, i) => i < 5 || allShifts.some((s) => s.shift_date === d));
   const dayParam = param(query.day);
-  const day = days.find((d) => d === dayParam) ?? days.find((d) => d === today) ?? week;
+  const day = days.find((d) => d === dayParam) ?? days.find((d) => d === startDay) ?? days.find((d) => d === today) ?? week;
   const isOpen = (s: Shift) => !s.person_id && !s.provider;
   const needsCover = (s: Shift) => isOpen(s) || onLeave.has(s.id);
   // One state per shift, shown by colour: green working, orange absence requested, red needs cover.
@@ -282,7 +285,7 @@ export default async function RotaPage({ params, searchParams }: PageProps<{ clu
           <h1>Staff rota</h1>
           <div className="rb-weeknav">
             <Link href={href({ week: addWeeks(week, -1), day: undefined })} aria-label="Previous week"><ChevronLeft size={18} aria-hidden="true" /></Link>
-            <Link href={href({ week: mondayOf(new Date()), day: undefined })} title="Back to this week">
+            <Link href={href({ week: mondayOf(new Date(`${startDay}T12:00:00Z`)), day: undefined })} title="Back to this week">
               <CalendarDays size={15} aria-hidden="true" /> w/c {formatDate(week)}
             </Link>
             <Link href={href({ week: addWeeks(week, 1), day: undefined })} aria-label="Next week"><ChevronRight size={18} aria-hidden="true" /></Link>
