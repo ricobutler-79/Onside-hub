@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation';
 import { HubShell } from '@/components/hub-shell';
-import { RotaCards, buildRotaDays } from '@/components/rota-cards';
+import { RotaCards, buildRotaDays, dayLabels } from '@/components/rota-cards';
+import { RotaDeck } from '@/components/rota-deck';
 import { BackLink } from '@/components/ui';
 import { requireOperations } from '@/lib/auth';
 import { durationText } from '@/lib/rota';
@@ -64,9 +65,9 @@ export default async function PersonRotaPage({ params }: { params: Promise<{ clu
         <p className="rc-hint">
           Their next two weeks, as the cards in their Onside portal · {shiftCount} shift{shiftCount === 1 ? '' : 's'}{minutes ? ` · ${durationText(minutes)}` : ''}
         </p>
-        <div className="rc-deck" role="list" aria-label={`${person.first_name}’s next 14 days`}>
+        <RotaDeck labels={dayLabels(days)} label={`${person.first_name}’s rota, day by day`}>
           <RotaCards days={days} siteName={siteName} />
-        </div>
+        </RotaDeck>
         <p className="rc-note">To change a shift, use the rota. Drafts don’t show here until they’re published.</p>
       </div>
     </HubShell>

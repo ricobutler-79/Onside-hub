@@ -38,11 +38,21 @@ const SHORT_BAND: Record<Band, string> = { ...BAND_LABEL, after: 'After school',
 const fmt = (date: string, options: Intl.DateTimeFormatOptions) =>
   new Date(`${date}T12:00:00Z`).toLocaleDateString('en-GB', { ...options, timeZone: 'UTC' });
 
+/** Names for the deck's day dots, e.g. "Mon 14 Dec". */
+export const dayLabels = (days: { date: string }[]) => days.map((d) => fmt(d.date, { weekday: 'short', day: 'numeric', month: 'short' }));
+
 /**
  * The collectible day cards: the Onside portal's "Your rota", and the same cards on a staff
  * member's profile in the hub. Display only.
  */
 export function RotaCards({ days, siteName }: { days: RotaCardDay[]; siteName: Map<string, string> }) {
+  // The back shows the total for the Monday-to-Sunday week each day falls in (of the days shown).
+  const mondayOf = (date: string) => {
+    const t = Date.parse(`${date}T12:00:00Z`);
+    return new Date(t - ((new Date(t).getUTCDay() + 6) % 7) * 86_400_000).toISOString().slice(0, 10);
+  };
+  const weekTotal = new Map<string, number>();
+  for (const d of days) weekTotal.set(mondayOf(d.date), (weekTotal.get(mondayOf(d.date)) ?? 0) + d.minutes);
   return (
     <>
       {days.map((d, i) => {
@@ -51,10 +61,12 @@ export function RotaCards({ days, siteName }: { days: RotaCardDay[]; siteName: M
               const TypeIcon = band ? BAND_ICON[band] : d.kind === 'leave' ? CalendarDays : Coffee;
               const sites = [...new Set(d.own.map((s) => siteName.get(s.site_id) ?? 'Shift'))];
               return (
-              <article key={d.date} role="listitem" className={`rc-card is-${d.kind}${d.isToday ? ' is-today' : ''}`}
+              <article key={d.date} role="listitem" tabIndex={0} className={`rc-card is-${d.kind}${d.isToday ? ' is-today' : ''}`}
                 aria-label={`${fmt(d.date, { weekday: 'long', day: 'numeric', month: 'long' })}: ${d.own.length ? `${d.own.length} shift${d.own.length === 1 ? '' : 's'}` : d.kind === 'leave' ? 'annual leave' : d.closed ?? 'day off'}`}>
                 <div className="rc-float">
-                <div className="rc-card-frame">
+                <div className="rc-flip">
+                <div className="rc-card-frame rc-front">
+                  <span className="rc-glare" aria-hidden="true" />
                   <header className="rc-card-head">
                     <span className="rc-name"><b>{fmt(d.date, { weekday: 'short' })}</b><small>{fmt(d.date, { day: 'numeric', month: 'short' })}</small></span>
                     <span className="rc-stat"><small>Hours</small><b>{d.minutes ? durationText(d.minutes) : '0'}</b></span>
@@ -104,6 +116,41 @@ export function RotaCards({ days, siteName }: { days: RotaCardDay[]; siteName: M
                     <span>{d.schoolHoliday ? `School holiday · ${d.schoolHoliday}` : 'Term time'}</span>
                     <span className="rc-set">Onside · {String(i + 1).padStart(2, '0')}/{days.length}</span>
                   </footer>
+                </div>
+
+                {/* The back of the card: the day in detail and the week's total. */}
+                <div className="rc-card-frame rc-back" aria-hidden="true">
+                  <header className="rc-back-head">
+                    <small>Your day</small>
+                    <b>{fmt(d.date, { weekday: 'long' })}</b>
+                    <span>{fmt(d.date, { day: 'numeric', month: 'long' })}</span>
+                  </header>
+                  <ol className="rc-plan">
+                    {d.own.map((s) => (
+                      <li key={s.id}>
+                        <strong>{timeText(s.starts_at)}<small>to {timeText(s.ends_at)}</small></strong>
+                        <span>
+                          <b>{siteName.get(s.site_id) ?? 'Shift'}</b>
+                          <small>{s.label}{s.break_minutes > 0 ? ` · ${s.break_minutes} min break` : ''}</small>
+                        </span>
+                        <em>{durationText(worked(s))}</em>
+                      </li>
+                    ))}
+                    {!d.own.length && (
+                      <li className="rc-plan-empty">
+                        {d.kind === 'leave' ? 'Annual leave. Enjoy your time off.' : d.kind === 'closed' ? `${d.closed ?? 'Closed'}. No clubs today.` : 'Nothing booked. Enjoy your day.'}
+                      </li>
+                    )}
+                  </ol>
+                  <div className="rc-totals">
+                    <span><small>Today</small><b>{d.minutes ? durationText(d.minutes) : '0'}</b></span>
+                    <span><small>This week</small><b>{durationText(weekTotal.get(mondayOf(d.date)) ?? 0) || '0'}</b></span>
+                  </div>
+                  <footer className="rc-card-foot">
+                    <span>Can’t make it? Tell your manager</span>
+                    <span className="rc-set">Tap to turn back</span>
+                  </footer>
+                </div>
                 </div>
                 </div>
               </article>
